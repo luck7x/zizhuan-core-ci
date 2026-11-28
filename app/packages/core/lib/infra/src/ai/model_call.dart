@@ -1,0 +1,163 @@
+// 三种接口格式的结构化调用：请求体组装、发送、返回解析；结构化参数被拒时可降级一次（docs/02 §5）。
+// 业务校验、修复与队列重试由各模块自己负责。由原 ai/model_extractor.dart 拆出（architecture §4.1），行为与请求字节不变。
+import 'dart:convert';
+
+import 'clients.dart';
+import 'envelope.dart';
+import 'model_config.dart';
+
+/// 一次调用的结果：失败时 error 非空；成功时 raw 是解析出的 JSON 对象（未校验）。
+typedef ModelReply = ({ProviderErrorKind? error, Object? raw});
+
+const _tool = 'submit_extraction';
+Map<String, String> _headers(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages
+    ? {'x-api-key': key, 'anthropic-version': '2023-06-01'} : const {};
+String _bearer(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages ? '' : key;
+Uri _endpoint(ModelConfig cfg, String path) => Uri.parse('${cfg.baseUrl.replaceAll(RegExp(r'/+$'), '')}/$path');
+
+/// "输入时间 + 原文"的用户消息；有校验错误时追加一条修复要求。
+List<Map<String, Object?>> cardMessages(String text, String inputIso, {List<String> repairErrors = const []}) => [
+      {'role': 'user', 'content': '卡片输入时间：$inputIso\n卡片原文：$text'},
+      if (repairErrors.isNotEmpty)
+        {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${repairErrors.map((e) => '- $e').join('\n')}'},
+    ];
+
+class ModelCall {
+  ModelCall(this.http, this.cfg,
+      {required this.key, required this.systemPrompt, required this.jsonSchema, required this.schemaName, this.beforeRequest,
+      this.maxTokens = 2048, this.reasoningEffort = 'none', this.timeout = const Duration(seconds: 120)});
+  final ModelHttp http;
+  final ModelConfig cfg;
+  final String key;
+  final String systemPrompt, schemaName;
+  final Map jsonSchema;
+  final Future<void> Function()? beforeRequest;
+  final int maxTokens;
+  final String? reasoningEffort; // 只用于 Chat Completions；null = 不发这个字段（模型名自带思考档位时）
+  final Duration timeout;
+
+  /// 只发一次：不做结构化参数被拒时的降级，返修与重试由调用方自己控制（全天整理用）。
+  Future<ModelReply> request(List<Map<String, Object?>> messages) {
+    final (path, body) = _body(messages);
+    return _send(path, body);
+  }
+
+  /// 结构化参数被拒（unavailable / badRequest）时，去掉结构化参数、把 schema 写进提示词再发一次；不递归。
+  Future<ModelReply> requestWithFallback(List<Map<String, Object?>> messages) async {
+    final (path, body) = _body(messages);
+    final reply = await _send(path, body);
+    if (cfg.format == ApiFormat.messages || !const {ProviderErrorKind.unavailable, ProviderErrorKind.badRequest}.contains(reply.error)) return reply;
+    final fallback = Map<String, Object?>.from(body);
+    final fallbackPrompt = '$systemPrompt\n\nJSON Schema:\n${jsonEncode(jsonSchema)}\n只输出一个符合该 schema 的 JSON 对象，不要其它文字。';
+    if (cfg.format == ApiFormat.chat) {
+      fallback.remove('response_format');
+      fallback['messages'] = [{'role': 'system', 'content': fallbackPrompt}, ...messages];
+    } else {
+      fallback.remove('text');
+      fallback['instructions'] = fallbackPrompt;
+    }
+    return _send(path, fallback); // 不递归；第二次的错误直接交给队列。
+  }
+
+  (String, Map<String, Object?>) _body(List<Map<String, Object?>> messages) {
+    final schema = {'name': schemaName, 'strict': true, 'schema': jsonSchema};
+    return switch (cfg.format) {
+      ApiFormat.chat => ('chat/completions', {'model': cfg.model, 'temperature': 0, 'max_tokens': maxTokens,
+          if (reasoningEffort != null) 'reasoning_effort': reasoningEffort,
+          'messages': [{'role': 'system', 'content': systemPrompt}, ...messages],
+          'response_format': {'type': 'json_schema', 'json_schema': schema}}),
+      ApiFormat.responses => ('responses', {'model': cfg.model, 'temperature': 0, 'max_output_tokens': maxTokens,
+          'instructions': systemPrompt, 'input': messages, 'text': {'format': {'type': 'json_schema', ...schema}}}),
+      ApiFormat.messages => ('messages', {'model': cfg.model, 'temperature': 0, 'max_tokens': maxTokens, 'system': systemPrompt, 'messages': messages,
+          'tools': [{'name': _tool, 'description': '提交结构化结果', 'input_schema': jsonSchema}],
+          'tool_choice': {'type': 'tool', 'name': _tool}}),
+    };
+  }
+
+  Future<ModelReply> _send(String path, Map<String, Object?> body) async {
+    await beforeRequest?.call();
+    // 抽取一次要十几到几十秒（gpt-oss-120b 实测 p50 18 s、最长 28.5 s），30 s 的默认上限会把正常请求判成超时
+    final r = await http.postJson(_endpoint(cfg, path), _bearer(cfg, key), body, headers: _headers(cfg, key), total: timeout);
+    if (r.status == null) return (error: r.transport ?? ProviderErrorKind.network, raw: null);
+    final error = cfg.format == ApiFormat.chat ? classifyChat(r.status!, r.body) : classifyModelHttp(r.status!, r.body);
+    if (error != null) return (error: error, raw: null);
+    final data = r.body as Map;
+    if (cfg.format != ApiFormat.chat && (data['error'] != null || data['status'] == 'failed')) return (error: ProviderErrorKind.unavailable, raw: null);
+    try {
+      switch (cfg.format) {
+        case ApiFormat.chat:
+          return (error: null, raw: _jsonObject((((data['choices'] as List).first as Map)['message'] as Map)['content'] as String));
+        case ApiFormat.responses:
+          if (data['status'] == 'incomplete') return (error: ProviderErrorKind.badResponse, raw: null);
+          final out = StringBuffer();
+          for (final item in data['output'] as List) {
+            if ((item as Map)['type'] != 'message') continue;
+            for (final part in item['content'] as List) {
+              if ((part as Map)['type'] == 'output_text') out.write(part['text'] as String);
+            }
+          }
+          return (error: null, raw: _jsonObject(out.toString()));
+        case ApiFormat.messages:
+          if (data['stop_reason'] == 'max_tokens') return (error: ProviderErrorKind.badResponse, raw: null);
+          for (final part in data['content'] as List) {
+            if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: part['input']);
+          }
+          return (error: ProviderErrorKind.badResponse, raw: null);
+      }
+    } on FormatException {
+      return (error: ProviderErrorKind.badResponse, raw: null);
+    } on TypeError {
+      return (error: ProviderErrorKind.badResponse, raw: null);
+    }
+  }
+}
+
+/// 取第一个完整 JSON 对象；围栏、前后说明被跳过，字符串内的括号与转义不参与计数。
+Object? _jsonObject(String text) {
+  var start = -1, depth = 0, quoted = false, escaped = false;
+  for (var i = 0; i < text.length; i++) {
+    final ch = text[i];
+    if (start < 0) {
+      if (ch == '{') { start = i; depth = 1; }
+      continue;
+    }
+    if (escaped) { escaped = false; continue; }
+    if (quoted && ch == r'\') { escaped = true; continue; }
+    if (ch == '"') { quoted = !quoted; continue; }
+    if (quoted) continue;
+    if (ch == '{') depth++;
+    if (ch == '}' && --depth == 0) return jsonDecode(text.substring(start, i + 1));
+  }
+  throw const FormatException('No complete JSON object');
+}
+
+class ModelServiceException implements Exception {
+  const ModelServiceException(this.kind);
+  final ProviderErrorKind kind;
+  @override
+  String toString() => 'ModelServiceException(${kind.name})';
+}
+
+/// 设置页“测试连接”：只取模型列表，不发抽取请求。失败通过 kind 交给界面提示。
+Future<List<String>> listModels(ModelHttp http, ModelConfig cfg, String key) async {
+  final HttpOutcome r;
+  try {
+    r = await http.getJson(_endpoint(cfg, 'models'), _bearer(cfg, key), headers: _headers(cfg, key));
+  } on FormatException {
+    throw const ModelServiceException(ProviderErrorKind.badRequest);
+  } on ArgumentError {
+    throw const ModelServiceException(ProviderErrorKind.badRequest);
+  }
+  if (r.status == null) throw ModelServiceException(r.transport ?? ProviderErrorKind.network);
+  final error = classifyModelHttp(r.status!, r.body);
+  if (error != null) throw ModelServiceException(error);
+  final data = r.body as Map;
+  if (data['error'] != null) throw const ModelServiceException(ProviderErrorKind.unavailable);
+  if (data['data'] is! List) throw const ModelServiceException(ProviderErrorKind.badResponse);
+  final models = <String>[];
+  for (final row in data['data'] as List) {
+    if (row is! Map || row['id'] is! String || (row['id'] as String).isEmpty) throw const ModelServiceException(ProviderErrorKind.badResponse);
+    models.add(row['id'] as String);
+  }
+  return models;
+}

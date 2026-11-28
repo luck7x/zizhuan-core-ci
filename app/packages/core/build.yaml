@@ -1,0 +1,12 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          sql:
+            dialect: sqlite
+            options:
+              modules: [fts5]
+          databases: {app_db: lib/infra/src/db/database.dart}
+          schema_dir: drift_schemas/
+          test_dir: test/drift/

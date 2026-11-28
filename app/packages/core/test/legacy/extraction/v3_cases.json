@@ -1,0 +1,7964 @@
+[
+ {
+  "name": "v3-gemini-2.5-flash-low.json:c3",
+  "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。",
+  "result": {
+   "segments": [
+    {
+     "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "记录模型参数并计划明早跑对照组",
+     "tense": "planned",
+     "mentions": [],
+     "time_mentions": [
+      {
+       "surface": "今天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "明早",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-gemini-2.5-flash-low.json:c9",
+  "text": "听说小张周三面试，小李周五签约，大家都挺顺的。",
+  "result": {
+   "segments": [
+    {
+     "text": "听说小张周三面试，小李周五签约，大家都挺顺的。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小李",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "听说小张和小李进展顺利",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "mentioned"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "小张面试",
+     "segment": 0
+    },
+    {
+     "ref": "m2",
+     "persons": [
+      "p2"
+     ],
+     "title": "小李签约",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-gemini-2.5-flash-low.json:c10",
+  "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。",
+  "result": {
+   "segments": [
+    {
+     "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小王",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和小王吃火锅并得知他下个月结婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "结婚",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-gemini-2.5-flash-low.json:c12",
+  "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。",
+  "result": {
+   "segments": [
+    {
+     "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "导师",
+     "descriptor": "导师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "昨晚改论文及今早开会",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "昨晚十一点",
+       "occurrence": 1,
+       "role": "range_start",
+       "target": "event"
+      },
+      {
+       "surface": "凌晨一点",
+       "occurrence": 1,
+       "role": "range_end",
+       "target": "event"
+      },
+      {
+       "surface": "今早八点",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-gemini-2.5-flash-low.json:c13",
+  "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。",
+  "result": {
+   "segments": [
+    {
+     "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "表哥",
+     "descriptor": "表哥"
+    },
+    {
+     "ref": "p2",
+     "surface": "表嫂",
+     "descriptor": "表嫂"
+    },
+    {
+     "ref": "p3",
+     "surface": "老周",
+     "descriptor": "以前和表哥是同事"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "表哥表嫂办婚礼",
+     "tense": "planned",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1",
+      "p2"
+     ],
+     "title": "办婚礼",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p3",
+     "b": "p1",
+     "kind": "colleague",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c1",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和朋友吃饭聊天",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run1.json:c2",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "一下午",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c3",
+  "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。",
+  "result": {
+   "segments": [
+    {
+     "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "记录参数并计划明早跑对照组",
+     "tense": "ongoing",
+     "mentions": [],
+     "time_mentions": [
+      {
+       "surface": "今天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "明早",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c4",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "买菜、妈妈来电及提及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "表姐订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c5",
+  "text": "看了两套房，第一套采光太差，第二套离地铁远。中介小刘说周三还有一套可以看。晚上回来跑了 5 公里 🏃",
+  "result": {
+   "segments": [
+    {
+     "text": "看了两套房，第一套采光太差，第二套离地铁远。中介小刘说周三还有一套可以看。晚上回来跑了 5 公里 🏃"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小刘",
+     "descriptor": "中介"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "看房并跑步",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "周三",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c6",
+  "text": "有点累，什么都不想干。",
+  "result": {
+   "segments": [
+    {
+     "text": "有点累，什么都不想干。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "感到疲惫，无心做事",
+     "tense": "ongoing",
+     "mentions": [],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c7",
+  "text": "和阿杰、小陈打了两小时羽毛球，阿杰说小陈是他高中同学，难怪那么熟。",
+  "result": {
+   "segments": [
+    {
+     "text": "和阿杰、小陈打了两小时羽毛球，阿杰说小陈是他高中同学，难怪那么熟。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "阿杰",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小陈",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和阿杰小陈打羽毛球",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "两小时",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "classmate",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c8",
+  "text": "课题组例会，陈老师说 RFFI 那个方向先放一放，等设备到了再说。",
+  "result": {
+   "segments": [
+    {
+     "text": "课题组例会，陈老师说 RFFI 那个方向先放一放，等设备到了再说。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "参加课题组例会",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c9",
+  "text": "听说小张周三面试，小李周五签约，大家都挺顺的。",
+  "result": {
+   "segments": [
+    {
+     "text": "听说小张周三面试，小李周五签约，大家都挺顺的。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小李",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "听说小张面试小李签约",
+     "tense": "unknown",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "mentioned"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "周三",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m2"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "小张面试",
+     "segment": 0
+    },
+    {
+     "ref": "m2",
+     "persons": [
+      "p2"
+     ],
+     "title": "小李签约",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c10",
+  "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。",
+  "result": {
+   "segments": [
+    {
+     "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小王",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和小王吃火锅并得知其下个月结婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "结婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "我",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-我"
+  ]
+ },
+ {
+  "name": "v3-run1.json:c11",
+  "text": "晚上和妈妈视频了半小时，她说爸爸体检结果都正常。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上和妈妈视频了半小时，她说爸爸体检结果都正常。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": "妈妈"
+    },
+    {
+     "ref": "p2",
+     "surface": "爸爸",
+     "descriptor": "爸爸"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和妈妈视频并得知爸爸体检正常",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "半小时",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "partner",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c12",
+  "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。",
+  "result": {
+   "segments": [
+    {
+     "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "导师",
+     "descriptor": "导师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "改论文与开会",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "昨晚十一点",
+       "occurrence": 1,
+       "role": "range_start",
+       "target": "event"
+      },
+      {
+       "surface": "凌晨一点",
+       "occurrence": 1,
+       "role": "range_end",
+       "target": "event"
+      },
+      {
+       "surface": "今早八点",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run1.json:c13",
+  "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。",
+  "result": {
+   "segments": [
+    {
+     "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "表哥",
+     "descriptor": "表哥"
+    },
+    {
+     "ref": "p2",
+     "surface": "表嫂",
+     "descriptor": "表嫂"
+    },
+    {
+     "ref": "p3",
+     "surface": "老周",
+     "descriptor": "同事"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "表哥表嫂办婚礼老周去参加",
+     "tense": "planned",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1",
+      "p2"
+     ],
+     "title": "办婚礼",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p3",
+     "b": "p1",
+     "kind": "colleague",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c1",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和小张吃饭聊毕业去向",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c2",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和同事在实验室调设备并讨论工作安排",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "一下午",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c3",
+  "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。",
+  "result": {
+   "segments": [
+    {
+     "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "记录参数并计划明早跑对照组",
+     "tense": "planned",
+     "mentions": [],
+     "time_mentions": [
+      {
+       "surface": "今天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "明早",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c4",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的男朋友"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "买菜及得知妈妈要来和表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "表姐订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c5",
+  "text": "看了两套房，第一套采光太差，第二套离地铁远。中介小刘说周三还有一套可以看。晚上回来跑了 5 公里 🏃",
+  "result": {
+   "segments": [
+    {
+     "text": "看了两套房，第一套采光太差，第二套离地铁远。中介小刘说周三还有一套可以看。"
+    },
+    {
+     "text": "晚上回来跑了 5 公里 🏃"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小刘",
+     "descriptor": "中介"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "看房与了解房源",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "周三",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "possible"
+    },
+    {
+     "segment": 1,
+     "summary": "晚上跑步",
+     "tense": "past",
+     "mentions": [],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c6",
+  "text": "有点累，什么都不想干。",
+  "result": {
+   "segments": [
+    {
+     "text": "有点累，什么都不想干。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "感觉很累什么都不想干",
+     "tense": "ongoing",
+     "mentions": [],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c7",
+  "text": "和阿杰、小陈打了两小时羽毛球，阿杰说小陈是他高中同学，难怪那么熟。",
+  "result": {
+   "segments": [
+    {
+     "text": "和阿杰、小陈打了两小时羽毛球，阿杰说小陈是他高中同学，难怪那么熟。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "阿杰",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小陈",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和阿杰和小陈打羽毛球",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "两小时",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "classmate",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c8",
+  "text": "课题组例会，陈老师说 RFFI 那个方向先放一放，等设备到了再说。",
+  "result": {
+   "segments": [
+    {
+     "text": "课题组例会，陈老师说 RFFI 那个方向先放一放，等设备到了再说。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "陈老师",
+     "descriptor": "课题组"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "课题组例会讨论方向",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c9",
+  "text": "听说小张周三面试，小李周五签约，大家都挺顺的。",
+  "result": {
+   "segments": [
+    {
+     "text": "听说小张周三面试，小李周五签约，大家都挺顺的。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小李",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "听说小张和小李面试签约都很顺",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "mentioned"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "面试",
+     "segment": 0
+    },
+    {
+     "ref": "m2",
+     "persons": [
+      "p2"
+     ],
+     "title": "签约",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c10",
+  "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。",
+  "result": {
+   "segments": [
+    {
+     "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小王",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和小王吃火锅",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "结婚",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c11",
+  "text": "晚上和妈妈视频了半小时，她说爸爸体检结果都正常。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上和妈妈视频了半小时，她说爸爸体检结果都正常。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "爸爸",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和妈妈视频，得知爸爸体检正常",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "半小时",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "partner",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c12",
+  "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。",
+  "result": {
+   "segments": [
+    {
+     "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "导师",
+     "descriptor": "导师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "改论文并被导师叫去开会",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "昨晚十一点",
+       "occurrence": 1,
+       "role": "range_start",
+       "target": "event"
+      },
+      {
+       "surface": "凌晨一点",
+       "occurrence": 1,
+       "role": "range_end",
+       "target": "event"
+      },
+      {
+       "surface": "今早八点",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run2.json:c13",
+  "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。",
+  "result": {
+   "segments": [
+    {
+     "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "表哥",
+     "descriptor": "表哥"
+    },
+    {
+     "ref": "p2",
+     "surface": "表嫂",
+     "descriptor": "表嫂"
+    },
+    {
+     "ref": "p3",
+     "surface": "老周",
+     "descriptor": "以前和表哥是同事"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "表哥表嫂下个月办婚礼，老周去参加",
+     "tense": "planned",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1",
+      "p2"
+     ],
+     "title": "办婚礼",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "partner",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p3",
+     "b": "p1",
+     "kind": "colleague",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c1",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c3",
+  "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。",
+  "result": {
+   "segments": [
+    {
+     "text": "今天的参数先记下来：学习率 3e-4，批大小 64。明早再跑一遍对照组。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "记录参数并计划明早跑对照组",
+     "tense": "past",
+     "mentions": [],
+     "time_mentions": [
+      {
+       "surface": "今天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "明早",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c5",
+  "text": "看了两套房，第一套采光太差，第二套离地铁远。中介小刘说周三还有一套可以看。晚上回来跑了 5 公里 🏃",
+  "result": {
+   "segments": [
+    {
+     "text": "看了两套房，第一套采光太差，第二套离地铁远。中介小刘说周三还有一套可以看。"
+    },
+    {
+     "text": "晚上回来跑了 5 公里 🏃"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小刘",
+     "descriptor": "中介"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "看房与了解房源信息",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "周三",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "possible"
+    },
+    {
+     "segment": 1,
+     "summary": "晚上跑步",
+     "tense": "past",
+     "mentions": [],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c6",
+  "text": "有点累，什么都不想干。",
+  "result": {
+   "segments": [
+    {
+     "text": "有点累，什么都不想干。"
+    }
+   ],
+   "people": [],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "有点累，什么都不想干",
+     "tense": "past",
+     "mentions": [],
+     "time_mentions": [],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c7",
+  "text": "和阿杰、小陈打了两小时羽毛球，阿杰说小陈是他高中同学，难怪那么熟。",
+  "result": {
+   "segments": [
+    {
+     "text": "和阿杰、小陈打了两小时羽毛球，阿杰说小陈是他高中同学，难怪那么熟。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "阿杰",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小陈",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和阿杰小陈打羽毛球",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "两小时",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "classmate",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c8",
+  "text": "课题组例会，陈老师说 RFFI 那个方向先放一放，等设备到了再说。",
+  "result": {
+   "segments": [
+    {
+     "text": "课题组例会，陈老师说 RFFI 那个方向先放一放，等设备到了再说。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "参加课题组例会听取陈老师安排",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c9",
+  "text": "听说小张周三面试，小李周五签约，大家都挺顺的。",
+  "result": {
+   "segments": [
+    {
+     "text": "听说小张周三面试，小李周五签约，大家都挺顺的。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "小李",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "听说小张面试小李签约",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "mentioned"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "周三",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m2"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "面试",
+     "segment": 0
+    },
+    {
+     "ref": "m2",
+     "persons": [
+      "p2"
+     ],
+     "title": "签约",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c10",
+  "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。",
+  "result": {
+   "segments": [
+    {
+     "text": "和小王吃火锅🍲，小王说他下个月结婚，我说小王终于要结婚了。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小王",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "和小王吃火锅并得知他将结婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "结婚",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c11",
+  "text": "晚上和妈妈视频了半小时，她说爸爸体检结果都正常。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上和妈妈视频了半小时，她说爸爸体检结果都正常。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "爸爸",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "与妈妈视频并得知爸爸体检正常",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "半小时",
+       "occurrence": 1,
+       "role": "duration",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "partner",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c12",
+  "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。",
+  "result": {
+   "segments": [
+    {
+     "text": "昨晚十一点到凌晨一点一直在改论文，今早八点又被导师叫去开会。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "导师",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "昨晚改论文，今早开会",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "昨晚十一点",
+       "occurrence": 1,
+       "role": "range_start",
+       "target": "event"
+      },
+      {
+       "surface": "凌晨一点",
+       "occurrence": 1,
+       "role": "range_end",
+       "target": "event"
+      },
+      {
+       "surface": "今早八点",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "possible"
+    }
+   ],
+   "milestones": [],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "我",
+     "kind": "teacher_student",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-我"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c13",
+  "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。",
+  "result": {
+   "segments": [
+    {
+     "text": "表哥和表嫂下个月办婚礼，以前和表哥是同事的老周也会去。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "表哥",
+     "descriptor": "表哥"
+    },
+    {
+     "ref": "p2",
+     "surface": "表嫂",
+     "descriptor": "表嫂"
+    },
+    {
+     "ref": "p3",
+     "surface": "老周",
+     "descriptor": "同事"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "听说表哥办婚礼及老周会去",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "mentioned"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1",
+      "p2"
+     ],
+     "title": "办婚礼",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p3",
+     "b": "p1",
+     "kind": "colleague",
+     "basis": "explicit",
+     "period": "past",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c1+concat",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "concat != text"
+  ],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+empty-segment",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    },
+    {
+     "text": ""
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "empty segment (cover)",
+   "events do not cover segments 0..n-1 exactly once"
+  ],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+dup-person",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "duplicate person ref"
+  ],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+unknown-mention",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p99",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "mention unknown ref p99",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+dup-mention",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "duplicate mention p1 in one event",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+time-not-found",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "大后天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "time 大后天#1 not found in segment",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+time-occurrence-0",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "晚上",
+       "occurrence": 0,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "time occurrence/surface invalid: 晚上#0",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+time-target-unknown",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "晚",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m99"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "time target unknown: m99",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+self-person",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p9",
+     "surface": "我",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "self/pronoun listed as person: 我",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+relation-self",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p1",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+relation-bad-segment",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p99",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 7
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p1",
+   "relation refs invalid: p1-p99",
+   "relation segment invalid"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+milestone-empty",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [],
+     "title": "x",
+     "segment": 9
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "milestone persons invalid: m9",
+   "milestone segment invalid: m9",
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+dup-milestone",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [
+      "p1"
+     ],
+     "title": "a",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [
+      "p1"
+     ],
+     "title": "a",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "duplicate milestone ref"
+  ],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+events-miss-segment",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "events do not cover segments 0..n-1 exactly once"
+  ],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c1+schema-missing",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$: missing events"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c1+schema-type",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": "0",
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0].segment: expected integer, got str"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c1+schema-enum",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "whenever",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0].tense: 'whenever' not in enum"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c1+schema-extra",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none",
+     "extra": 1
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0]: unexpected extra"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c1+schema-float",
+  "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。",
+  "result": {
+   "segments": [
+    {
+     "text": "晚上跟小张吃饭，聊了毕业去向。他说下周五要去深圳面试，我还没想好。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0.5,
+     "summary": "跟小张吃饭聊毕业去向并得知其面试计划",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "晚上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下周五",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "去深圳面试",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0].segment: expected integer, got float"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+concat",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "concat != text"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+empty-segment",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    },
+    {
+     "text": ""
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "empty segment (cover)",
+   "events do not cover segments 0..n-1 exactly once"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+dup-person",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    },
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "duplicate person ref"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+unknown-mention",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      },
+      {
+       "person": "p99",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "mention unknown ref p99"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+dup-mention",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      },
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "duplicate mention p1 in one event"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+time-not-found",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      },
+      {
+       "surface": "大后天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "time 大后天#1 not found in segment"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+time-occurrence-0",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      },
+      {
+       "surface": "晚上",
+       "occurrence": 0,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "time occurrence/surface invalid: 晚上#0"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+time-target-unknown",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      },
+      {
+       "surface": "下",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m99"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "time target unknown: m99"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+self-person",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    },
+    {
+     "ref": "p9",
+     "surface": "我",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "self/pronoun listed as person: 我"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+relation-self",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+relation-bad-segment",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p1",
+     "b": "p99",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 7
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p99",
+   "relation segment invalid"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+milestone-empty",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [],
+     "title": "x",
+     "segment": 9
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [],
+  "dropped": [
+   "milestone persons invalid: m9",
+   "milestone segment invalid: m9"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c2+dup-milestone",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [
+      "p1"
+     ],
+     "title": "a",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [
+      "p1"
+     ],
+     "title": "a",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "duplicate milestone ref"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+events-miss-segment",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "events do not cover segments 0..n-1 exactly once"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+schema-missing",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "$: missing events"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+schema-type",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": "0",
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "$.events[0].segment: expected integer, got str"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+schema-enum",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "whenever",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "$.events[0].tense: 'whenever' not in enum"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+schema-extra",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none",
+     "extra": 1
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "$.events[0]: unexpected extra"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c2+schema-float",
+  "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。",
+  "result": {
+   "segments": [
+    {
+     "text": "下午和小张、老李在实验室调了一下午设备，终于弄好了。小张说他下周要去签三方了，陈老师让我们月底前把数据整理完。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "小张",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "老李",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "陈老师",
+     "descriptor": "老师"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0.5,
+     "summary": "在实验室调设备",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "participant"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "下午",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "下午",
+       "occurrence": 2,
+       "role": "duration",
+       "target": "event"
+      },
+      {
+       "surface": "下周",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "月底前",
+       "occurrence": 1,
+       "role": "deadline",
+       "target": "other"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p1"
+     ],
+     "title": "签三方",
+     "segment": 0
+    }
+   ],
+   "relations": []
+  },
+  "fatal": [
+   "$.events[0].segment: expected integer, got float"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+concat",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "concat != text"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+empty-segment",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    },
+    {
+     "text": ""
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "empty segment (cover)",
+   "events do not cover segments 0..n-1 exactly once"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+dup-person",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    },
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "duplicate person ref"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+unknown-mention",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      },
+      {
+       "person": "p99",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "mention unknown ref p99"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+dup-mention",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      },
+      {
+       "person": "p1",
+       "role": "participant"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "duplicate mention p1 in one event"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+time-not-found",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "大后天",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "time 大后天#1 not found in segment"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+time-occurrence-0",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "晚上",
+       "occurrence": 0,
+       "role": "when",
+       "target": "event"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "time occurrence/surface invalid: 晚上#0"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+time-target-unknown",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      },
+      {
+       "surface": "早",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m99"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "time target unknown: m99"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+self-person",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    },
+    {
+     "ref": "p9",
+     "surface": "我",
+     "descriptor": ""
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "self/pronoun listed as person: 我"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+relation-self",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p1",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p1"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+relation-bad-segment",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p99",
+     "kind": "friend",
+     "basis": "inferred",
+     "period": "current",
+     "segment": 7
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "relation refs invalid: p1-p99",
+   "relation segment invalid"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+milestone-empty",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [],
+     "title": "x",
+     "segment": 9
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [],
+  "dropped": [
+   "milestone persons invalid: m9",
+   "milestone segment invalid: m9"
+  ]
+ },
+ {
+  "name": "v3-run3.json:c4+dup-milestone",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [
+      "p1"
+     ],
+     "title": "a",
+     "segment": 0
+    },
+    {
+     "ref": "m9",
+     "persons": [
+      "p1"
+     ],
+     "title": "a",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "duplicate milestone ref"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+events-miss-segment",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "events do not cover segments 0..n-1 exactly once"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+schema-missing",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$: missing events"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+schema-type",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": "0",
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0].segment: expected integer, got str"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+schema-enum",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "whenever",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0].tense: 'whenever' not in enum"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+schema-extra",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none",
+     "extra": 1
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0]: unexpected extra"
+  ],
+  "dropped": []
+ },
+ {
+  "name": "v3-run3.json:c4+schema-float",
+  "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。",
+  "result": {
+   "segments": [
+    {
+     "text": "早上去菜市场买了点菜。妈妈打电话说周末想来看我，顺便提了句表姐和她男朋友下个月订婚。"
+    }
+   ],
+   "people": [
+    {
+     "ref": "p1",
+     "surface": "妈妈",
+     "descriptor": ""
+    },
+    {
+     "ref": "p2",
+     "surface": "表姐",
+     "descriptor": ""
+    },
+    {
+     "ref": "p3",
+     "surface": "男朋友",
+     "descriptor": "表姐的"
+    }
+   ],
+   "events": [
+    {
+     "segment": 0.5,
+     "summary": "早上去菜市场买菜并得知妈妈要来及表姐订婚",
+     "tense": "past",
+     "mentions": [
+      {
+       "person": "p1",
+       "role": "participant"
+      },
+      {
+       "person": "p2",
+       "role": "mentioned"
+      },
+      {
+       "person": "p3",
+       "role": "mentioned"
+      }
+     ],
+     "time_mentions": [
+      {
+       "surface": "早上",
+       "occurrence": 1,
+       "role": "when",
+       "target": "event"
+      },
+      {
+       "surface": "周末",
+       "occurrence": 1,
+       "role": "when",
+       "target": "other"
+      },
+      {
+       "surface": "下个月",
+       "occurrence": 1,
+       "role": "when",
+       "target": "m1"
+      }
+     ],
+     "self_project_hint": "none"
+    }
+   ],
+   "milestones": [
+    {
+     "ref": "m1",
+     "persons": [
+      "p2",
+      "p3"
+     ],
+     "title": "订婚",
+     "segment": 0
+    }
+   ],
+   "relations": [
+    {
+     "a": "p2",
+     "b": "p3",
+     "kind": "partner",
+     "basis": "explicit",
+     "period": "current",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p2",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    },
+    {
+     "a": "p1",
+     "b": "p3",
+     "kind": "family",
+     "basis": "inferred",
+     "period": "unknown",
+     "segment": 0
+    }
+   ]
+  },
+  "fatal": [
+   "$.events[0].segment: expected integer, got float"
+  ],
+  "dropped": []
+ }
+]

@@ -1,0 +1,185 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "overview",
+  "timeline",
+  "backstory",
+  "plans",
+  "reflections"
+ ],
+ "properties": {
+  "overview": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "text",
+    "sources"
+   ],
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "sources": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "timeline": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "title",
+     "slot",
+     "slot_basis",
+     "time_text",
+     "time_end_text",
+     "sources",
+     "people"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "slot": {
+      "type": "string",
+      "enum": [
+       "凌晨",
+       "早上",
+       "上午",
+       "中午",
+       "下午",
+       "傍晚",
+       "晚上",
+       "深夜",
+       "无"
+      ]
+     },
+     "slot_basis": {
+      "type": "string",
+      "enum": [
+       "stated",
+       "card_time",
+       "inferred",
+       "none"
+      ]
+     },
+     "time_text": {
+      "type": "string"
+     },
+     "time_end_text": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "person",
+        "role"
+       ],
+       "properties": {
+        "person": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string",
+         "enum": [
+          "with",
+          "mentioned"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "backstory": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "title",
+     "time_text",
+     "sources"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "time_text": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "plans": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "title",
+     "time_text",
+     "sources"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "time_text": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "reflections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "title",
+     "sources"
+    ],
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  }
+ }
+}

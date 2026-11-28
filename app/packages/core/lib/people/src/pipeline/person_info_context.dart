@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:characters/characters.dart';
+
+import '../commands/person_profiles.dart' show readPersonFields;
+import '../../../base/src/content_hash.dart';
+import '../../../infra/src/db/store.dart';
+
+class PersonInfoContext {
+  PersonInfoContext(this.personId, this.input, this.allEventKeys, this.hash);
+  final String personId, hash;
+  final Map<String, Object?> input;
+  final Set<String> allEventKeys;
+}
+
+Future<PersonInfoContext?> readPersonInfoContext(
+  Store s,
+  String personId,
+) async {
+  final people = await s.q(
+    'SELECT display_name FROM people WHERE id=? AND is_self=0 AND archived_utc_ms IS NULL AND merged_into IS NULL',
+    [personId],
+  );
+  if (people.isEmpty) return null;
+  final observations = await s.q(
+    'SELECT DISTINCT e.event_key,e.card_id,e.source_revision,e.source_run_id,e.span_start,e.span_end,c.content,c.input_utc_ms,m.surface,m.descriptor '
+    'FROM mentions m JOIN events e ON e.event_key=m.event_key JOIN cards c ON c.id=e.card_id WHERE m.person_id=? AND c.deleted_utc_ms IS NULL '
+    'AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id ORDER BY c.input_utc_ms DESC,e.card_id,e.ordinal,m.surface',
+    [personId],
+  );
+  final seen = <String>{},
+      evidence = <Map<String, Object?>>[],
+      sources = <Object?>[];
+  for (final row in observations) {
+    final key = row['event_key'] as String;
+    if (!seen.add(key)) continue;
+    if (evidence.length >= 30) continue;
+    evidence.add({
+      'card_id': row['card_id'],
+      'text': (row['content'] as String).substring(
+        row['span_start'] as int,
+        row['span_end'] as int,
+      ),
+      'surface': row['surface'],
+      'descriptor': row['descriptor'],
+    });
+    sources.add([key, row['source_revision'], row['source_run_id']]);
+  }
+  final fields = await readPersonFields(s, personId);
+  final input = <String, Object?>{
+    'target': people.single['display_name'],
+    'fields': [
+      for (final f in fields) {'label': f.label, 'value': f.value},
+    ],
+    'evidence': evidence,
+  };
+  return PersonInfoContext(
+    personId,
+    input,
+    seen,
+    contentHash(jsonEncode([input, sources, seen.toList()..sort()])),
+  );
+}
+
+Future<Set<String>> personInfoSeen(Store s, String personId) async {
+  final rows = await s.q('SELECT value_json FROM settings WHERE name=?', [
+    'person_info_seen:$personId',
+  ]);
+  return rows.isEmpty
+      ? <String>{}
+      : (jsonDecode(rows.single['value_json'] as String) as List)
+            .cast<String>()
+            .toSet();
+}
+
+List<({String label, String value, String cardId, String quote})>
+validatedPersonInfoSuggestions(PersonInfoContext context, List<Map> proposed) {
+  final existing = (context.input['fields'] as List).cast<Map>();
+  final evidence = (context.input['evidence'] as List).cast<Map>();
+  final result =
+      <({String label, String value, String cardId, String quote})>[];
+  final values = <String>{
+    for (final field in existing) jsonEncode([field['label'], field['value']]),
+  };
+  for (final row in proposed) {
+    if (row['label'] is! String ||
+        row['value'] is! String ||
+        row['card_id'] is! String ||
+        row['quote'] is! String) {
+      continue;
+    }
+    final label = (row['label'] as String).trim(),
+        value = (row['value'] as String).trim(),
+        quote = row['quote'] as String,
+        card = row['card_id'] as String;
+    if (label.isEmpty ||
+        label.characters.length > 6 ||
+        quote.isEmpty ||
+        !evidence.any(
+          (e) => e['card_id'] == card && (e['text'] as String).contains(quote),
+        )) {
+      continue;
+    }
+    if (!values.add(jsonEncode([label, value]))) continue;
+    result.add((label: label, value: value, cardId: card, quote: quote));
+    if (result.length == 5) break;
+  }
+  return result;
+}
+
+Future<int> publishPersonInfoSuggestions(
+  Store s,
+  PersonInfoContext context,
+  List<Map> proposed,
+) => s.tx(() async {
+  final current = await readPersonInfoContext(s, context.personId);
+  if (current == null || current.hash != context.hash) return 0;
+  var count = 0;
+  for (final item in validatedPersonInfoSuggestions(context, proposed)) {
+    if ((await s.q(
+      'SELECT 1 FROM person_fields WHERE person_id=? AND label=? AND value=? AND revoked_utc_ms IS NULL',
+      [context.personId, item.label, item.value],
+    )).isNotEmpty) {
+      continue;
+    }
+    if ((await s.q(
+      'SELECT 1 FROM person_field_suggestions WHERE person_id=? AND label=? AND value=? AND revoked_utc_ms IS NULL',
+      [context.personId, item.label, item.value],
+    )).isNotEmpty) {
+      continue;
+    }
+    await s.x(
+      "INSERT INTO person_field_suggestions(id,person_id,label,value,card_id,quote,state,created_utc_ms) VALUES (?,?,?,?,?,?,'open',?)",
+      [
+        s.newId(),
+        context.personId,
+        item.label,
+        item.value,
+        item.cardId,
+        item.quote,
+        s.now,
+      ],
+    );
+    count++;
+  }
+  return count;
+});

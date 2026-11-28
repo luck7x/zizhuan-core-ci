@@ -1,0 +1,40 @@
+-- v3：人物的自由字段与多组归属；v1/v2 对象保持不变。
+import '../../../infra/src/db/schema.drift';
+
+CREATE TABLE person_fields (
+  id TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  value TEXT NOT NULL DEFAULT '',
+  position INTEGER,
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE INDEX person_fields_person ON person_fields(person_id, position) WHERE revoked_utc_ms IS NULL;
+
+-- name 直接存 normalizePersonText 的结果，不增加 name_norm 列。
+CREATE TABLE person_groups (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  position INTEGER,
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE UNIQUE INDEX person_groups_name ON person_groups(name) WHERE revoked_utc_ms IS NULL;
+
+CREATE TABLE person_group_members (
+  id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL REFERENCES person_groups(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  position INTEGER,
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE UNIQUE INDEX person_group_members_active ON person_group_members(group_id, person_id) WHERE revoked_utc_ms IS NULL;
+CREATE INDEX person_group_members_person ON person_group_members(person_id) WHERE revoked_utc_ms IS NULL;

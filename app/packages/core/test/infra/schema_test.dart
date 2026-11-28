@@ -1,0 +1,118 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:sqlite3/sqlite3.dart';
+import 'package:test/test.dart';
+import 'package:zizhuan_core/infra/src/db/database.dart';
+
+import '../support/sample.dart';
+
+const _master =
+    "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'";
+
+String _norm(Object? sql) => '${sql ?? ''}'
+    .replaceAll(RegExp(r'--[^\n]*'), '')
+    .replaceAll('"', '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAll(
+      RegExp(' as ', caseSensitive: false),
+      ' ',
+    ) // 视图里的别名：Drift 输出 "FROM t AS x"，原文写 "FROM t x"，等价
+    .replaceAllMapped(RegExp(r' ?([(),;=]) ?'), (m) => m[1]!)
+    .trim()
+    .toLowerCase();
+
+Map<String, String> _byName(Iterable<Map<String, Object?>> rows) => {
+  for (final r in rows) '${r['type']}:${r['name']}': _norm(r['sql']),
+};
+
+void main() {
+  final schemaSql = File('../../../docs/schema/schema-v1.sql')
+      .readAsStringSync();
+  final currentSql = schemaSql
+      .replaceFirst(
+        "'suggest_threads','purge'",
+        "'suggest_threads','purge','person_info','resolve_people'",
+      )
+      .replaceFirst(RegExp(r'CREATE TABLE embeddings \([\s\S]*?\);\s*'), '')
+      .replaceFirst('  centroid BLOB,\n', '')
+      .replaceFirst(
+        "'day_summary','embed','suggest_threads'",
+        "'day_summary','suggest_threads'",
+      );
+  final v2Sql = File('lib/legacy/threads/src/db/thread_resolution.drift')
+      .readAsStringSync()
+      .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
+  final v3Sql = File('lib/people/src/db/person_profiles.drift')
+      .readAsStringSync()
+      .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
+  final u7Sql = File('lib/people/src/db/person_suggestions.drift')
+      .readAsStringSync()
+      .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
+
+  final v4Sql = File('lib/search/src/db/search.drift')
+      .readAsStringSync()
+      .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
+
+  final peopleSql = File('lib/people/src/db/person_resolution.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
+  final timeSql = File('lib/time/src/db/time_blocks.drift').readAsStringSync(); // v5：时间块
+
+  test('schema.drift 相对冻结v1仅扩展person_info并移除旧向量缓存与任务', () {
+    expect(
+      _norm(File('lib/infra/src/db/schema.drift').readAsStringSync()),
+      _norm(currentSql),
+    );
+  });
+
+  test('Drift 建出的库与直接执行 DDL 的库一致（表、索引、视图、约束）', () async {
+    final d = AppDb(NativeDatabase.memory());
+    final viaDrift = _byName(
+      (await d.customSelect(_master).get()).map((r) => r.data),
+    );
+    await d.close();
+    final raw = sqlite3.openInMemory()..execute(currentSql);
+    expect(
+      _byName(raw.select(_master)).keys.where((k) => k.startsWith('table:')),
+      hasLength(37),
+    );
+    raw.execute(v2Sql);
+    raw.execute(v3Sql);
+    raw.execute(u7Sql);
+    raw.execute(v4Sql);
+    raw.execute(peopleSql);
+    raw.execute(timeSql);
+    final viaRaw = _byName(raw.select(_master));
+    raw.close();
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(53));
+    expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
+    final diffs = [
+      for (final k in viaRaw.keys)
+        if (viaDrift[k] != viaRaw[k])
+          '$k\n  drift: ${viaDrift[k]}\n  ddl:   ${viaRaw[k]}',
+    ];
+    expect(diffs, isEmpty, reason: diffs.join('\n'));
+  });
+
+  test('Drift 连接上外键生效；彻底删卡只需 DELETE FROM cards', () async {
+    final d = AppDb(NativeDatabase.memory());
+    for (final stmt
+        in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
+      await d.customStatement(stmt);
+    }
+    await expectLater(
+      d.customStatement(
+        "INSERT INTO card_revisions VALUES ('nope',1,'x',1,'Asia/Shanghai',480,1)",
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+    await d.customStatement("DELETE FROM cards WHERE id = 'c1'");
+    final left = await d
+        .customSelect(
+          "SELECT (SELECT count(*) FROM card_revisions) + (SELECT count(*) FROM command_log) AS n, "
+          "(SELECT origin_command_id FROM person_aliases WHERE id='a1') AS origin",
+        )
+        .getSingle();
+    expect(left.data, {'n': 0, 'origin': null});
+    await d.close();
+  });
+}

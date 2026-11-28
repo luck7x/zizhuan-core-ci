@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["segments", "people", "events", "milestones", "relations"],
+  "properties": {
+    "segments": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string"}}}},
+    "people": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["ref", "surface", "descriptor"],
+      "properties": {"ref": {"type": "string"}, "surface": {"type": "string"}, "descriptor": {"type": "string"}}}},
+    "events": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["segment", "summary", "tense", "mentions", "time_mentions", "self_project_hint"],
+      "properties": {
+        "segment": {"type": "integer"},
+        "summary": {"type": "string"},
+        "tense": {"type": "string", "enum": ["past", "ongoing", "planned", "unknown"]},
+        "mentions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["person", "role"],
+          "properties": {"person": {"type": "string"}, "role": {"type": "string", "enum": ["participant", "mentioned"]}}}},
+        "time_mentions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["surface", "occurrence", "role", "target"],
+          "properties": {"surface": {"type": "string"}, "occurrence": {"type": "integer"},
+            "role": {"type": "string", "enum": ["when", "deadline", "range_start", "range_end", "duration"]},
+            "target": {"type": "string"}}}},
+        "self_project_hint": {"type": "string", "enum": ["none", "possible"]}}}},
+    "milestones": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["ref", "persons", "title", "segment"],
+      "properties": {"ref": {"type": "string"}, "persons": {"type": "array", "items": {"type": "string"}}, "title": {"type": "string"}, "segment": {"type": "integer"}}}},
+    "relations": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["a", "b", "kind", "basis", "period", "segment"],
+      "properties": {"a": {"type": "string"}, "b": {"type": "string"},
+        "kind": {"type": "string", "enum": ["family", "partner", "friend", "classmate", "colleague", "teacher_student", "superior_subordinate", "acquaintance", "other"]},
+        "basis": {"type": "string", "enum": ["explicit", "inferred"]},
+        "period": {"type": "string", "enum": ["current", "past", "unknown"]},
+        "segment": {"type": "integer"}}}}
+  }
+}

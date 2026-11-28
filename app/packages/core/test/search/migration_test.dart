@@ -1,0 +1,171 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:drift_dev/api/migrations_native.dart';
+import 'package:test/test.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:zizhuan_core/base/src/clock.dart';
+import 'package:zizhuan_core/infra/src/backup/backup.dart';
+import 'package:zizhuan_core/infra/src/db/database.dart';
+import 'package:zizhuan_core/search/src/search.dart';
+
+import '../support/sample.dart';
+import '../drift/app_db/generated/schema.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
+
+const _extra = [
+  "INSERT INTO analysis_runs(id,card_id,card_revision,generation,config_hash,content_sha256,outcome,stages_json,started_utc_ms) VALUES ('r','c1',1,1,'h','h','done','{}',1)",
+  "UPDATE cards SET current_run_id='r',projection_revision=1 WHERE id='c1'",
+  "INSERT INTO event_identities VALUES ('e','c1',1,0,8,'晚上跟小张吃饭','','','active',1)",
+  "INSERT INTO events(event_key,card_id,source_revision,source_run_id,ordinal,span_start,span_end,summary,tense,occurs_precision,occurs_status,occurs_source,sort_utc_ms) VALUES ('e','c1',1,'r',0,0,8,'共享晚餐','past','unknown','none','default_input',1)",
+  "INSERT INTO threads(id,title,status,created_utc_ms) VALUES ('t','社区活动','active',1)",
+  "INSERT INTO thread_aliases VALUES ('ta','t','邻里相聚','邻里相聚',1)",
+  "INSERT INTO thread_event_links(id,thread_id,event_key,state,via) VALUES ('l','t','e','linked','manual')",
+];
+
+Future<Map<String, List<Map<String, Object?>>>> _sourceRows(
+  GeneratedDatabase db,
+) async {
+  final rows = <String, List<Map<String, Object?>>>{};
+  for (final table
+      in await db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'embeddings' "
+            "AND name NOT GLOB 'search_index*' ORDER BY name",
+          )
+          .get()) {
+    final name = table.data['name'] as String;
+    rows[name] =
+        (await db
+                .customSelect(
+                  name == 'settings'
+                      ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid"
+                      : 'SELECT * FROM "$name" ORDER BY rowid',
+                )
+                .get())
+            .map((r) => r.data)
+            .toList();
+  }
+  return rows;
+}
+
+void main() {
+  late Directory temp;
+  setUpAll(tzdata.initializeTimeZones);
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+  tearDownAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false);
+  setUp(() => temp = Directory.systemTemp.createTempSync('fts-migration-'));
+  tearDown(() => temp.deleteSync(recursive: true));
+
+  for (final version in [1, 2, 3]) {
+    test('v$version → v4 结构验证及旧备份恢复：源数据逐行保留，四类索引完整', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final schema = await verifier.schemaAt(version);
+      final migrated = AppDb(schema.newConnection());
+      try {
+        await verifier.migrateAndValidate(migrated, 4);
+      } finally {
+        await migrated.close();
+      }
+      final legacyPath = '${temp.path}/legacy.db',
+          backupPath = '${temp.path}/old.zzbak',
+          restoredPath = '${temp.path}/restored.db';
+      final legacy = GeneratedHelper().databaseForVersion(
+        NativeDatabase(File(legacyPath)),
+        version,
+      );
+      late Map<String, List<Map<String, Object?>>> before;
+      try {
+        for (final statement
+            in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
+          await legacy.customStatement(statement);
+        }
+        for (final statement in _extra) {
+          await legacy.customStatement(statement);
+        }
+        before = await _sourceRows(legacy);
+      } finally {
+        await legacy.close();
+      }
+      createBackup(
+        dbPath: legacyPath,
+        outPath: backupPath,
+        tmpDir: temp.path,
+        nowUtcMs: 10,
+      );
+      prepareRestore(
+        backupPath: backupPath,
+        restoreDbPath: restoredPath,
+        currentSchemaVersion: AppDb.currentSchemaVersion,
+      );
+      final db = AppDb(NativeDatabase(File(restoredPath)));
+      final s = assembledStore(db, FakeClock(100));
+      try {
+        final after = await _sourceRows(db);
+        for (final table in before.keys) {
+          expect(after[table], before[table], reason: table);
+        }
+        expect((await searchIndex(s, '小张', kinds: {'card'})).single.id, 'c1');
+        expect((await searchIndex(s, '张哥', kinds: {'person'})).single.id, 'p1');
+        expect((await searchIndex(s, '共享', kinds: {'event'})).single.id, 'e');
+        expect(
+          (await searchIndex(s, '邻里相聚', kinds: {'thread'})).single.id,
+          't',
+        );
+        expect((await searchIndex(s, '共享', kinds: {'thread'})).single.id, 't');
+        expect(
+          await db.customSelect('PRAGMA foreign_key_check').get(),
+          isEmpty,
+        );
+      } finally {
+        await db.close();
+      }
+    });
+  }
+
+  test('v4 索引版本失配的备份恢复后重建完整索引且幂等', () async {
+    final path = '${temp.path}/current.db',
+        backup = '${temp.path}/current.zzbak',
+        restored = '${temp.path}/restored.db';
+    final db = AppDb(NativeDatabase(File(path)));
+    final s = assembledStore(
+      db,
+      FakeClock(DateTime.utc(2026, 11, 19).millisecondsSinceEpoch),
+    );
+    final id = await cardCommands(s).writeCard('恢复完整索引', autoAnalyze: false);
+    await db.customStatement('DELETE FROM search_index');
+    await db.customStatement(
+      "UPDATE settings SET value_json='\"old_index\"' WHERE name='search_index_version'",
+    );
+    await db.close();
+    createBackup(
+      dbPath: path,
+      outPath: backup,
+      tmpDir: temp.path,
+      nowUtcMs: 100,
+    );
+    prepareRestore(
+      backupPath: backup,
+      restoreDbPath: restored,
+      currentSchemaVersion: AppDb.currentSchemaVersion,
+    );
+    final reopened = AppDb(NativeDatabase(File(restored)));
+    try {
+      final store = assembledStore(reopened, FakeClock(100));
+      expect((await searchIndex(store, '完整')).single.id, id);
+      final before = await store.q(
+        'SELECT kind,owner_id,title,body,title_raw,body_raw FROM search_index ORDER BY kind,owner_id',
+      );
+      await store.tx(() => rebuildSearchIndex(reopened));
+      expect(
+        await store.q(
+          'SELECT kind,owner_id,title,body,title_raw,body_raw FROM search_index ORDER BY kind,owner_id',
+        ),
+        before,
+      );
+    } finally {
+      await reopened.close();
+    }
+  });
+}
