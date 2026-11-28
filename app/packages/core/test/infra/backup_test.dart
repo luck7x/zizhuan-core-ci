@@ -108,7 +108,7 @@ void main() {
     test('不是备份文件', () => expectRejected(Uint8List.fromList(List.filled(1000, 7)), 'not_backup'));
     test('schema 版本高于当前 App', () async {
       final r = sqlite3.open('$a/db');
-      r.userVersion = 5;
+      r.userVersion = AppDb.currentSchemaVersion + 1;
       r.close();
       expectRejected(File(backupOf(a)).readAsBytesSync(), 'newer_schema');
     });
