@@ -1,0 +1,1404 @@
+- id: R01
+  rule: 1
+  note: 白天写'今天'，解析为当天记录归属日
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今天
+  expect:
+    status: resolved
+    start: '2026-11-14'
+    end: '2026-11-15'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R02
+  rule: 2
+  note: "'''昨天''，前移1天'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 昨天
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-14'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R03
+  rule: 3
+  note: "'''明天''，后移1天'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 明天
+  expect:
+    status: resolved
+    start: '2026-11-15'
+    end: '2026-11-16'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R04
+  rule: 4
+  note: "'''今早''，对应归属日 06:00-09:00'"
+  input_local: 2026-11-14T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今早
+  expect:
+    status: resolved
+    start: 2026-11-14T06:00
+    end: 2026-11-14T09:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R05
+  rule: 5
+  note: "'''今晚''，对应归属日 18:00-23:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 今晚
+  expect:
+    status: resolved
+    start: 2026-11-14T18:00
+    end: 2026-11-14T23:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R06
+  rule: 6
+  note: "'''昨晚''，对应 A-1 日 18:00-23:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 昨晚
+  expect:
+    status: resolved
+    start: 2026-11-13T18:00
+    end: 2026-11-13T23:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R07
+  rule: 7
+  note: "'''明早''，对应 A+1 日 06:00-09:00'"
+  input_local: 2026-11-14T20:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 明早
+  expect:
+    status: resolved
+    start: 2026-11-15T06:00
+    end: 2026-11-15T09:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R08
+  rule: 8
+  note: 单独'上午'，默认本事件归属日 08:00-12:00
+  input_local: 2026-11-14T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 上午
+  expect:
+    status: resolved
+    start: 2026-11-14T08:00
+    end: 2026-11-14T12:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R09
+  rule: 9
+  note: "'''刚才''，以输入时刻 T 为基准 [T-60min, T)'"
+  input_local: 2026-11-14T15:30
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 刚才
+  expect:
+    status: resolved
+    start: 2026-11-14T14:30
+    end: 2026-11-14T15:30
+    precision: hour
+    anchor_policy: input_instant
+    candidates: []
+  doc_gap: ''
+- id: R10
+  rule: 10
+  note: "'''半小时前''，T-30min'"
+  input_local: 2026-11-14T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 半小时前
+  expect:
+    status: resolved
+    start: 2026-11-14T14:27
+    end: 2026-11-14T14:33
+    precision: minute
+    anchor_policy: input_instant
+    candidates: []
+  doc_gap: '§5 #10 规定''T-N 起，±10%''，''起，±10%''在数学区间上未明确是以 T-N 为中心 ±10%(即[14:27,14:33])还是从 T-N 起算上浮10%'
+- id: R11-a
+  rule: 11
+  note: 周六写'周五'且 past，取 <= A 最近周五
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 周五
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-14'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R11-b
+  rule: 11
+  note: 周六写'周五'且 planned，取 >= A 最近周五
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 周五
+  expect:
+    status: resolved
+    start: '2026-11-20'
+    end: '2026-11-21'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R11-c
+  rule: 11
+  note: 周六写'周五'且时态 unknown，分歧产生两个候选
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: unknown
+  expr: 周五
+  expect:
+    status: ambiguous
+    start: '2026-11-13'
+    end: '2026-11-14'
+    precision: day
+    anchor_policy: record_date
+    candidates:
+    - start: '2026-11-13'
+      end: '2026-11-14'
+    - start: '2026-11-20'
+      end: '2026-11-21'
+  doc_gap: ''
+- id: R12
+  rule: 12
+  note: 周六写'这周五'，取 A 所在周的周五
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 这周五
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-14'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R13
+  rule: 13
+  note: "'''上周五''，取上一周的周五'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 上周五
+  expect:
+    status: resolved
+    start: '2026-11-06'
+    end: '2026-11-07'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R14
+  rule: 14
+  note: "'''这周''，整周(周一至下周一)'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 这周
+  expect:
+    status: resolved
+    start: '2026-11-09'
+    end: '2026-11-16'
+    precision: week
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R15
+  rule: 15
+  note: 周四写'这周末'且 planned，取 A 所在周末(周六至周一)
+  input_local: 2026-11-12T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 这周末
+  expect:
+    status: resolved
+    start: '2026-11-14'
+    end: '2026-11-16'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R16
+  rule: 16
+  note: "'''这个月''，整月'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 这个月
+  expect:
+    status: resolved
+    start: '2026-11-01'
+    end: '2026-12-01'
+    precision: month
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R17
+  rule: 17
+  note: "'''月初''，当月 1-10 日'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 月初
+  expect:
+    status: resolved
+    start: '2026-11-01'
+    end: '2026-11-11'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R18
+  rule: 18
+  note: "'''今年''，整年'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今年
+  expect:
+    status: resolved
+    start: '2026-01-01'
+    end: '2027-01-01'
+    precision: year
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R19
+  rule: 19
+  note: "'''2026年11月14日''，绝对指定年月日'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 2026年11月14日
+  expect:
+    status: resolved
+    start: '2026-11-14'
+    end: '2026-11-15'
+    precision: day
+    anchor_policy: absolute
+    candidates: []
+  doc_gap: ''
+- id: R20-a
+  rule: 20
+  note: 3月写'1月2日'且 past，取 <= A 最近者
+  input_local: 2026-03-01T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 1月2日
+  expect:
+    status: resolved
+    start: '2026-01-02'
+    end: '2026-01-03'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R20-b
+  rule: 20
+  note: 11月写'1月2日'且 planned，取 >= A 最近者
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 1月2日
+  expect:
+    status: resolved
+    start: '2027-01-02'
+    end: '2027-01-03'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R20-c
+  rule: 20
+  note: 7月中旬写'1月2日' unknown：取离 A 最近者
+  input_local: 2026-07-15T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: unknown
+  expr: 1月2日
+  expect:
+    status: resolved
+    start: '2027-01-02'
+    end: '2027-01-03'
+    precision: 'day'
+    anchor_policy: 'record_date'
+    candidates: []
+  doc_gap: ''
+  adjudication: '日期计算更正：A=2026-07-15 距 2027-01-02 为 171 天、距 2026-01-02 为 194 天，最近者 2027-01-02 ≤183 天 → resolved'
+- id: R21-a
+  rule: 21
+  note: 10日写'14号'且 past，本月 14 日 > A 取上月 10/14
+  input_local: 2026-11-10T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 14号
+  expect:
+    status: resolved
+    start: '2026-10-14'
+    end: '2026-10-15'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R21-b
+  rule: 21
+  note: 20日写'14号'且 planned，本月 14 日 < A 取下月 12/14
+  input_local: 2026-11-20T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 14号
+  expect:
+    status: resolved
+    start: '2026-12-14'
+    end: '2026-12-15'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R21-c
+  rule: 21
+  note: 2月15日写'31号' past：31>15 → 上月 31 日
+  input_local: 2026-02-15T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 31号
+  expect:
+    status: resolved
+    start: '2026-01-31'
+    end: '2026-02-01'
+    precision: 'day'
+    anchor_policy: 'record_date'
+    candidates: []
+  doc_gap: ''
+  adjudication: '按 #21 past 分支：31 > A 的日 → 上月；1 月有 31 日 → resolved。"该月无此日"的分支改由 H21（unknown 时态）覆盖'
+- id: R22-a
+  rule: 22
+  note: "'三点' 单独出现 past"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 三点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T03:00'
+    end: '2026-11-14T03:01'
+    precision: 'minute'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T03:00'
+      end: '2026-11-14T03:01'
+    - start: '2026-11-13T15:00'
+      end: '2026-11-13T15:01'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）'
+- id: R22-b
+  rule: 22
+  note: "'三点' 单独出现 planned"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 三点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T15:00'
+    end: '2026-11-14T15:01'
+    precision: 'minute'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T15:00'
+      end: '2026-11-14T15:01'
+    - start: '2026-11-15T03:00'
+      end: '2026-11-15T03:01'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）'
+- id: R23
+  rule: 23
+  note: "'''15:20''，24小时制无歧义'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: '15:20'
+  expect:
+    status: resolved
+    start: 2026-11-14T15:20
+    end: 2026-11-14T15:21
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R24-a
+  rule: 24
+  note: "'''下午三点''，带时段确定为 15:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 下午三点
+  expect:
+    status: resolved
+    start: 2026-11-14T15:00
+    end: 2026-11-14T15:01
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R24-b
+  rule: 24
+  note: "'''凌晨八点''，时段与钟点冲突 unresolved'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 凌晨八点
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: R25
+  rule: 25
+  note: "'''24:00''，当日结束折算为次日 00:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: '24:00'
+  expect:
+    status: resolved
+    start: 2026-11-15T00:00
+    end: 2026-11-15T00:01
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R26-a
+  rule: 26
+  note: "'''下午3点到5点''，时段钟点范围'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 下午3点到5点
+  expect:
+    status: resolved
+    start: 2026-11-14T15:00
+    end: 2026-11-14T17:00
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+  adjudication: '两端都是钟点（minute 精度）→ 范围取两端较粗者 = minute'
+- id: R26-b
+  rule: 26
+  note: 裸钟点范围 '3点到5点'，Y 跟随 X 的上下午
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 3点到5点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T03:00'
+    end: '2026-11-14T05:00'
+    precision: 'minute'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T03:00'
+      end: '2026-11-14T05:00'
+    - start: '2026-11-13T15:00'
+      end: '2026-11-13T17:00'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）；两端都是 minute 精度 → 范围 minute'
+- id: R26-c
+  rule: 26
+  note: "'''11月30日到2日''，Y 缺月继承后进位跨月'"
+  input_local: 2026-11-28T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 11月30日到2日
+  expect:
+    status: resolved
+    start: '2026-11-30'
+    end: '2026-12-03'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R27
+  rule: 27
+  note: "'''11月1日到3日''，左闭右开日精度范围'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 11月1日到3日
+  expect:
+    status: resolved
+    start: '2026-11-01'
+    end: '2026-11-04'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R28
+  rule: 28
+  note: "'''两小时''（无起点时只存时长无法确定区间）'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 两小时
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: '§5 #28 规定''无起点 → 只存时长''，无事件起点时无法生成起止区间'
+- id: R29
+  rule: 29
+  note: "'''下午三点左右''，以 15:00 展宽 ±30min'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 下午三点左右
+  expect:
+    status: resolved
+    start: 2026-11-14T14:30
+    end: 2026-11-14T15:30
+    precision: hour
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R30
+  rule: 30
+  note: "'''月底前''，deadline 终点为月末 24:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 月底前
+  expect:
+    status: resolved
+    start: null
+    end: '2026-12-01'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: '§5 #30 规定''role=deadline 终点，不作为发生时间''，纯截止时间表达式未定义起始时间(start 置空/null)'
+- id: R31-a
+  rule: 31
+  note: "'''二十号''，中文确定数字'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 二十号
+  expect:
+    status: resolved
+    start: '2026-11-20'
+    end: '2026-11-21'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: R31-b
+  rule: 31
+  note: "'''二十几号''，模糊数 unresolved'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 二十几号
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: R32-a
+  rule: 32
+  note: "'''过几天''，无法解析保留原文'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 过几天
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: R32-b
+  rule: 32
+  note: "'''吃完饭后''，无基准对象保留原文'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 吃完饭后
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: H01
+  rule: 1
+  note: 凌晨 00:40 写'今天'，日界线 04:00 下折算为前一天记录归属日
+  input_local: 2026-11-13T00:40
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今天
+  expect:
+    status: resolved
+    start: '2026-11-12'
+    end: '2026-11-13'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H02
+  rule: 7
+  note: 凌晨 00:40 写'明早'，锚点日 A=11/12，明早为 11/13 早上
+  input_local: 2026-11-13T00:40
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 明早
+  expect:
+    status: resolved
+    start: 2026-11-13T06:00
+    end: 2026-11-13T09:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H03
+  rule: 6
+  note: 凌晨 00:40 写'昨晚'，A=11/12，昨晚为 11/11 晚上
+  input_local: 2026-11-13T00:40
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 昨晚
+  expect:
+    status: resolved
+    start: 2026-11-11T18:00
+    end: 2026-11-11T23:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H04
+  rule: 24
+  note: 凌晨 00:40 写'今天凌晨一点'，§2.1 规则按日历日锚定在 11/13 01:00
+  input_local: 2026-11-13T00:40
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 今天凌晨一点
+  expect:
+    status: resolved
+    start: 2026-11-13T01:00
+    end: 2026-11-13T01:01
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H05
+  rule: 24
+  note: 凌晨 00:40 写'明天凌晨'，§2.1 产生 11/13 与 11/14 两个凌晨候选
+  input_local: 2026-11-13T00:40
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 明天凌晨
+  expect:
+    status: ambiguous
+    start: 2026-11-13T00:00
+    end: 2026-11-13T06:00
+    precision: part_of_day
+    anchor_policy: record_date
+    candidates:
+    - start: 2026-11-13T00:00
+      end: 2026-11-13T06:00
+    - start: 2026-11-14T00:00
+      end: 2026-11-14T06:00
+  doc_gap: ''
+- id: H06
+  rule: 24
+  note: 白天 10:00 写'今天凌晨三点'，日历日偏移为当天 11/12 03:00
+  input_local: 2026-11-12T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今天凌晨三点
+  expect:
+    status: resolved
+    start: 2026-11-12T03:00
+    end: 2026-11-12T03:01
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H07
+  rule: 26
+  note: 月末跨月日期范围'11月30日到2日'，进位至 12/2
+  input_local: 2026-11-28T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 11月30日到2日
+  expect:
+    status: resolved
+    start: '2026-11-30'
+    end: '2026-12-03'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H08
+  rule: 26
+  note: 周六写'周五到周日'且 past，X 取昨天周五，Y 取其后最近周日
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 周五到周日
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-16'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H09
+  rule: 26
+  note: "'3点到5点'（裸钟点）"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 3点到5点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T03:00'
+    end: '2026-11-14T05:00'
+    precision: 'minute'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T03:00'
+      end: '2026-11-14T05:00'
+    - start: '2026-11-13T15:00'
+      end: '2026-11-13T17:00'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）；两端都是 minute 精度 → 范围 minute'
+- id: H10
+  rule: 1
+  note: 03:59 写入刚好早于日界线 04:00，属于前一日
+  input_local: 2026-11-14T03:59
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今天
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-14'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H11
+  rule: 1
+  note: 04:00 写入刚好达到日界线 04:00，属于当日
+  input_local: 2026-11-14T04:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 今天
+  expect:
+    status: resolved
+    start: '2026-11-14'
+    end: '2026-11-15'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H12
+  rule: 1
+  note: 日界线设定为 00:00 时，00:40 写入即属于当前日历日
+  input_local: 2026-11-13T00:40
+  tz: Asia/Shanghai
+  boundary: 00:00
+  tense: past
+  expr: 今天
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-14'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H13
+  rule: 16
+  note: 1/31 写'下个月'，取 2 月整月
+  input_local: 2026-01-31T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 下个月
+  expect:
+    status: resolved
+    start: '2026-02-01'
+    end: '2026-03-01'
+    precision: month
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H14
+  rule: 18
+  note: 12/31 写'明年'，取次年整年
+  input_local: 2026-12-31T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 明年
+  expect:
+    status: resolved
+    start: '2027-01-01'
+    end: '2028-01-01'
+    precision: year
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H15
+  rule: 3
+  note: 闰年 2028-02-28 写'明天'，正确进入 2028-02-29
+  input_local: 2028-02-28T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 明天
+  expect:
+    status: resolved
+    start: '2028-02-29'
+    end: '2028-03-01'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H16
+  rule: 2
+  note: 闰年 2028-03-01 写'昨天'，正确回退到 2028-02-29
+  input_local: 2028-03-01T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 昨天
+  expect:
+    status: resolved
+    start: '2028-02-29'
+    end: '2028-03-01'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H17
+  rule: 11
+  note: 周日在周日写且 past，<= A 最近一个即当天
+  input_local: 2026-11-15T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 周日
+  expect:
+    status: resolved
+    start: '2026-11-15'
+    end: '2026-11-16'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H18
+  rule: 11
+  note: 周日在周日写且 planned，>= A 最近一个即当天
+  input_local: 2026-11-15T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 周日
+  expect:
+    status: resolved
+    start: '2026-11-15'
+    end: '2026-11-16'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H19
+  rule: 21
+  note: 14号在14号写且 past，未超过当天故取本月当天
+  input_local: 2026-11-14T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 14号
+  expect:
+    status: resolved
+    start: '2026-11-14'
+    end: '2026-11-15'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H20
+  rule: 21
+  note: 14号在14号写且 planned，不小于当天故取本月当天
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 14号
+  expect:
+    status: resolved
+    start: '2026-11-14'
+    end: '2026-11-15'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H21
+  rule: 21
+  note: 2月写'31号'（unknown → 本月）：2 月无 31 日
+  input_local: 2026-02-15T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: unknown
+  expr: 31号
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+  adjudication: '时态改为 unknown 才会落到"本月"分支，从而覆盖"该月无此日 → unresolved"'
+- id: H22
+  rule: 26
+  note: 跨日钟点范围，Y 缺日期且 <= X 自动跨日到次日 01:00
+  input_local: 2026-11-15T08:40
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 昨晚十一点到凌晨一点
+  expect:
+    status: resolved
+    start: 2026-11-14T23:00
+    end: 2026-11-15T01:00
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+  adjudication: '两端都是钟点（minute 精度）→ 范围取两端较粗者 = minute'
+- id: H23
+  rule: 25
+  note: "'''24:00''，标准当日结束折算为次日 00:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: '24:00'
+  expect:
+    status: resolved
+    start: 2026-11-15T00:00
+    end: 2026-11-15T00:01
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H24
+  rule: 25
+  note: "'''晚上十二点''，等价于次日 00:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 晚上十二点
+  expect:
+    status: resolved
+    start: 2026-11-15T00:00
+    end: 2026-11-15T00:01
+    precision: minute
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H25
+  rule: 24
+  note: "'''凌晨八点''，凌晨(00-06)与8点冲突直接 unresolved'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 凌晨八点
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: H26
+  rule: 22
+  note: "'三点' 单独 past"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 三点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T03:00'
+    end: '2026-11-14T03:01'
+    precision: 'minute'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T03:00'
+      end: '2026-11-14T03:01'
+    - start: '2026-11-13T15:00'
+      end: '2026-11-13T15:01'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）'
+- id: H27
+  rule: 22
+  note: "'三点' 单独 planned"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 三点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T15:00'
+    end: '2026-11-14T15:01'
+    precision: 'minute'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T15:00'
+      end: '2026-11-14T15:01'
+    - start: '2026-11-15T03:00'
+      end: '2026-11-15T03:01'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）'
+- id: H28
+  rule: 29
+  note: "'大概三点' 单独，双候选各 ±30min"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 大概三点
+  expect:
+    status: ambiguous
+    start: '2026-11-14T02:30'
+    end: '2026-11-14T03:30'
+    precision: 'hour'
+    anchor_policy: 'input_instant'
+    candidates:
+    - start: '2026-11-14T02:30'
+      end: '2026-11-14T03:30'
+    - start: '2026-11-13T14:30'
+      end: '2026-11-13T15:30'
+  doc_gap: ''
+  adjudication: '#22 裸钟点：两个候选都按时态相对输入时刻 T 取（past 取 ≤T 最近、planned 取 ≥T 最近），anchor=input_instant（docs/08 #22 已补充）'
+- id: H29
+  rule: 30
+  note: "'''月底前''，属于 deadline，终点为月末 24:00'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 月底前
+  expect:
+    status: resolved
+    start: null
+    end: '2026-12-01'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: '§5 #30 规定''role=deadline 终点，不作为发生时间''，纯截止时间表达式无起始时间(start 置空/null)'
+- id: H30
+  rule: 26
+  note: 周日在周日写'周五到周日'且 past，X 取前天周五 11/13
+  input_local: 2026-11-15T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 周五到周日
+  expect:
+    status: resolved
+    start: '2026-11-13'
+    end: '2026-11-16'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H31
+  rule: 28
+  note: 同一事件：'下午三点' + '两小时' → 15:00–17:00
+  input_local: 2026-11-14T15:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  exprs: [下午三点, 两小时]
+  expect:
+    status: resolved
+    start: '2026-11-14T15:00'
+    end: '2026-11-14T17:00'
+    precision: 'minute'
+    anchor_policy: 'record_date'
+    candidates: []
+  doc_gap: ''
+  adjudication: '用 exprs 表达同一事件的多个时间（§5.1 合成）；精度沿用起点（minute）'
+- id: H32
+  rule: 28
+  note: "'''两小时''（无起点单独出现只存时长）'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 两小时
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: '§5 #28 规定''无起点 → 只存时长''，无法单独推导出绝对时间区间'
+- id: H33
+  rule: 32
+  note: "'''过几天''，模糊非结构化表达'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 过几天
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: H34
+  rule: 31
+  note: "'''二十几号''，中文模糊数字 unresolved'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 二十几号
+  expect:
+    status: unresolved
+    start: null
+    end: null
+    precision: null
+    anchor_policy: null
+    candidates: []
+  doc_gap: ''
+- id: H35
+  rule: 17
+  note: "'''上月底''，上月 21 日至上月末'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 上月底
+  expect:
+    status: resolved
+    start: '2026-10-21'
+    end: '2026-11-01'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H36
+  rule: 18
+  note: "'''年底''，当年度 12/1-12/31'"
+  input_local: 2026-11-14T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 年底
+  expect:
+    status: resolved
+    start: '2026-12-01'
+    end: '2027-01-01'
+    precision: month
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H37
+  rule: 20
+  note: 12月写'1月2日'且 planned，>= A 最近一个为次年 1/2
+  input_local: 2026-12-10T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: planned
+  expr: 1月2日
+  expect:
+    status: resolved
+    start: '2027-01-02'
+    end: '2027-01-03'
+    precision: day
+    anchor_policy: record_date
+    candidates: []
+  doc_gap: ''
+- id: H38
+  rule: 20
+  note: 12月写'1月2日' past：相差 >183 天 → ambiguous
+  input_local: 2026-12-10T10:00
+  tz: Asia/Shanghai
+  boundary: 04:00
+  tense: past
+  expr: 1月2日
+  expect:
+    status: ambiguous
+    start: '2026-01-02'
+    end: '2026-01-03'
+    precision: 'day'
+    anchor_policy: 'record_date'
+    candidates:
+    - start: '2026-01-02'
+      end: '2026-01-03'
+    - start: '2027-01-02'
+      end: '2027-01-03'
+  doc_gap: ''
+  adjudication: '"> 183 天 → ambiguous"对所有时态生效；候选 = [按时态选出的, 离 A 最近的另一年]（docs/08 #20 已补充）'
+- id: H39
+  rule: 24
+  note: 夏令时跳过：'凌晨两点半'在跳过的一小时内
+  input_local: 2026-03-08T10:00
+  tz: America/New_York
+  boundary: 04:00
+  tense: past
+  expr: 凌晨两点半
+  expect:
+    status: ambiguous
+    start: '2026-03-08T03:00'
+    end: '2026-03-08T03:01'
+    precision: 'minute'
+    anchor_policy: 'record_date'
+    candidates:
+    - start: '2026-03-08T03:00'
+      end: '2026-03-08T03:01'
+  doc_gap: ''
+  adjudication: '原用例的输入时刻 02:30 本身不存在，且裸 "2:30" 按 #22 本应有上下午两个候选；改用无歧义的"凌晨两点半"、输入 10:00'
+- id: H40
+  rule: 24
+  note: 夏令时回拨：'凌晨一点半'重复
+  input_local: 2026-11-01T10:00
+  tz: America/New_York
+  boundary: 04:00
+  tense: past
+  expr: 凌晨一点半
+  expect:
+    status: ambiguous
+    start: '2026-11-01T01:30'
+    end: '2026-11-01T01:31'
+    precision: 'minute'
+    anchor_policy: 'record_date'
+    candidates:
+    - start: '2026-11-01T01:30'
+      end: '2026-11-01T01:31'
+  doc_gap: ''
+  adjudication: '同 H39：改用无歧义表达式、输入 10:00'

@@ -1,0 +1,31 @@
+-- U7 并入尚未发布的 v3。
+import '../../../infra/src/db/schema.drift';
+
+CREATE TABLE person_field_suggestions (
+  id TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  value TEXT NOT NULL DEFAULT '',
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  quote TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open','accepted','dismissed')),
+  created_utc_ms INTEGER NOT NULL,
+  decided_utc_ms INTEGER,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE INDEX person_field_suggestions_person ON person_field_suggestions(person_id, state) WHERE revoked_utc_ms IS NULL;
+
+CREATE TABLE group_suggestions (
+  id TEXT PRIMARY KEY,
+  member_ids_json TEXT NOT NULL,
+  name TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open','accepted','dismissed')),
+  created_utc_ms INTEGER NOT NULL,
+  decided_utc_ms INTEGER,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE INDEX group_suggestions_state ON group_suggestions(state, created_utc_ms) WHERE revoked_utc_ms IS NULL;

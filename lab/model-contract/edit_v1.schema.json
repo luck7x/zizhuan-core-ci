@@ -1,0 +1,138 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "ops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "split",
+              "merge",
+              "summary",
+              "tense",
+              "time",
+              "mention_role",
+              "mention_remove",
+              "mention_add",
+              "link_thread",
+              "unlink_thread",
+              "create_thread"
+            ]
+          },
+          "event": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tense": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "precision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "fragments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_min": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "end_min": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "op",
+          "event",
+          "text",
+          "tense",
+          "date",
+          "precision",
+          "person",
+          "role",
+          "thread",
+          "title",
+          "events",
+          "fragments",
+          "start_min",
+          "end_min"
+        ]
+      }
+    },
+    "reply": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ops",
+    "reply"
+  ]
+}

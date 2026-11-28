@@ -1,0 +1,98 @@
+import 'package:drift/drift.dart';
+
+import '../../../time/src/domain/presets.dart';
+import 'database.steps.dart';
+import 'migrations/retrieval_migration.dart';
+import '../../../search/src/search_index_store.dart';
+
+part 'database.g.dart';
+
+@DriftDatabase(
+  include: {
+    'schema.drift',
+    '../../../legacy/threads/src/db/thread_resolution.drift',
+    '../../../people/src/db/person_profiles.drift',
+    '../../../people/src/db/person_suggestions.drift',
+    '../../../search/src/db/search.drift',
+    '../../../people/src/db/person_resolution.drift',
+    '../../../time/src/db/time_blocks.drift',
+  },
+)
+class AppDb extends _$AppDb {
+  AppDb(super.e);
+
+  /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
+  static const currentSchemaVersion = 5;
+
+  @override
+  int get schemaVersion => currentSchemaVersion;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      await seedTimeCategories(this);
+    },
+    onUpgrade: stepByStep(
+      from1To2: (m, schema) async {
+        await m.createTable(schema.threadResolutionOutputs);
+      },
+      from2To3: (m, schema) async {
+        await m.alterTable(TableMigration(schema.processingJobs));
+        await m.createTable(schema.personFields);
+        await m.createTable(schema.personGroups);
+        await m.createTable(schema.personGroupMembers);
+        await m.createIndex(schema.personFieldsPerson);
+        await m.createIndex(schema.personGroupsName);
+        await m.createIndex(schema.personGroupMembersActive);
+        await m.createIndex(schema.personGroupMembersPerson);
+        await m.createTable(schema.personFieldSuggestions);
+        await m.createTable(schema.groupSuggestions);
+        await m.createIndex(schema.personFieldSuggestionsPerson);
+        await m.createIndex(schema.groupSuggestionsState);
+      },
+      from3To4: (m, schema) async {
+        await migrateThreadRetrieval(this);
+        await m.alterTable(TableMigration(schema.processingJobs));
+        await m.alterTable(TableMigration(schema.threadSuggestions));
+        await m.deleteTable('embeddings'); // 历史向量不再使用。
+        await m.createTable(schema.personResolutionSuggestions);
+        await m.createIndex(schema.personResolutionLookup);
+        await m.createTable(schema.searchIndex);
+        await m.createTable(schema.searchDirty);
+        for (final entity in schema.entities.whereType<Trigger>()) {
+          await m.createTrigger(entity);
+        }
+      },
+      from4To5: (m, schema) async {
+        await m.createTable(schema.timeCategories);
+        await m.createTable(schema.timeBlocks);
+        for (final i in [schema.timeCategoriesName, schema.timeCategoriesPreset, schema.timeCategoriesTrash,
+            schema.timeBlocksRange, schema.timeBlocksCategory, schema.timeBlocksTrash]) {
+          await m.createIndex(i);
+        }
+        await seedTimeCategories(this);
+      },
+    ),
+    // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+      // 旧库升级 / 切分规则变化才重建；正常开库只补处理持久化脏队列。
+      await transaction(
+        () => ensureSearchIndex(this, forceRebuild: details.hadUpgrade),
+      );
+    },
+  );
+}
+
+/// 时间块的预设分类（docs/time-blocks-plan §2.1、§3.1）：只在建库和升级到 v5 时写一次；之后开库不补，用户删掉的不会复活。
+Future<void> seedTimeCategories(GeneratedDatabase db) async {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  for (final (i, p) in timeCategoryPresets.indexed) {
+    await db.customStatement(
+      'INSERT OR IGNORE INTO time_categories (id, name, color_argb, sort_order, preset_key, created_utc_ms, updated_utc_ms) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ['tc-${p.key}', p.name, p.argb, i, p.key, now, now],
+    );
+  }
+}

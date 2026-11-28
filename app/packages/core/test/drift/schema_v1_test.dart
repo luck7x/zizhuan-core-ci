@@ -1,0 +1,99 @@
+import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift_dev/api/migrations_native.dart';
+import 'package:drift/native.dart';
+import 'package:test/test.dart';
+import 'package:zizhuan_core/infra/src/db/database.dart';
+
+import 'generated_migrations/schema.dart';
+import 'generated_migrations/schema_v1.dart' as v1;
+
+Future<Map<String, String>> _schema(GeneratedDatabase db) async {
+  final rows = await db
+      .customSelect(
+        "SELECT type, name, sql FROM sqlite_schema "
+        "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+      )
+      .get();
+  return {
+    for (final row in rows)
+      '${row.data['type']}:${row.data['name']}': '${row.data['sql'] ?? ''}',
+  };
+}
+
+void main() {
+  late SchemaVerifier verifier;
+
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    verifier = SchemaVerifier(GeneratedHelper());
+  });
+
+  tearDownAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = false;
+  });
+
+  test(
+    'v5 preserves frozen v1 objects and adds the explicit v2/v3/FTS5/time-block objects',
+    () async {
+      final frozenDb = v1.DatabaseAtV1(await verifier.startAt(1));
+      final currentDb = AppDb(NativeDatabase.memory());
+      try {
+        final current = await _schema(currentDb),
+            frozen = await _schema(frozenDb);
+        frozen.remove('table:embeddings');
+        frozen['table:thread_suggestions'] = frozen['table:thread_suggestions']!
+            .replaceFirst(
+              RegExp(r'"?centroid"? BLOB,\s*', caseSensitive: false),
+              '',
+            );
+        final jobs = current['table:processing_jobs']!;
+        expect(jobs, contains("'person_info'"));
+        current['table:processing_jobs'] = jobs
+            .replaceFirst(RegExp(r",\s*'person_info'"), '')
+            .replaceFirst(RegExp(r",\s*'resolve_people'"), '')
+            .replaceFirst("'day_summary',", "'day_summary', 'embed',");
+        expect(current.remove('table:thread_resolution_outputs'), isNotNull);
+        for (final name in [
+          'table:person_resolution_suggestions',
+          'index:person_resolution_lookup',
+          'table:person_fields',
+          'table:person_groups',
+          'table:person_group_members',
+          'index:person_fields_person',
+          'index:person_groups_name',
+          'index:person_group_members_active',
+          'index:person_group_members_person',
+          'table:person_field_suggestions',
+          'table:group_suggestions',
+          'index:person_field_suggestions_person',
+          'index:group_suggestions_state',
+          'table:time_categories', // v5：时间块
+          'index:time_categories_name',
+          'index:time_categories_preset',
+          'index:time_categories_trash',
+          'table:time_blocks',
+          'index:time_blocks_range',
+          'index:time_blocks_category',
+          'index:time_blocks_trash',
+        ]) {
+          expect(current.remove(name), isNotNull, reason: name);
+        }
+        for (final name
+            in current.keys
+                .where(
+                  (k) =>
+                      k.startsWith('table:search_index') ||
+                      k == 'table:search_dirty' ||
+                      k.startsWith('trigger:search_dirty_'),
+                )
+                .toList()) {
+          current.remove(name);
+        }
+        expect(current, frozen);
+      } finally {
+        await frozenDb.close();
+        await currentDb.close();
+      }
+    },
+  );
+}
