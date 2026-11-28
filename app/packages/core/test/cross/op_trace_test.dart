@@ -13,6 +13,7 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/day/src/day_summary_jobs.dart';
 import 'package:zizhuan_core/day/src/day_summary_runner.dart';
+import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
@@ -42,6 +43,11 @@ void main() {
     final cards = cardCommands(s), people = PeopleCommands(s), threads = ThreadCommands(s);
     final fix = CorrectionCommands(s), undo = UndoCommands(s), time = TimeCommands(s);
     final day = DaySummaryRunner(s, FakeSummarizer());
+    // 识别配置写成固定的虚构值：任务与轮次的 config_hash 不随默认服务地址变（公开 CI 快照会替换地址）。
+    await s.x('INSERT INTO settings(name,value_json) VALUES (?,?)', [
+      ModelConfig.settingName,
+      jsonEncode(const ModelConfig(baseUrl: 'https://model.example.invalid/v1', format: ApiFormat.chat, model: 'trace-model').toJson()),
+    ]);
 
     Future<int> rev(String id) async => (await s.q('SELECT revision FROM cards WHERE id=?', [id])).single['revision'] as int;
     Future<String> firstEvent(String card) async =>

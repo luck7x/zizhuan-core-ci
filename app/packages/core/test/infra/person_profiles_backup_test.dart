@@ -38,7 +38,7 @@ void main() {
   tearDown(() => temp.deleteSync(recursive: true));
 
   for (final version in [1, 2, 3]) {
-    test('v$version备份恢复后由Drift迁到v4，三表和索引存在，全部旧表逐行不变', () async {
+    test('v$version备份恢复后由Drift迁到当前版本，三表和索引存在，全部旧表逐行不变', () async {
       final path = '${temp.path}/legacy.db',
           backup = '${temp.path}/old.zzbak',
           restore = '${temp.path}/restore.db';
@@ -72,7 +72,7 @@ void main() {
               .data
               .values
               .single,
-          4,
+          AppDb.currentSchemaVersion,
         );
         for (final table in before.keys) {
           expect(after[table], before[table], reason: table);
