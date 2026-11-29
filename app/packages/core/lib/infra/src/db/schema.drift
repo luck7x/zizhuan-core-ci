@@ -442,7 +442,7 @@ CREATE TABLE thread_suggestions (                      -- M2；簇与冷却细�
 CREATE TABLE processing_jobs (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN
-    ('analyze_card','resolve_threads','evaluate_status','day_summary','suggest_threads','purge','person_info','resolve_people')),
+    ('analyze_card','resolve_threads','evaluate_status','day_summary','suggest_threads','purge','person_info','resolve_people','day_thoughts')),
   subject_id TEXT NOT NULL,
   target_revision INTEGER,
   generation INTEGER,

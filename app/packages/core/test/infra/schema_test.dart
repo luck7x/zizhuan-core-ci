@@ -32,7 +32,7 @@ void main() {
   final currentSql = schemaSql
       .replaceFirst(
         "'suggest_threads','purge'",
-        "'suggest_threads','purge','person_info','resolve_people'",
+        "'suggest_threads','purge','person_info','resolve_people','day_thoughts'",
       )
       .replaceFirst(RegExp(r'CREATE TABLE embeddings \([\s\S]*?\);\s*'), '')
       .replaceFirst('  centroid BLOB,\n', '')
@@ -56,6 +56,7 @@ void main() {
 
   final peopleSql = File('lib/people/src/db/person_resolution.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
   final timeSql = File('lib/time/src/db/time_blocks.drift').readAsStringSync(); // v5：时间块
+  final thoughtsSql = File('lib/thoughts/src/db/thoughts.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), ''); // v6：想法
 
   test('schema.drift 相对冻结v1仅扩展person_info并移除旧向量缓存与任务', () {
     expect(
@@ -81,9 +82,10 @@ void main() {
     raw.execute(v4Sql);
     raw.execute(peopleSql);
     raw.execute(timeSql);
+    raw.execute(thoughtsSql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(53));
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(57));
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)
