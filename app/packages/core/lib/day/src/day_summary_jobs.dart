@@ -2,9 +2,8 @@
 // 规则：只有卡片真的改了才整理；最后一次改动满 1 小时，或改动之后经过 12/17/23 点；没有改动绝不调用模型。
 import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
-
-import '../../base/src/logical_day.dart';
+import '../../base/src/day_due.dart';
+import '../../cards/src/day_cards.dart';
 import '../../infra/src/db/store.dart';
 
 const dayDirtyPrefix = 'day_dirty:';
@@ -19,30 +18,12 @@ Future<void> markDayDirty(Store s, String date) => s.x(
   ['$dayDirtyPrefix$date', jsonEncode(s.now)],
 );
 
-/// 内容指纹：这一天未删除卡片的 id:revision。不含提示词、模型、人物——这些变了不重新整理。
-String dayContentHash(Iterable<({String id, int revision})> cards) {
-  final xs = [for (final c in cards) '${c.id}:${c.revision}']..sort();
-  return sha256.convert(utf8.encode(xs.join('\n'))).toString();
-}
-
-Future<List<Row>> dayCards(Store s, String date) => s.q(
-  'SELECT id, revision, content, input_utc_ms, input_tz, day_boundary_min FROM cards '
-  'WHERE record_date=? AND deleted_utc_ms IS NULL ORDER BY input_utc_ms, id',
-  [date],
-);
-
-String dayHashOf(List<Row> cards) =>
-    dayContentHash([for (final c in cards) (id: c['id'] as String, revision: c['revision'] as int)]);
-
 /// 这一天的三个固定时间点（按 [tzName] 的墙上时间）。
-List<int> dayCheckpoints(String date, String tzName) {
-  final d = DateTime.parse('${date}T00:00:00Z');
-  return [for (final h in dayCheckpointHours) wallToUtcMs(tzName, wall(d.year, d.month, d.day, h))];
-}
+List<int> dayCheckpoints(String date, String tzName) => wallCheckpoints(date, tzName, dayCheckpointHours);
 
 /// §5.2 的时间条件。
 bool dayTimeDue(int lastChangedMs, int nowMs, List<int> checkpointsMs) =>
-    nowMs - lastChangedMs >= daySummaryDelayMs || checkpointsMs.any((c) => lastChangedMs < c && c <= nowMs);
+    dueAfterChange(lastChangedMs, nowMs, delayMs: daySummaryDelayMs, checkpointsMs: checkpointsMs);
 
 /// 这一天还在等识别的卡片数（有活动中的识别任务）。
 Future<int> dayCardsRecognizing(Store s, List<Row> cards) async {
