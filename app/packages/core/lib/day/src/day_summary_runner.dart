@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../../infra/src/ai/envelope.dart';
 import 'day_summary_context.dart';
+import '../../cards/src/day_cards.dart';
 import 'day_summary_jobs.dart';
 import '../../infra/src/db/store.dart';
 import '../../infra/src/jobs/job_queue.dart';

@@ -1,6 +1,7 @@
 // 全天整理的输入快照（docs/m3-day-summary-plan §3）：这一天的卡片原文、小句、人物名单。每次尝试固定一份，之后只用它。
 import '../../base/src/clauses.dart';
 import '../../base/src/logical_day.dart';
+import '../../cards/src/day_cards.dart';
 import 'day_summary_jobs.dart';
 import '../../infra/src/db/store.dart';
 
