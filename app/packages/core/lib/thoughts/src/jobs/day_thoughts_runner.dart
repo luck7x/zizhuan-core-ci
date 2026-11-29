@@ -55,6 +55,11 @@ class DayThoughtsRunner {
       if (input == null) {
         return await s.tx(() async {
           if (!await valid()) return JobRunResult.lost;
+          // 读到"没有卡片"之后、进这个事务之前又写了 / 恢复了卡片：不清它留下的改动标记，这个任务作废，按新内容重排
+          if (await readThoughtDayInput(s, date) != null) {
+            await queue.settle(job, 'cancelled', error: 'content_changed');
+            return JobRunResult.superseded;
+          }
           await s.x('UPDATE thought_days SET dirty_utc_ms=NULL WHERE logical_date=?', [date]);
           await queue.settle(job, 'done');
           return JobRunResult.done;
@@ -75,7 +80,13 @@ class DayThoughtsRunner {
       Future<JobRunResult?> failed(ProviderErrorKind? error) async {
         if (error == null) return null;
         if (const {ProviderErrorKind.auth, ProviderErrorKind.paymentRequired, ProviderErrorKind.blockedUserAgent}.contains(error)) {
-          return settle('waiting_dependency', JobRunResult.waiting, error: error.name);
+          // 服务本身不可用：写共享暂停标记（逐卡识别、全天整理同一个服务），别的日期不再领取、不再耗额度；恢复识别服务时一起唤醒
+          return s.tx(() async {
+            if (!await valid()) return JobRunResult.lost;
+            await markServicePaused(s, error.name);
+            await queue.settle(job, 'waiting_dependency', error: error.name);
+            return JobRunResult.waiting;
+          });
         }
         return JobRunResult.values.byName(await queue.fail(job, error.name, permanent: error == ProviderErrorKind.badRequest));
       }
@@ -86,12 +97,23 @@ class DayThoughtsRunner {
       var check = checkDayThoughts(reply.raw, input);
       if (check.structural.isNotEmpty) {
         if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
-        if (!await queue.markRepairUsed(job)) return JobRunResult.lost;
+        // 返修预算与这次请求的额度在同一个请求前事务里消费：额度不够时两样都不动，次日还能返修
+        Future<void> beforeRepair() async {
+          if (!await valid()) throw _Lost();
+          final ok = await s.tx(() async {
+            if (!await valid()) throw _Lost();
+            if (!await reserveRequest(s, dayThoughtsKind, limit: dayThoughtsDailyRequests)) return false;
+            if (!await queue.markRepairUsed(job)) throw _Lost();
+            return true;
+          });
+          if (!ok) throw _Quota();
+        }
+
         reply = await m.request([
           user,
           {'role': 'assistant', 'content': jsonEncode(reply.raw)},
           {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'},
-        ], beforeRequest: before);
+        ], beforeRequest: beforeRepair);
         if (await failed(reply.error) case final r?) return r;
         check = checkDayThoughts(reply.raw, input);
         if (check.structural.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
@@ -126,8 +148,9 @@ class DayThoughtsRunner {
             (r['card_id'] as String, r['text_hash'] as String),
         };
         final saved = [
-          for (final r in await s.q('SELECT card_id, card_revision, span_start, span_end FROM thoughts WHERE deleted_utc_ms IS NULL AND card_id IN ($marks)', ids))
-            (r['card_id'] as String, r['card_revision'] as int, r['span_start'] as int, r['span_end'] as int),
+          for (final r in await s.q(
+              'SELECT card_id, card_revision, span_start, span_end, origin_text FROM thoughts WHERE deleted_utc_ms IS NULL AND card_id IN ($marks)', ids))
+            (r['card_id'] as String, r['card_revision'] as int, r['span_start'] as int, r['span_end'] as int, r['origin_text'] as String),
         ];
         final merge = mergeDayThoughts(found, input, existing: existing, rejected: rejected, saved: saved);
         final now = s.now;

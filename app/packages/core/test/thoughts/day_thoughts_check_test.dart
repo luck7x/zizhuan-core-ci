@@ -102,10 +102,19 @@ void main() {
       expect(rejected.create, isEmpty);
       final terminal = mergeDayThoughts([first, third], day, existing: [cand('a', first, 'accepted'), cand('r', third, 'rejected')], rejected: {}, saved: []);
       expect(terminal.create, isEmpty);
-      final overlapSaved = mergeDayThoughts([first], day, existing: [], rejected: {}, saved: [('k1', 1, 0, 2)]);
+      final overlapSaved = mergeDayThoughts([first], day, existing: [], rejected: {}, saved: [('k1', 1, 0, 2, '别急。')]);
       expect(overlapSaved.create, isEmpty);
-      final otherVersion = mergeDayThoughts([first], day, existing: [], rejected: {}, saved: [('k1', 2, 0, 2)]);
-      expect(otherVersion.create, hasLength(1)); // 已存想法来自别的卡片版本：不挡
+    });
+
+    test('来源卡改过（版本号变了）：已存 / 已收的按原文对应，同一句不再出现；原文不同的照常新建', () {
+      final savedOld = mergeDayThoughts([first], day, existing: [], rejected: {}, saved: [('k1', 0, 9, 12, '别急。')]);
+      expect(savedOld.create, isEmpty, reason: '改了别处或前面插了字：位置不可比，原文相同就是同一句');
+      final savedOther = mergeDayThoughts([first], day, existing: [], rejected: {}, saved: [('k1', 0, 3, 6, '中间。')]);
+      expect(savedOther.create, hasLength(1));
+      final acceptedOld = {...cand('a', first, 'accepted'), 'card_revision': 0, 'span_start': 9, 'span_end': 12};
+      expect(mergeDayThoughts([first], day, existing: [acceptedOld], rejected: {}, saved: []).create, isEmpty);
+      final otherCard = {...acceptedOld, 'card_id': 'k2'};
+      expect(mergeDayThoughts([first], day, existing: [otherCard], rejected: {}, saved: []).create, hasLength(1), reason: '别的卡片不挡');
     });
 
     test('失效候选不阻止新建；终态和失效的旧候选不会被这次归并改动', () {

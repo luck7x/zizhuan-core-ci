@@ -12,6 +12,7 @@ import 'package:zizhuan_core/infra/src/ai/model_call.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
+import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
 import 'package:zizhuan_core/thoughts/src/ai/day_thoughts_model.dart';
 import 'package:zizhuan_core/thoughts/src/commands/thoughts.dart';
 import 'package:zizhuan_core/thoughts/src/jobs/day_thoughts_jobs.dart';
@@ -219,6 +220,38 @@ void main() {
     fake.replies.add((error: null, raw: '不是对象'));
     expect(await runner.runNext(), JobRunResult.waiting); // 主请求用掉最后一次，返修等额度
     expect(fake.calls, hasLength(1));
+  });
+
+  test('返修等额度：不扣返修预算，次日照样能返修', () async {
+    final c = await cards.writeCard('想法。', autoAnalyze: false);
+    final today = (await s.q('SELECT record_date FROM cards WHERE id=?', [c])).single['record_date'];
+    await s.x("INSERT INTO settings(name,value_json) VALUES (?, '59')", ['day_thoughts_requests:$today']);
+    later();
+    fake.replies.add((error: null, raw: {'thoughts': 'x'}));
+    expect(await runner.runNext(), JobRunResult.waiting); // 主请求用掉最后一次，返修等额度
+    expect(fake.calls, hasLength(1));
+    expect((await jobs()).single, allOf(containsPair('state', 'retry_wait'), containsPair('repair_used', 0), containsPair('last_error_class', 'quota')));
+    clock.advance(const Duration(days: 1)); // 次日：额度重新计
+    fake.replies.addAll([(error: null, raw: {'thoughts': 'y'}), thoughts([])]);
+    expect(await runner.runNext(), JobRunResult.done);
+    expect(fake.calls, hasLength(3), reason: '次日主请求 + 一次返修');
+    expect((await jobs()).single, allOf(containsPair('state', 'done'), containsPair('repair_used', 1)));
+  });
+
+  test('认证失败：写共享暂停标记，别的日期不再领取、不再耗额度；恢复识别服务后一起继续', () async {
+    await cards.writeCard('今天的想法。', autoAnalyze: false);
+    await cards.writeCard('前天的想法。', autoAnalyze: false, inputUtcMs: s.now - 2 * 86400000);
+    later();
+    fake.replies.add((error: ProviderErrorKind.auth, raw: null));
+    expect(await runner.runNext(), JobRunResult.waiting);
+    expect(await servicePaused(s), isTrue);
+    expect(await runner.runNext(), isNull, reason: '服务暂停：另一天的任务不领取');
+    expect(fake.calls, hasLength(1));
+    await resumeModelService(s);
+    fake.replies.addAll([thoughts([]), thoughts([])]);
+    expect(await runner.runNext(), JobRunResult.done);
+    expect(await runner.runNext(), JobRunResult.done);
+    expect([for (final j in await jobs()) j['state']], everyElement('done'));
   });
 
   test('返修只有一次，跨重试不重置', () async {

@@ -105,6 +105,15 @@ void main() {
       expect(await thought(fromCard), allOf(containsPair('edited', 1), containsPair('trigger_text', '吃饭时')));
     });
 
+    test('撤销不能嵌在别的事务里（外层回滚时回执不能先作废）；在最外层照常撤销', () async {
+      final (id, u) = await t.write('想法', logicalDate: '2026-11-28');
+      await expectLater(s.tx(() => t.undo(u)), throwsStateError);
+      expect(u.used, isFalse);
+      await t.undo(u);
+      expect(await count('thoughts'), 0);
+      expect(id, isNotEmpty);
+    });
+
     test('软删 30 天后启动清理才删除；恢复与撤销', () async {
       final (id, _) = await t.write('想法', logicalDate: '2026-11-28');
       final del = await t.delete(id, expectedRevision: 1);

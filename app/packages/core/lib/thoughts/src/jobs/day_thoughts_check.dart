@@ -5,7 +5,7 @@
 import '../../../infra/src/ai/json_schema.dart' show schemaErrors;
 import '../../../infra/src/db/store.dart';
 import '../ai/day_thoughts_v1_assets.dart';
-import '../commands/thoughts.dart' show thoughtTextHash;
+import '../commands/thoughts.dart' show coversWholeCard, thoughtTextHash;
 import 'day_thoughts_input.dart';
 
 typedef ThoughtSpan = ({String cardId, int cardRevision, int start, int end, String text, bool whole});
@@ -56,8 +56,7 @@ DayThoughtsCheck checkDayThoughts(Object? raw, ThoughtDayInput input) {
       continue;
     }
     spans.add((a, b));
-    final first = text.indexOf(RegExp(r'\S')), last = text.lastIndexOf(RegExp(r'\S')) + 1;
-    kept.add((cardId: card.id, cardRevision: card.revision, start: a, end: b, text: text.substring(a, b), whole: a == first && b == last));
+    kept.add((cardId: card.id, cardRevision: card.revision, start: a, end: b, text: text.substring(a, b), whole: coversWholeCard(text, a, b)));
   }
   return (kept: kept, dropped: dropped, structural: const []);
 }
@@ -66,9 +65,11 @@ DayThoughtsCheck checkDayThoughts(Object? raw, ThoughtDayInput input) {
 typedef DayThoughtsMerge = ({List<ThoughtSpan> create, List<String> keep, List<String> invalidate});
 
 /// [existing]：这一天各张来源卡上的全部候选（任何状态）；[rejected]：生效的拒绝 (card_id, text_hash)；
-/// [saved]：来源是这些卡片、未删除的想法（手动划的与收下的）的 (card_id, card_revision, start, end)。
+/// [saved]：来源是这些卡片、未删除的想法（手动划的与收下的）的 (card_id, card_revision, start, end, origin_text)。
+/// 已收 / 已存的来源：同一来源版本按位置重叠算；来源卡后来改过（改了别处、前面插了字，版本号变了）按原文对应——
+/// 新找到的片段与已收的原文相同或互相包含就不再提示（位置不再可比）。
 DayThoughtsMerge mergeDayThoughts(List<ThoughtSpan> found, ThoughtDayInput input, {required List<Row> existing,
-    required Set<(String, String)> rejected, required List<(String, int, int, int)> saved}) {
+    required Set<(String, String)> rejected, required List<(String, int, int, int, String)> saved}) {
   final revision = {for (final c in input.cards) c.id: c.revision};
   final create = <ThoughtSpan>[], keep = <String>{};
   for (final f in found) {
@@ -82,10 +83,14 @@ DayThoughtsMerge mergeDayThoughts(List<ThoughtSpan> found, ThoughtDayInput input
       keep.add(open['id'] as String); // 对应上了：保留 id 与 first_seen
       continue;
     }
-    // 与已存的想法（同一来源版本）重叠：显示"已收"，不再提示
-    if (saved.any((v) => v.$1 == f.cardId && v.$2 == f.cardRevision && v.$3 < f.end && f.start < v.$4)) continue;
-    if (existing.any((c) => c['card_id'] == f.cardId && c['card_revision'] == f.cardRevision && c['state'] == 'accepted' &&
-        (c['span_start'] as int) < f.end && f.start < (c['span_end'] as int))) {
+    final t = f.text.trim();
+    bool sameText(String o) => o.trim().isNotEmpty && (o.trim().contains(t) || t.contains(o.trim()));
+    // 与已存的想法重叠：显示"已收"，不再提示
+    if (saved.any((v) => v.$1 == f.cardId && (v.$2 == f.cardRevision ? v.$3 < f.end && f.start < v.$4 : sameText(v.$5)))) continue;
+    if (existing.any((c) => c['card_id'] == f.cardId && c['state'] == 'accepted' &&
+        (c['card_revision'] == f.cardRevision
+            ? (c['span_start'] as int) < f.end && f.start < (c['span_end'] as int)
+            : c['text_hash'] == hash))) {
       continue;
     }
     create.add(f);

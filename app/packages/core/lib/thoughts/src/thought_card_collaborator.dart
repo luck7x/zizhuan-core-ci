@@ -5,7 +5,7 @@
 import '../../base/src/text/text_mapping.dart';
 import '../../cards/src/card_collaboration.dart';
 import '../../infra/src/db/store.dart';
-import 'commands/thoughts.dart' show thoughtTextHash;
+import 'commands/thoughts.dart' show coversWholeCard, thoughtTextHash;
 
 /// 那一天有真实的卡片变化，想法任务到期后要重新跑。在调用方的事务里。
 Future<void> markThoughtDayDirty(Store s, String date) => s.x(
@@ -58,24 +58,34 @@ class ThoughtCardCollaborator extends CardCollaborator {
     [reason, s.now, cardId],
   );
 
-  /// 改正文后：按位置搬过去、文字逐字相同才算对应得上（同卡重复文字靠位置区分，不靠"在别处唯一找到"）。
+  /// 改正文后：按位置搬过去、文字逐字相同才算对应得上（同卡重复文字靠位置区分，不靠"在别处唯一找到"）。整卡与否按新原文重算。
   Future<void> _remap(Row card, TextMapping m) async {
-    final content = card['content'] as String, taken = <(int, int)>{};
+    final content = card['content'] as String, taken = <(int, int)>{}, moves = <(String, int, int)>[];
     for (final c in await s.q("SELECT * FROM thought_candidates WHERE card_id=? AND state='open' ORDER BY span_start, id", [card['id']])) {
       final r = m.mapRange(c['span_start'] as int, c['span_end'] as int);
       // 搬过去的位置已被另一条占了也算对应不上（同卡同区间只能有一条 open，不能让改卡片因为候选失败）
-      final ok = r != null && thoughtTextHash(content.substring(r.$1, r.$2)) == c['text_hash'] && taken.add(r);
-      if (ok) {
-        await s.x(
-          'UPDATE thought_candidates SET card_revision=?, span_start=?, span_end=?, revision=revision+1 WHERE id=?',
-          [card['revision'], r.$1, r.$2, c['id']],
-        );
+      if (r != null && thoughtTextHash(content.substring(r.$1, r.$2)) == c['text_hash'] && taken.add(r)) {
+        moves.add((c['id'] as String, r.$1, r.$2));
       } else {
         await s.x(
           "UPDATE thought_candidates SET state='invalidated', invalid_reason='edited', resolved_utc_ms=?, revision=revision+1 WHERE id=?",
           [s.now, c['id']],
         );
       }
+    }
+    if (moves.isEmpty) return;
+    // 唯一索引只管 open：要搬的先一起离开 open，再逐条写回新位置。逐条直接改会在中间撞上另一条还没搬走的旧位置
+    // （"甲。乙。"两条候选、开头插字：第一条搬到第二条原来的位置），整笔改卡事务失败。
+    await s.x(
+      "UPDATE thought_candidates SET state='invalidated', invalid_reason='edited', resolved_utc_ms=? WHERE id IN (${List.filled(moves.length, '?').join(',')})",
+      [s.now, for (final (id, _, _) in moves) id],
+    );
+    for (final (id, a, b) in moves) {
+      await s.x(
+        "UPDATE thought_candidates SET state='open', invalid_reason=NULL, resolved_utc_ms=NULL, card_revision=?, span_start=?, span_end=?, "
+        'whole_card=?, revision=revision+1 WHERE id=?',
+        [card['revision'], a, b, coversWholeCard(content, a, b) ? 1 : 0, id],
+      );
     }
   }
 

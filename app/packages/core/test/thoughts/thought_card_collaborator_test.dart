@@ -66,6 +66,24 @@ void main() {
     expect(await cand(done), allOf(containsPair('state', 'rejected'), containsPair('card_revision', 1), containsPair('revision', 1)));
   });
 
+  test('紧挨的两条候选、开头插字：都搬过去，不在中间状态撞上另一条的旧位置（改卡不失败）', () async {
+    final c = await cards.writeCard('甲。乙。', autoAnalyze: false);
+    final a = await candidate(c, '甲。'), b = await candidate(c, '乙。');
+    await cards.editCard(c, '丙。甲。乙。', expectedRevision: 1);
+    expect([for (final id in [a, b]) ((await cand(id))['state'], (await cand(id))['span_start'], (await cand(id))['span_end'], (await cand(id))['card_revision'])],
+        [('open', 2, 4, 2), ('open', 4, 6, 2)]);
+  });
+
+  test('整卡候选：后面追加文字后不再算整张，删回去又算整张', () async {
+    final c = await cards.writeCard('慢慢来。', autoAnalyze: false);
+    final k = await candidate(c, '慢慢来。');
+    await s.x('UPDATE thought_candidates SET whole_card=1 WHERE id=?', [k]);
+    await cards.editCard(c, '慢慢来。晚上散步。', expectedRevision: 1);
+    expect((await cand(k)), allOf(containsPair('state', 'open'), containsPair('whole_card', 0)));
+    await cards.editCard(c, '慢慢来。', expectedRevision: 2);
+    expect((await cand(k)), allOf(containsPair('state', 'open'), containsPair('whole_card', 1)));
+  });
+
   test('重复文字靠位置区分：删掉第一句后，第二句的候选还对得上第二句', () async {
     final c = await cards.writeCard('别急。中间。别急。', autoAnalyze: false);
     final first = await candidate(c, '别急。'), second = await candidate(c, '别急。', nth: 1);
