@@ -198,9 +198,10 @@ class ThoughtCommands {
         return (id, ThoughtUndo._('save_from_card', createdThought: (id: id, revision: 1), rows: rows));
       });
 
-  /// 收下候选；[editedBody] 非空 = 改一下再收（保留原始片段，候选标已收，不会因正文不同再出现）。
+  /// 收下候选；[editedBody] 非空 = 改一下再收（保留原始片段，候选标已收，不会因正文不同再出现）。改一下再收时可以顺手补触发场景与困难。
   /// 原卡片改过、删了或片段对不上：拒绝（"原卡片改过了，重新看一下"），什么都不写。双击只生效一次。
-  Future<(String, ThoughtUndo)> accept(String candidateId, {required int expectedRevision, String? editedBody}) => s.tx(() async {
+  Future<(String, ThoughtUndo)> accept(String candidateId, {required int expectedRevision, String? editedBody, String? trigger, String? obstacle}) =>
+      s.tx(() async {
         final c = await _openCandidate(candidateId, expectedRevision);
         final card = await _sourceCard(c['card_id'] as String, c['card_revision'] as int, 'source_changed');
         final content = card['content'] as String, a = c['span_start'] as int, b = c['span_end'] as int;
@@ -210,10 +211,10 @@ class ThoughtCommands {
         final body = editedBody == null ? _body(original) : _body(editedBody);
         final id = s.newId(), now = s.now;
         await s.x(
-          'INSERT INTO thoughts (id,logical_date,sort_utc_ms,source,card_id,origin_card_id,card_revision,span_start,span_end,origin_text,candidate_id,body,edited,created_utc_ms,updated_utc_ms) '
-          "VALUES (?,?,?,'ai',?,?,?,?,?,?,?,?,?,?,?)",
+          'INSERT INTO thoughts (id,logical_date,sort_utc_ms,source,card_id,origin_card_id,card_revision,span_start,span_end,origin_text,candidate_id,body,edited,trigger_text,obstacle_text,created_utc_ms,updated_utc_ms) '
+          "VALUES (?,?,?,'ai',?,?,?,?,?,?,?,?,?,?,?,?,?)",
           [id, c['logical_date'], card['input_utc_ms'], card['id'], card['id'], c['card_revision'], a, b, original, candidateId, body,
-            body == original.trim() ? 0 : 1, now, now],
+            body == original.trim() ? 0 : 1, _note(trigger), _note(obstacle), now, now],
         );
         final change = await _update('thought_candidates', c, {'state': 'accepted', 'resolved_utc_ms': now});
         return (id, ThoughtUndo._('accept', createdThought: (id: id, revision: 1), rows: [change]));
