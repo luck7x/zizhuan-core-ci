@@ -88,6 +88,23 @@ void main() {
       await expectLater(t.undo(u), rejectedWith('later_changes')); // 只能撤销刚才那一步
     });
 
+    test('补充面板一次改完正文、日期、触发场景、困难：一张回执；来自卡片的不能改日期', () async {
+      final (id, _) = await t.write('想法', logicalDate: '2026-11-28', trigger: '开会时');
+      final u = await t.revise(id, expectedRevision: 1, body: ' 新想法 ', logicalDate: '2026-11-27', trigger: '', obstacle: '没时间');
+      expect(await thought(id), allOf(containsPair('body', '新想法'), containsPair('logical_date', '2026-11-27'), containsPair('trigger_text', null),
+          containsPair('obstacle_text', '没时间'), containsPair('revision', 2)));
+      await t.undo(u);
+      expect(await thought(id), allOf(containsPair('body', '想法'), containsPair('logical_date', '2026-11-28'), containsPair('trigger_text', '开会时'),
+          containsPair('obstacle_text', null)));
+
+      final c = await cards.writeCard('其实一个人吃饭也挺好。', autoAnalyze: false);
+      final (fromCard, _) = await t.saveFromCard(c, cardRevision: 1, start: 0, end: 11);
+      await expectLater(t.revise(fromCard, expectedRevision: 1, body: '改过', logicalDate: '2026-11-01', trigger: null, obstacle: null),
+          rejectedWith('not_direct'));
+      await t.revise(fromCard, expectedRevision: 1, body: '改过', trigger: '吃饭时', obstacle: null);
+      expect(await thought(fromCard), allOf(containsPair('edited', 1), containsPair('trigger_text', '吃饭时')));
+    });
+
     test('软删 30 天后启动清理才删除；恢复与撤销', () async {
       final (id, _) = await t.write('想法', logicalDate: '2026-11-28');
       final del = await t.delete(id, expectedRevision: 1);

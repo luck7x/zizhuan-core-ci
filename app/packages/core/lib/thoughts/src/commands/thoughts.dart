@@ -107,16 +107,30 @@ class ThoughtCommands {
   /// 改正文；直接写的想法还可以改日期。来自卡片的想法改了正文就标"改过"，改回原文则不标。
   Future<ThoughtUndo> edit(String id, {required int expectedRevision, String? body, String? logicalDate}) => s.tx(() async {
         final old = await _thought(id, expectedRevision);
-        final direct = old['source'] == 'direct';
-        if (logicalDate != null && !direct) throw CommandRejected('not_direct');
-        final b = body == null ? old['body'] as String : _body(body);
-        final change = await _update('thoughts', old, {
-          'body': b,
-          if (!direct) 'edited': b == (old['origin_text'] as String).trim() ? 0 : 1,
-          if (logicalDate != null) 'logical_date': _logicalDate(logicalDate),
-        });
+        final change = await _update('thoughts', old, _bodyFields(old, body, logicalDate));
         return ThoughtUndo._('edit', rows: [change]);
       });
+
+  /// 想法页"补充这条想法"：正文、日期（只直接写的）、触发场景、困难一次改完，一张回执（undo 之后版本号已变，两张回执接不上）。
+  Future<ThoughtUndo> revise(String id, {required int expectedRevision, required String body, String? logicalDate, required String? trigger,
+          required String? obstacle}) =>
+      s.tx(() async {
+        final old = await _thought(id, expectedRevision);
+        final change = await _update('thoughts', old,
+            {..._bodyFields(old, body, logicalDate), 'trigger_text': _note(trigger), 'obstacle_text': _note(obstacle)});
+        return ThoughtUndo._('edit', rows: [change]);
+      });
+
+  Map<String, Object?> _bodyFields(Row old, String? body, String? logicalDate) {
+    final direct = old['source'] == 'direct';
+    if (logicalDate != null && !direct) throw CommandRejected('not_direct');
+    final b = body == null ? old['body'] as String : _body(body);
+    return {
+      'body': b,
+      if (!direct) 'edited': b == (old['origin_text'] as String).trim() ? 0 : 1,
+      if (logicalDate != null) 'logical_date': _logicalDate(logicalDate),
+    };
+  }
 
   /// 补充触发场景、目前最大的困难（A18，都可不填；空白 = 清空）。只由用户写，不进任何模型上下文。
   Future<ThoughtUndo> supplement(String id, {required int expectedRevision, required String? trigger, required String? obstacle}) =>
