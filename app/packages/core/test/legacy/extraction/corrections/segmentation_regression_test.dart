@@ -32,7 +32,7 @@ void main() {
   late CorrectionCommands corrections;
   late List<Row> original;
   setUp(() async {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(DateTime.utc(2026,11,19,12).millisecondsSinceEpoch), newId: sequentialIds('regression'));
     corrections = CorrectionCommands(s);
     final fx = FakeExtractor();

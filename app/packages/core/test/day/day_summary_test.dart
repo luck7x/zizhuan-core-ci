@@ -61,7 +61,7 @@ void main() {
   }
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(0);
     at(11, 30);
     s = assembledStore(db, clock, newId: sequentialIds('d'));

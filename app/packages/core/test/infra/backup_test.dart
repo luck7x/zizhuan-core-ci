@@ -9,6 +9,7 @@ import 'package:zizhuan_core/infra/src/backup/backup.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 
 import '../support/sample.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
 
 late Directory tmp;
 
@@ -16,7 +17,7 @@ late Directory tmp;
 Future<String> makeApp(String name, {bool sample = true, String? who}) async {
   final dir = Directory('${tmp.path}/$name')..createSync();
   final path = '${dir.path}/db';
-  final d = AppDb(NativeDatabase(File(path), setup: (db) => db.execute('PRAGMA journal_mode=WAL')));
+  final d = assembledDb(NativeDatabase(File(path), setup: (db) => db.execute('PRAGMA journal_mode=WAL')));
   await d.customSelect('SELECT 1').get();
   await d.close();
   final r = sqlite3.open(path);

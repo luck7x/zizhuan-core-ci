@@ -74,7 +74,7 @@ void main() {
   late JobQueue queue;
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 14, 14, 10).millisecondsSinceEpoch); // 上海 22:10
     s = assembledStore(db, clock, newId: sequentialIds('n'));
     fx = FakeExtractor();
@@ -695,7 +695,7 @@ void main() {
 
     test('后台 isolate 的数据库（正式运行的方式）：并发领取只有一个成功；事务中途抛错整笔回滚', () async {
       final dir = Directory.systemTemp.createTempSync('zz_bg_');
-      final bg = AppDb(NativeDatabase.createInBackground(File('${dir.path}/db')));
+      final bg = assembledDb(NativeDatabase.createInBackground(File('${dir.path}/db')));
       final st = assembledStore(bg, clock, newId: sequentialIds('b'));
       final q2 = JobQueue(st);
       try {

@@ -27,7 +27,7 @@ void main() {
   late Runner runner;
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     var serial = 0;
     s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 16, 12).millisecondsSinceEpoch), newId: () => 'time${(++serial).toString().padLeft(5, '0')}');
     cards = cardCommands(s);

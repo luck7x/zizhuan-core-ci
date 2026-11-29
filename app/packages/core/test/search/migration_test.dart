@@ -62,7 +62,7 @@ void main() {
     test('v$version → v4 结构验证及旧备份恢复：源数据逐行保留，四类索引完整', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(version);
-      final migrated = AppDb(schema.newConnection());
+      final migrated = assembledDb(schema.newConnection());
       try {
         await verifier.migrateAndValidate(migrated, 4);
       } finally {
@@ -99,7 +99,7 @@ void main() {
         restoreDbPath: restoredPath,
         currentSchemaVersion: AppDb.currentSchemaVersion,
       );
-      final db = AppDb(NativeDatabase(File(restoredPath)));
+      final db = assembledDb(NativeDatabase(File(restoredPath)));
       final s = assembledStore(db, FakeClock(100));
       try {
         final after = await _sourceRows(db);
@@ -128,7 +128,7 @@ void main() {
     final path = '${temp.path}/current.db',
         backup = '${temp.path}/current.zzbak',
         restored = '${temp.path}/restored.db';
-    final db = AppDb(NativeDatabase(File(path)));
+    final db = assembledDb(NativeDatabase(File(path)));
     final s = assembledStore(
       db,
       FakeClock(DateTime.utc(2026, 11, 19).millisecondsSinceEpoch),
@@ -150,7 +150,7 @@ void main() {
       restoreDbPath: restored,
       currentSchemaVersion: AppDb.currentSchemaVersion,
     );
-    final reopened = AppDb(NativeDatabase(File(restored)));
+    final reopened = assembledDb(NativeDatabase(File(restored)));
     try {
       final store = assembledStore(reopened, FakeClock(100));
       expect((await searchIndex(store, '完整')).single.id, id);

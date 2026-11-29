@@ -1,5 +1,7 @@
-// 一个数据库实例的装配（architecture §2.5 第 4、5 条）：提交前钩子、卡片协作者的固定顺序。App 与测试用同一个装配，不靠全局隐式登记。
+// 一个数据库实例的装配（architecture §2.5 第 4、5 条）：开库步骤、提交前钩子、卡片协作者的固定顺序。App 与测试用同一个装配，不靠全局隐式登记。
 // 顺序：逐卡识别（排 / 取消任务、重映射锚点）→ 全天整理（标记待整理）→ 事件线（重算）。事件线的准备在写卡片之前执行。
+import 'package:drift/drift.dart' show QueryExecutor;
+
 import '../base/src/clock.dart';
 import '../base/src/ids.dart';
 import '../cards/src/card_collaboration.dart';
@@ -11,6 +13,12 @@ import '../legacy/extraction/src/pipeline/card_collaborator.dart';
 import '../legacy/threads/src/commands/threads.dart';
 import '../legacy/threads/src/projection/thread_card_collaborator.dart';
 import '../search/src/search_index_store.dart';
+
+/// 装配好的数据库：开库时先准备搜索索引——旧库升级 / 切分规则变化才全量重建，正常开库只补处理持久化脏队列。
+AppDb assembledDb(QueryExecutor e) => AppDb(e, onOpen: [_openSearch]);
+
+Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
+    db.transaction(() => ensureSearchIndex(db, forceRebuild: hadUpgrade));
 
 /// 装配好的数据库入口：最外层事务提交前刷新搜索的增量索引（脏队列由 SQL 触发器登记）。
 Store assembledStore(AppDb db, Clock clock, {IdGen? newId}) =>

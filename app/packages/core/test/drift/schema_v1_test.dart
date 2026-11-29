@@ -36,7 +36,7 @@ void main() {
     'v5 preserves frozen v1 objects and adds the explicit v2/v3/FTS5/time-block objects',
     () async {
       final frozenDb = v1.DatabaseAtV1(await verifier.startAt(1));
-      final currentDb = AppDb(NativeDatabase.memory());
+      final currentDb = assembledDb(NativeDatabase.memory());
       try {
         final current = await _schema(currentDb),
             frozen = await _schema(frozenDb);

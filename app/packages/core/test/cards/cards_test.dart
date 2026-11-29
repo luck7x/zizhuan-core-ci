@@ -33,7 +33,7 @@ void main() {
   late Runner runner;
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 17, 12).millisecondsSinceEpoch);
     s = assembledStore(db, clock, newId: sequentialIds('card'));
     cards = cardCommands(s);

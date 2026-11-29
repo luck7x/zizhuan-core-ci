@@ -13,7 +13,6 @@ import 'package:zizhuan_core/infra/src/ai/model_call.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/validate_v3.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
-import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/queue.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
 
@@ -212,7 +211,7 @@ void main() {
   });
 
   test('新任务与首次领取的 run 使用 settings 配置 hash；改配置不自动改动或重跑旧任务', () async {
-    final db = AppDb(NativeDatabase.memory());
+    final db = assembledDb(NativeDatabase.memory());
     addTearDown(() => db.close());
     final s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 17).millisecondsSinceEpoch), newId: sequentialIds('config'));
     final cards = cardCommands(s), queue = JobQueue(s);

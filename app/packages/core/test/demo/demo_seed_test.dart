@@ -11,7 +11,6 @@ import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
-import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/demo/demo_data.dart';
 import 'package:zizhuan_core/demo/demo_seed.dart';
 import 'package:zizhuan_core/legacy/threads/src/domain/progress.dart';
@@ -34,7 +33,7 @@ void main() {
   setUpAll(tzdata.initializeTimeZones);
 
   test('空库加载真实流水线和人工操作，重跑保留纠正，已有卡片时完全不动库', () async {
-    final db = AppDb(NativeDatabase.memory());
+    final db = assembledDb(NativeDatabase.memory());
     addTearDown(db.close);
     // 输入地是 11 月 13 日；过去约 60 天跨过纽约的夏令时结束日。
     final now = DateTime.utc(2026, 11, 14, 2).millisecondsSinceEpoch;
@@ -126,7 +125,7 @@ void main() {
       (hour: 8, expectedDate: '2026-11-17'), // 尚未到点的今天卡片取当前时刻。
       (hour: 23, expectedDate: '2026-11-17'), // 保持逻辑今天。
     ]) {
-      final db = AppDb(NativeDatabase.memory());
+      final db = assembledDb(NativeDatabase.memory());
       try {
         final now = DateTime.utc(2026, 11, 17, scenario.hour - 8).millisecondsSinceEpoch;
         final s = assembledStore(db, FakeClock(now), newId: sequentialIds('demo'));
@@ -168,7 +167,7 @@ void main() {
   });
 
   test('50张丰富演示离线载入少于3秒，人物圈子、家人组、建议和多事件归属都可直接展示',() async {
-    final db=AppDb(NativeDatabase.memory());addTearDown(db.close);
+    final db=assembledDb(NativeDatabase.memory());addTearDown(db.close);
     final s=assembledStore(db,FakeClock(DateTime.utc(2026,11,18,12).millisecondsSinceEpoch),newId:sequentialIds('rich-demo'));
     final watch=Stopwatch()..start();expect(await seedDemo(s,tzName:'Asia/Shanghai'),50);watch.stop();
     print('[demo-load] ${watch.elapsedMilliseconds}ms');
@@ -203,7 +202,7 @@ void main() {
   });
 
   test('丰富示例走真实流水线，已确认人物的大事与关系均可展示', () async {
-    final db = AppDb(NativeDatabase.memory());
+    final db = assembledDb(NativeDatabase.memory());
     addTearDown(db.close);
     final now = DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch;
     final s = assembledStore(db, FakeClock(now), newId: sequentialIds('facts-demo'));
@@ -225,7 +224,7 @@ void main() {
   });
 
   test('示例四条事件线有两条进行中、没有下文和已结束，含顺带一提、关键节点及唯一 check-in', () async {
-    final db = AppDb(NativeDatabase.memory());
+    final db = assembledDb(NativeDatabase.memory());
     addTearDown(db.close);
     final s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch), newId: sequentialIds('threads-demo'));
     expect(await seedDemo(s, tzName: 'Asia/Shanghai'), 50);
@@ -269,7 +268,7 @@ void main() {
   });
 
   test('示例预置三卡跨两日的离线健身建议，建/不用都能点击并一次撤销',() async {
-    final db=AppDb(NativeDatabase.memory());addTearDown(db.close);
+    final db=assembledDb(NativeDatabase.memory());addTearDown(db.close);
     final s=assembledStore(db,FakeClock(DateTime.utc(2026,11,18,12).millisecondsSinceEpoch),newId:sequentialIds('suggest-demo'));
     expect(await seedDemo(s,tzName:'Asia/Shanghai'),50);
     final suggestion=(await readOpenSuggestion(s))!;

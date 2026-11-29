@@ -24,7 +24,7 @@ void main() {
         .map((r) => r.data['name'] as String).toList();
     final before = <String,List<Map<String,Object?>>>{};
     for (final name in names) { before[name] = (await previous.customSelect(name == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$name" ORDER BY rowid').get()).map((r) => r.data).toList(); }
-    final db = AppDb(schema.newConnection());
+    final db = assembledDb(schema.newConnection());
     try {
       await verifier.migrateAndValidate(db,5);
       await verifier.testWithDataIntegrity(oldVersion:1,newVersion:5,createOld:v1.DatabaseAtV1.new,createNew:v5.DatabaseAtV5.new,openTestedDatabase:AppDb.new,
@@ -55,7 +55,7 @@ void main() {
     final old = v4.DatabaseAtV4(schema.newConnection());
     await old.customStatement("INSERT INTO settings (name, value_json) VALUES ('day_boundary_min', '240')");
     await old.close();
-    final db = AppDb(schema.newConnection());
+    final db = assembledDb(schema.newConnection());
     try {
       await verifier.migrateAndValidate(db, 5);
       expect(await presets(db), keys);
@@ -67,11 +67,11 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('tb_seed');
     final file = File('${dir.path}/db');
     try {
-      var db = AppDb(NativeDatabase(file));
+      var db = assembledDb(NativeDatabase(file));
       expect(await presets(db), keys);
       await db.customStatement("UPDATE time_categories SET deleted_utc_ms=1 WHERE preset_key='fun'");
       await db.close();
-      db = AppDb(NativeDatabase(file));
+      db = assembledDb(NativeDatabase(file));
       expect(await presets(db), [for (final k in keys) if (k != 'fun') k]);
       await db.close();
     } finally { await dir.delete(recursive: true); }
