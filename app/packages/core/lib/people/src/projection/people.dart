@@ -165,14 +165,17 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
       spans: spans,
     );
   }
+  // 卡级人物结果（people-plan S3）：整卡替换；legacy 随后按它一比一写 mentions（id 相同）。
+  await s.x('DELETE FROM card_people WHERE card_id=?', [cardId]);
   for (final entry in grouped.entries) {
-    final m = entry.value, id = s.newId(), start = segmentSpans[entry.key.$1].$1;
-    await s.x('INSERT INTO mentions (id, event_key, person_id, pending_person_key, role, surface, descriptor, source, selectors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [id, eventKeys[entry.key.$1], m.personId, m.pending, m.role, m.alias, m.descriptor, m.source, jsonEncode(m.selectors.toList()..sort())]);
+    final m = entry.value, id = s.newId(), segment = entry.key.$1, range = segmentSpans[segment];
     final starts = m.spans.keys.toList()..sort();
-    for (final at in starts) {
-      await s.x('INSERT INTO mention_spans (mention_id, span_start, span_end) VALUES (?, ?, ?)', [id, start + at, start + m.spans[at]!]);
-    }
+    await s.x(
+        'INSERT INTO card_people (id, card_id, card_revision, run_id, segment, segment_start, segment_end, evidence_key, person_id, pending_key, '
+        'role, surface, descriptor, source, selectors, spans_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, cardId, card['revision'], card['current_run_id'], segment, range.$1, range.$2, eventKeys[segment], m.personId, m.pending,
+          m.role, m.alias, m.descriptor, m.source, jsonEncode(m.selectors.toList()..sort()),
+          jsonEncode([for (final at in starts) [range.$1 + at, range.$1 + m.spans[at]!]])]);
   }
 
   final generated = <String>{};

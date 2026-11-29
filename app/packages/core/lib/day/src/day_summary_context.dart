@@ -85,11 +85,11 @@ Future<DayInput?> readDayInput(Store s, String date) async {
   ];
   final key = {for (final c in cards) c.id: c.key};
   final ms = await s.q(
-    'SELECT e.card_id, m.person_id, m.pending_person_key, m.surface, m.descriptor, p.display_name '
-    'FROM mentions m JOIN events e ON e.event_key = m.event_key JOIN cards c ON c.id = e.card_id AND e.source_revision = c.revision '
+    'SELECT m.card_id, m.person_id, m.pending_key AS pending_person_key, m.surface, m.descriptor, p.display_name '
+    'FROM card_people m JOIN cards c ON c.id = m.card_id AND m.card_revision = c.revision '
     'LEFT JOIN people p ON p.id = m.person_id '
     'WHERE c.id IN (${List.filled(cards.length, '?').join(',')}) AND COALESCE(p.is_self, 0) = 0 '
-    'ORDER BY c.input_utc_ms, c.id, e.ordinal, m.rowid',
+    'ORDER BY c.input_utc_ms, c.id, m.segment, m.rowid',
     [for (final c in cards) c.id],
   );
   final groups = <String, List<Row>>{};

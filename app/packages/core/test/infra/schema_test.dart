@@ -87,7 +87,7 @@ void main() {
     raw.execute(cardPeopleSql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(58)); // v7：card_person_overrides
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(59)); // v7：card_person_overrides；v8：card_people
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)

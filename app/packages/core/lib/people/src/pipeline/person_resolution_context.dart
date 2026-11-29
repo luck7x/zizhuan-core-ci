@@ -80,9 +80,9 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
     return null;
   }
   final contextPeople = (await s.q(
-    'SELECT DISTINCT m.person_id FROM mentions m JOIN events e ON e.event_key=m.event_key '
-    'WHERE e.card_id=? AND e.source_revision=? AND m.person_id IS NOT NULL AND e.event_key IN '
-    '(SELECT event_key FROM mentions WHERE pending_person_key=?)',
+    'SELECT DISTINCT m.person_id FROM card_people m '
+    'WHERE m.card_id=? AND m.card_revision=? AND m.person_id IS NOT NULL AND m.evidence_key IN '
+    '(SELECT evidence_key FROM card_people WHERE pending_key=?)',
     [card['id'], card['revision'], pendingKey],
   )).map((m) => m['person_id'] as String).toSet();
   final aliases = <String, List<String>>{};
@@ -97,9 +97,9 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
   }
   final recent = <String, Row>{};
   for (final r in await s.q(
-    'SELECT m.person_id,COUNT(DISTINCT c.id) AS n,MAX(c.input_utc_ms) AS at FROM mentions m JOIN events e ON e.event_key=m.event_key '
-    'JOIN cards c ON c.id=e.card_id WHERE m.person_id IS NOT NULL AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision '
-    'AND e.source_run_id=c.current_run_id AND c.input_utc_ms>=? GROUP BY m.person_id',
+    'SELECT m.person_id,COUNT(DISTINCT c.id) AS n,MAX(c.input_utc_ms) AS at FROM card_people m '
+    'JOIN cards c ON c.id=m.card_id WHERE m.person_id IS NOT NULL AND c.deleted_utc_ms IS NULL AND m.card_revision=c.revision '
+    'AND m.run_id=c.current_run_id AND c.input_utc_ms>=? GROUP BY m.person_id',
     [s.now - const Duration(days: 90).inMilliseconds],
   )) {
     recent[r['person_id'] as String] = r;
@@ -108,9 +108,9 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
   if (contextPeople.isNotEmpty) {
     final marks = List.filled(contextPeople.length, '?').join(',');
     for (final r in await s.q(
-      'SELECT m.person_id,COUNT(DISTINCT e.event_key) AS n FROM mentions m JOIN mentions x ON x.event_key=m.event_key '
-      'JOIN events e ON e.event_key=m.event_key JOIN cards c ON c.id=e.card_id WHERE x.person_id IN ($marks) '
-      'AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id '
+      'SELECT m.person_id,COUNT(DISTINCT m.evidence_key) AS n FROM card_people m JOIN card_people x ON x.evidence_key=m.evidence_key '
+      'JOIN cards c ON c.id=m.card_id WHERE x.person_id IN ($marks) '
+      'AND c.deleted_utc_ms IS NULL AND m.card_revision=c.revision AND m.run_id=c.current_run_id '
       'AND m.person_id IS NOT NULL GROUP BY m.person_id',
       [...contextPeople],
     )) {

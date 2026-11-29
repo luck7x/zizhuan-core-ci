@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../time/src/domain/presets.dart';
 import 'database.steps.dart';
+import 'migrations/card_people_migration.dart';
 import 'migrations/person_overrides_migration.dart';
 import 'migrations/retrieval_migration.dart';
 
@@ -29,7 +30,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 7;
+  static const currentSchemaVersion = 8;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -99,6 +100,14 @@ class AppDb extends _$AppDb {
           await m.createIndex(i);
         }
         await movePersonOverridesV7(m.database);
+      },
+      from7To8: (m, schema) async {
+        // 卡级人物结果（docs/people-plan.md S3）：建表，按现有 mentions 原样回填
+        await m.createTable(schema.cardPeople);
+        for (final i in [schema.cardPeoplePerson, schema.cardPeoplePending, schema.cardPeoplePersonCards, schema.cardPeopleEvidence]) {
+          await m.createIndex(i);
+        }
+        await backfillCardPeopleV8(m.database);
       },
     ),
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）
