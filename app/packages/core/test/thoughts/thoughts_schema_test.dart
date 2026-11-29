@@ -1,6 +1,5 @@
 // 想法四张表的约束（docs/thoughts-plan.md §3）：合法行能写，NULL / 负位置 / 非法区间 / 缺来源字段 / 非法状态与时间组合 / 重复都被拒；删卡级联与置空。
 import 'package:drift/native.dart';
-import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:test/test.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
@@ -18,7 +17,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> run(String sql) => db.customStatement(sql);
-  Matcher get rejected => throwsA(isA<SqliteException>());
+  final rejected = throwsA(isA<SqliteException>());
 
   const thoughtCols = 'id,logical_date,sort_utc_ms,source,card_id,origin_card_id,card_revision,span_start,span_end,origin_text,candidate_id,body,created_utc_ms,updated_utc_ms';
   String thought(String id, String source, String rest) => 'INSERT INTO thoughts ($thoughtCols) VALUES ($id,$source,$rest)';
