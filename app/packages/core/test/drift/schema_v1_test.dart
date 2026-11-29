@@ -2,7 +2,7 @@ import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
-import 'package:zizhuan_core/infra/src/db/database.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
 
 import 'generated_migrations/schema.dart';
 import 'generated_migrations/schema_v1.dart' as v1;
