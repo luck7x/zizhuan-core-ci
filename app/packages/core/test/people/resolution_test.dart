@@ -104,7 +104,7 @@ void main() {
       newId: sequentialIds('person-resolution'),
     );
     cards = cardCommands(s);
-    people = PeopleCommands(s);
+    people = peopleCommands(s);
     fx = FakeExtractor();
     decider = FakePersonDecider();
     runner = Runner(s, fx, extractV3Schema, personDecider: decider);
@@ -477,7 +477,7 @@ void main() {
       }
       s = assembledStore(db, s.clock, newId: sequentialIds(prefix));
       cards = cardCommands(s);
-      people = PeopleCommands(s);
+      people = peopleCommands(s);
       fx = FakeExtractor();
       decider = FakePersonDecider();
       runner = Runner(s, fx, extractV3Schema, personDecider: decider);
@@ -511,7 +511,7 @@ void main() {
     }
     s = assembledStore(db, s.clock, newId: sequentialIds(prefix));
     cards = cardCommands(s);
-    people = PeopleCommands(s);
+    people = peopleCommands(s);
     fx = FakeExtractor();
     decider = FakePersonDecider();
     runner = Runner(s, fx, extractV3Schema, personDecider: decider);

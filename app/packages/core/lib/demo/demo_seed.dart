@@ -123,7 +123,7 @@ Future<int> seedDemo(
 
   clock.ms = now;
   final runner = Runner(demo, DemoExtractor(), extractV3Schema);
-  final people = PeopleCommands(demo), confirmed = <String>{};
+  final people = peopleCommands(demo), confirmed = <String>{};
   var completed = 0;
   while (true) {
     final result = await runner.runNext();
@@ -194,7 +194,7 @@ Future<int> seedDemo(
     [mentionCard['id']],
   )).single;
   final corrections = CorrectionCommands(demo);
-  await corrections.overrideMention(
+  await personCorrections(demo).overrideMention(
     mentionCard['id'] as String,
     [
       for (final selector in (jsonDecode(

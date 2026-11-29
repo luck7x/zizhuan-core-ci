@@ -119,7 +119,7 @@ void main() {
     db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 19, 12).millisecondsSinceEpoch);
     s = assembledStore(db, clock, newId: sequentialIds('info'));
-    people = PeopleCommands(s);
+    people = peopleCommands(s);
     for (final name in ['乔宁', '许岚', '陆青', '林晓', '周乔']) {
       await s.x(
         'INSERT INTO people(id,display_name,palette_id,confirmed_utc_ms) VALUES (?,?,0,?)',

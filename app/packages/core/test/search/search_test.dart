@@ -6,7 +6,6 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
@@ -203,7 +202,7 @@ void main() {
         [await key(card)],
       );
     });
-    final people = PeopleCommands(s);
+    final people = peopleCommands(s);
     final edit = await people.editPerson('p', name: '乔宁宁', addAliases: ['阿宁']);
     expect((await searchAll(s, '阿宁')).people.single.name, '乔宁宁');
     expect((await searchAll(s, '阿宁')).cards.single.id, card);

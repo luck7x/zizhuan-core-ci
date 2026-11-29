@@ -74,7 +74,7 @@ void main() {
   Future<String> confirm(String card, String alias) async {
     final pending = (await s.q("SELECT * FROM pending_confirmations WHERE card_id=? AND state='open'", [card]))
         .singleWhere((p) => (jsonDecode(p['payload_json'] as String) as Map)['alias'] == alias);
-    return (await PeopleCommands(s).confirmPerson(pending['id'] as String, const NewPerson(), generation: pending['generation'] as int)).personId!;
+    return (await peopleCommands(s).confirmPerson(pending['id'] as String, const NewPerson(), generation: pending['generation'] as int)).personId!;
   }
   Future<List<Row>> milestones(String card) => s.q('SELECT m.* FROM milestones m JOIN fact_identities f ON f.fact_key=m.fact_key WHERE f.card_id=? ORDER BY m.title', [card]);
   Future<List<Row>> identities(String card) => s.q('SELECT * FROM fact_identities WHERE card_id=? ORDER BY fact_key', [card]);

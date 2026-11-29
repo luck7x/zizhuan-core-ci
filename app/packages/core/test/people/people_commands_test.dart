@@ -19,7 +19,7 @@ void main() {
   setUp(() async {
     db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 18).millisecondsSinceEpoch), newId: sequentialIds('person-edit'));
-    people = PeopleCommands(s);
+    people = peopleCommands(s);
     await s.x('INSERT INTO people (id, display_name, palette_id, color_light_argb, color_dark_argb, met_on, confirmed_utc_ms) '
         "VALUES ('P', '陈明', 2, 4281558681, 4288260556, '2020-02-29', ?)", [s.now]);
     await s.x("INSERT INTO person_aliases (id, person_id, alias, alias_norm, source, created_utc_ms) VALUES ('alias', 'P', '小陈', '小陈', 'confirm', ?)", [s.now]);

@@ -35,7 +35,7 @@ void main() {
     clock = FakeClock(DateTime.utc(2026, 11, 16, 12).millisecondsSinceEpoch);
     s = assembledStore(db, clock, newId: sequentialIds('n'));
     cards = cardCommands(s);
-    people = PeopleCommands(s);
+    people = peopleCommands(s);
     undo = UndoCommands(s);
     fx = FakeExtractor();
     runner = Runner(s, fx, schema);

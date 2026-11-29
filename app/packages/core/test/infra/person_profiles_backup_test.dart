@@ -149,7 +149,7 @@ void main() {
     await s.x(
       "INSERT INTO people(id,display_name,palette_id,confirmed_utc_ms) VALUES ('P','乔宁',0,1)",
     );
-    final commands = PeopleCommands(s);
+    final commands = peopleCommands(s);
     await commands.addPersonField('P', '爱好', value: '打球');
     await commands.createGroup('朋友', personIds: ['P']);
     final fields = await readPersonFields(s, 'P'),

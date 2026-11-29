@@ -39,7 +39,7 @@ void main() {
     final s = assembledStore(db, clock, newId: sequentialIds('n'));
     final fx = FakeExtractor();
     final runner = Runner(s, fx, schema);
-    final cards = cardCommands(s), people = PeopleCommands(s), threads = ThreadCommands(s);
+    final cards = cardCommands(s), people = peopleCommands(s), threads = ThreadCommands(s);
     final fix = CorrectionCommands(s), undo = UndoCommands(s), time = TimeCommands(s);
     final day = DaySummaryRunner(s, FakeSummarizer());
     // 识别配置写成固定的虚构值：任务与轮次的 config_hash 不随默认服务地址变（公开 CI 快照会替换地址）。

@@ -187,7 +187,7 @@ void main() {
     fx.script.add((text) => (error: null, raw: response(text)));
     expect(await runner.runNext(), RunResult.done);
     final p = await pending(c);
-    final confirmed = await PeopleCommands(s).confirmPerson(p['id'] as String, const NewPerson(), generation: p['generation'] as int);
+    final confirmed = await peopleCommands(s).confirmPerson(p['id'] as String, const NewPerson(), generation: p['generation'] as int);
     await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('manual', '手建人物', 0, ?)", [s.now]);
     await s.x("INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms, origin_command_id) VALUES ('global', 'not_a_person', '其它写法', ?, ?)", [s.now, confirmed.commandId]);
     final people = await s.q('SELECT * FROM people ORDER BY id'), live = await card(c);
