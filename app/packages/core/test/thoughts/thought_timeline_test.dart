@@ -69,8 +69,17 @@ void main() {
     expect((await view(whole)).partial, isFalse);
     expect((await view(whole)).cardId, c);
 
+    await cards.editCard(c, '$content\n补一句。', expectedRevision: 1);
+    expect(await view(whole), isA<ThoughtView>().having((v) => v.sourceChanged, 'sourceChanged', isTrue).having((v) => v.body, 'body', content.trim()));
+    final date = (await s.q('SELECT record_date FROM cards WHERE id=?', [c])).single['record_date'] as String;
+    await cards.editInputTime(c, s.now - 86400000, expectedRevision: 2);
+    final moved = await view(whole);
+    expect(moved.logicalDate, date, reason: '想法的日期不跟着来源卡移动');
+    expect(moved.cardDate, isNot(date));
+
     await cards.deleteCard(c);
     expect((await view(whole)).cardDeleted, isTrue);
+    expect((await view(whole)).cardContent, contains('补一句。'));
     await cards.purgeCard(c);
     expect(await view(whole), isA<ThoughtView>().having((v) => v.cardId, 'cardId', isNull).having((v) => v.partial, 'partial', isFalse));
   });

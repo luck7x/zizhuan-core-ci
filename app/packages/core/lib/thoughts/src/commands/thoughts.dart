@@ -16,6 +16,12 @@ const maxThoughtChars = 5000, maxThoughtNoteChars = 500;
 /// 原文片段的哈希：拒绝与重跑对应都用它（不是用户改后的正文）。
 String thoughtTextHash(String text) => sha256.convert(utf8.encode(text)).toString();
 
+/// [a, b) 盖住了卡片的全部非空白文字（整卡）。候选的 whole_card 由它算：AI 划出时、卡片改了候选搬位置时都重算。
+bool coversWholeCard(String content, int a, int b) {
+  final first = content.indexOf(RegExp(r'\S')), last = content.lastIndexOf(RegExp(r'\S')) + 1;
+  return first >= 0 && a <= first && b >= last;
+}
+
 typedef ThoughtRowChange = ({String table, String id, int revision, Map<String, Object?> before});
 
 /// 一次操作的撤销回执。
@@ -243,7 +249,9 @@ class ThoughtCommands {
 
   /// 撤销刚才那一步：涉及的行之后都没再改过（revision 仍是操作后的值），否则 later_changes，什么都不写。
   /// 要重开的候选若来源卡已改过或删了，不重开为可操作，转 invalidated。回执在事务提交成功后才作废。
+  /// 只能在最外层调用：回执在这次事务提交后才作废，嵌在别的事务里时外层可能回滚，回执却已作废。
   Future<void> undo(ThoughtUndo u) async {
+    if (s.inTransaction) throw StateError('ThoughtCommands.undo 要在最外层调用（不能嵌在别的事务里）');
     if (u._used) throw CommandRejected('already_undone');
     await s.tx(() async {
       final current = <String, Row>{};

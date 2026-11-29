@@ -73,6 +73,9 @@ class Store {
     return rows;
   }
 
+  /// 当前是否在 [tx] 里（嵌套事务的提交由最外层决定）。
+  bool get inTransaction => _searchTransaction != null;
+
   /// 一个事务。事务体里不做网络等待（m1-plan §2 第 2 条）。
   Future<T> tx<T>(Future<T> Function() body) {
     final parent = _searchTransaction;
