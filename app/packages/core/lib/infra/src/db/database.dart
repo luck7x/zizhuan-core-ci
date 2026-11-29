@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../time/src/domain/presets.dart';
 import 'database.steps.dart';
+import 'migrations/person_overrides_migration.dart';
 import 'migrations/retrieval_migration.dart';
 
 part 'database.g.dart';
@@ -19,6 +20,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/person_resolution.drift',
     '../../../time/src/db/time_blocks.drift',
     '../../../thoughts/src/db/thoughts.drift',
+    '../../../people/src/db/card_people.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -27,7 +29,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 6;
+  static const currentSchemaVersion = 7;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -89,6 +91,14 @@ class AppDb extends _$AppDb {
             schema.thoughtRejectionsActive]) {
           await m.createIndex(i);
         }
+      },
+      from6To7: (m, schema) async {
+        // 人物（docs/people-plan.md §3）：人物纠正从 user_overrides 原样搬到 people 的 card_person_overrides
+        await m.createTable(schema.cardPersonOverrides);
+        for (final i in [schema.cardPersonOverridesCard, schema.cardPersonOverridesOrigin]) {
+          await m.createIndex(i);
+        }
+        await movePersonOverridesV7(m.database);
       },
     ),
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）

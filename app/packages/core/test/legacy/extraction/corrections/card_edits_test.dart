@@ -159,7 +159,7 @@ void main() {
     );
     expect(
       (await s.q(
-        'SELECT DISTINCT origin_command_id FROM user_overrides WHERE origin_command_id=?',
+        'SELECT DISTINCT origin_command_id FROM (SELECT origin_command_id FROM user_overrides UNION ALL SELECT origin_command_id FROM card_person_overrides) WHERE origin_command_id=?',
         [command],
       )).single['origin_command_id'],
       command,
@@ -351,6 +351,7 @@ void main() {
     final before = jsonEncode([
       await s.q('SELECT * FROM command_log'),
       await s.q('SELECT * FROM user_overrides'),
+      await s.q('SELECT * FROM card_person_overrides'),
       await events(card),
     ]);
     await expectLater(
@@ -363,6 +364,7 @@ void main() {
       jsonEncode([
         await s.q('SELECT * FROM command_log'),
         await s.q('SELECT * FROM user_overrides'),
+        await s.q('SELECT * FROM card_person_overrides'),
         await events(card),
       ]),
       before,

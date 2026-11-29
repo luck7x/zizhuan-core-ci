@@ -57,7 +57,7 @@ void main() {
   Future<List<Row>> mentions(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_person_key, m.role, m.surface, m.descriptor, m.source '
       'FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY e.ordinal, m.surface, m.person_id', [c]);
   Future<List<Row>> pending(String c) => s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY id', [c]);
-  Future<List<Row>> overrides(String c) => s.q("SELECT * FROM user_overrides WHERE card_id=? AND target_kind IN ('mention','mention_add') ORDER BY created_utc_ms, id", [c]);
+  Future<List<Row>> overrides(String c) => s.q("SELECT * FROM card_person_overrides WHERE card_id=? AND target_kind IN ('mention','mention_add') ORDER BY created_utc_ms, id", [c]);
   Future<void> addPerson(String id) => s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, '人物$id', s.now]);
   Future<void> alias(String id, String name) => s.x("INSERT INTO person_aliases (id, person_id, alias, alias_norm, source, created_utc_ms) VALUES (?, ?, ?, ?, 'user', ?)",
       [s.newId(), id, name, normalizePersonText(name), s.now]);
@@ -111,7 +111,7 @@ void main() {
     await corrections.overrideMention(c, targets, role: 'participant', expectedRevision: 1, expectedRunId: k['current_run_id'] as String);
     final p = (await pending(c)).single;
     final denied = await PeopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
-    final deletions = await s.q('SELECT * FROM user_overrides WHERE origin_command_id=? ORDER BY anchor_start', [denied.commandId]);
+    final deletions = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=? ORDER BY anchor_start', [denied.commandId]);
     expect(deletions.map((o) => o['anchor_text']), ['Ａ', 'A']);
     expect(deletions.map((o) => o['target_signature']).toSet(), {'alias:A'});
     expect(deletions.map((o) => o['remap_state']).toSet(), {'ok'});
@@ -140,7 +140,7 @@ void main() {
     expect(await mentions(c), hasLength(1));
     expect(jsonDecode((await s.q('SELECT selectors FROM mentions')).single['selectors'] as String), ['alias:小张', 'alias:小李']);
     final modified = await change(c, 'person:B', role: 'participant');
-    expect(await s.q('SELECT id FROM user_overrides WHERE origin_command_id=?', [modified]), hasLength(2));
+    expect(await s.q('SELECT id FROM card_person_overrides WHERE origin_command_id=?', [modified]), hasLength(2));
     expect((await mentions(c)).single['role'], 'participant');
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
     final k = await card(c), targets = await rowTargets(s, [(await events(c)).single['event_key'] as String], 'person:B');
@@ -344,7 +344,7 @@ void main() {
     await change(c, 'person:P', role: 'mentioned');
     expect((await mentions(c)).single['role'], 'mentioned');
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
-    expect((await s.q('SELECT value_json FROM user_overrides WHERE origin_command_id=?', [last])).single['value_json'], jsonEncode({'person_id': 'P'}));
+    expect((await s.q('SELECT value_json FROM card_person_overrides WHERE origin_command_id=?', [last])).single['value_json'], jsonEncode({'person_id': 'P'}));
   });
 
   test('AI 观察不再出现时选择器 0 匹配进入 review，重复重建不写回', () async {
@@ -354,7 +354,7 @@ void main() {
     final id = (await overrides(c)).single['id'];
     expect((await overrides(c)).single['remap_state'], 'needs_review');
     expect(await mentions(c), isEmpty);
-    await db.customStatement("CREATE TRIGGER no_repeated_review BEFORE UPDATE OF remap_state ON user_overrides WHEN OLD.id='$id' AND OLD.remap_state='needs_review' BEGIN SELECT RAISE(ABORT, 'repeated review write'); END");
+    await db.customStatement("CREATE TRIGGER no_repeated_review BEFORE UPDATE OF remap_state ON card_person_overrides WHEN OLD.id='$id' AND OLD.remap_state='needs_review' BEGIN SELECT RAISE(ABORT, 'repeated review write'); END");
     await rebuild(c);
     expect(await mentions(c), isEmpty);
   });
@@ -430,7 +430,7 @@ void main() {
     await change(c, 'alias:小张', role: 'mentioned');
     final latest = await change(c, 'alias:小张', role: 'participant');
     expect((await mentions(c)).single['role'], 'participant');
-    await s.x("UPDATE user_overrides SET remap_state='needs_review' WHERE origin_command_id=?", [latest]);
+    await s.x("UPDATE card_person_overrides SET remap_state='needs_review' WHERE origin_command_id=?", [latest]);
     await rebuild(c);
     expect((await mentions(c)).single['role'], 'mentioned');
   });
@@ -491,7 +491,7 @@ void main() {
     const text = '小张来了。小张走了。';
     final c = await publish(text, extraction(text, [person('p', '小张')], [[mention('p')], [mention('p')]]));
     final keys = [for (final e in await events(c)) e['event_key'] as String];
-    await db.customStatement("CREATE TRIGGER fail_second BEFORE INSERT ON user_overrides WHEN NEW.event_key='${keys[1]}' BEGIN SELECT RAISE(ABORT, 'second mention failed'); END");
+    await db.customStatement("CREATE TRIGGER fail_second BEFORE INSERT ON card_person_overrides WHEN NEW.event_key='${keys[1]}' BEGIN SELECT RAISE(ABORT, 'second mention failed'); END");
     final before = await dump();
     await expectLater(change(c, 'alias:小张', keys: keys, role: 'participant'),
         throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('second mention failed'))));

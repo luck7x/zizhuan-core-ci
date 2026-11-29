@@ -93,7 +93,7 @@ void main() {
       expect(a['handledPendingIds'], [p['id']]);
       expect(a['newPersonId'], choice is NewPerson ? result.personId : null);
       expect((a['choice'] as Map)['kind'], choice is NewPerson ? 'newPerson' : choice is ExistingPerson ? 'existingPerson' : 'notAPerson');
-      for (final table in ['user_overrides', if (choice is NotAPerson) 'rejection_rules' else 'person_aliases']) {
+      for (final table in ['card_person_overrides', if (choice is NotAPerson) 'rejection_rules' else 'person_aliases']) {
         expect((await s.q('SELECT origin_command_id FROM $table')).single['origin_command_id'], result.commandId);
       }
       expect(result.personId, choice is NotAPerson ? isNull : isNotNull);
@@ -106,8 +106,8 @@ void main() {
     clock.advance(const Duration(seconds: 2));
     final undoId = await undo.undo(result.commandId);
     expect((await s.q('SELECT archived_utc_ms FROM people WHERE id=?', [result.personId])).single['archived_utc_ms'], s.now);
-    expect((jsonDecode((await s.q('SELECT value_json FROM user_overrides WHERE origin_command_id=?', [result.commandId])).single['value_json'] as String) as Map)['person_id'], result.personId);
-    await assertRevoked('user_overrides', result.commandId, undoId);
+    expect((jsonDecode((await s.q('SELECT value_json FROM card_person_overrides WHERE origin_command_id=?', [result.commandId])).single['value_json'] as String) as Map)['person_id'], result.personId);
+    await assertRevoked('card_person_overrides', result.commandId, undoId);
     await assertReopened(c, p['id']);
     expect((await s.q('SELECT undone_utc_ms, undone_by_command_id FROM command_log WHERE id=?', [result.commandId])).single,
         {'undone_utc_ms': s.now, 'undone_by_command_id': undoId});
@@ -138,21 +138,22 @@ void main() {
       final journal = CommandJournal(s);
       final other = await s.tx(() async {
         final id = await journal.record('overrideMention', cardId: otherCard, expectedRevision: 1);
-        await journal.insertOwned('user_overrides', id, {
+        await journal.insertOwned('card_person_overrides', id, {
           'id': 'other', 'card_id': otherCard, 'base_revision': 1, 'target_kind': 'mention', 'target_signature': 'person:${original.personId}',
+          'anchor_start': 0, 'anchor_end': 2, 'anchor_text': '小李', 'anchor_before': '', 'anchor_after': '',
           'operation': 'set', 'value_json': jsonEncode({'person_id': original.personId}), 'created_utc_ms': s.now,
         });
         if (revoked) {
           final revoke = await journal.record('resetOverride', cardId: otherCard, expectedRevision: 1);
-          await journal.revoke('user_overrides', 'other', revoke);
+          await journal.revoke('card_person_overrides', 'other', revoke);
         }
         return id;
       });
       final beforePerson = await s.q('SELECT * FROM people WHERE id=?', [original.personId]);
-      final beforeOther = await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [other]);
+      final beforeOther = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [other]);
       await undo.undo(original.commandId);
       expect(await s.q('SELECT * FROM people WHERE id=?', [original.personId]), beforePerson);
-      expect(await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [other]), beforeOther);
+      expect(await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [other]), beforeOther);
     });
   }
 
@@ -162,7 +163,7 @@ void main() {
     final result = await confirm(a, const NewPerson());
     expect((await pending(b))['state'], 'expired');
     final undoId = await undo.undo(result.commandId);
-    await assertRevoked('user_overrides', result.commandId, undoId);
+    await assertRevoked('card_person_overrides', result.commandId, undoId);
     await assertRevoked('person_aliases', result.commandId, undoId);
     await assertReopened(a, pa['id']);
     await assertReopened(b, pb['id']);
@@ -221,10 +222,10 @@ void main() {
     final b = await publish('张哥');
     final second = await confirm(b, ExistingPerson(first.personId!, remember: false));
     final personBefore = await s.q('SELECT * FROM people WHERE id=?', [first.personId]);
-    final bindingBefore = await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [second.commandId]);
+    final bindingBefore = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [second.commandId]);
     await undo.undo(first.commandId);
     expect(await s.q('SELECT * FROM people WHERE id=?', [first.personId]), personBefore);
-    expect(await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [second.commandId]), bindingBefore);
+    expect(await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [second.commandId]), bindingBefore);
     expect((await mentions(b)).single['person_id'], first.personId);
     expect((await pending(b))['state'], 'accepted');
     expect((await s.q('SELECT undone_utc_ms FROM command_log WHERE id=?', [second.commandId])).single['undone_utc_ms'], isNull);
@@ -236,7 +237,7 @@ void main() {
     final a = await publish('小王'), b = await publish('小王');
     final result = await confirm(a, const ExistingPerson('P'));
     final undoId = await undo.undo(result.commandId);
-    await assertRevoked('user_overrides', result.commandId, undoId);
+    await assertRevoked('card_person_overrides', result.commandId, undoId);
     await assertRevoked('person_aliases', result.commandId, undoId);
     expect(await s.q('SELECT * FROM people'), before);
     expect((await pending(a))['state'], 'open');
@@ -251,7 +252,7 @@ void main() {
     expect(await mentions(b), isEmpty);
     final undoId = await undo.undo(result.commandId);
     await assertRevoked('rejection_rules', result.commandId, undoId);
-    await assertRevoked('user_overrides', result.commandId, undoId);
+    await assertRevoked('card_person_overrides', result.commandId, undoId);
     await assertReopened(a, pa['id']);
     await assertReopened(b, pb['id']);
   });
@@ -359,17 +360,18 @@ void main() {
   test('后续命令作废原覆盖：later_changes；includeLater 按最新到最旧撤销整条链', () async {
     final c = await publish('小王'), p = await pending(c);
     final original = await confirm(c, const NewPerson(remember: false));
-    final binding = (await s.q('SELECT * FROM user_overrides')).single;
+    final binding = (await s.q('SELECT * FROM card_person_overrides')).single;
     Future<String> reset(String oldId) => s.tx(() async {
       final log = CommandJournal(s);
       final id = await log.record('resetOverride', cardId: c, expectedRevision: 1);
-      await log.revoke('user_overrides', oldId, id);
-      await log.insertOwned('user_overrides', id, {'id': s.newId(), 'card_id': c, 'base_revision': 1,
-        'target_kind': 'person_binding', 'target_signature': binding['target_signature'], 'operation': 'reset', 'created_utc_ms': s.now});
+      await log.revoke('card_person_overrides', oldId, id);
+      await log.insertOwned('card_person_overrides', id, {'id': s.newId(), 'card_id': c, 'base_revision': 1,
+        'target_kind': 'person_binding', 'target_signature': binding['target_signature'], 'operation': 'reset', 'created_utc_ms': s.now,
+        'anchor_start': 0, 'anchor_end': 0, 'anchor_text': '', 'anchor_before': '', 'anchor_after': ''});
       return id;
     });
     final middle = await reset(binding['id'] as String);
-    final middleRow = (await s.q('SELECT id FROM user_overrides WHERE origin_command_id=?', [middle])).single['id'] as String;
+    final middleRow = (await s.q('SELECT id FROM card_person_overrides WHERE origin_command_id=?', [middle])).single['id'] as String;
     final last = await reset(middleRow);
     final before = await dump();
     await expectLater(undo.undo(original.commandId), rejected('later_changes'));
@@ -378,7 +380,7 @@ void main() {
     expect((await args(id))['commandIds'], [last, middle, original.commandId]);
     for (final command in [last, middle, original.commandId]) {
       expect((await s.q('SELECT undone_by_command_id FROM command_log WHERE id=?', [command])).single['undone_by_command_id'], id);
-      await assertRevoked('user_overrides', command, id);
+      await assertRevoked('card_person_overrides', command, id);
     }
     await assertReopened(c, p['id']);
     expect((await s.q('SELECT archived_utc_ms FROM people WHERE id=?', [original.personId])).single['archived_utc_ms'], s.now);
@@ -389,7 +391,7 @@ void main() {
     await addPerson('Q');
     final c = await publish('小王');
     final first = await confirm(c, const ExistingPerson('P'));
-    final binding = (await s.q('SELECT * FROM user_overrides')).single;
+    final binding = (await s.q('SELECT * FROM card_person_overrides')).single;
     final alias = (await s.q('SELECT * FROM person_aliases')).single;
     final seed = CommandJournal(s);
     await seed.insertOwned('rejection_rules', first.commandId, {'id': 'r', 'kind': 'not_a_person', 'rule_key': '其它', 'rejected_utc_ms': s.now});
@@ -397,7 +399,7 @@ void main() {
     final before = {for (final t in commandOwnedTables) t: await s.q('SELECT * FROM $t ORDER BY ${commandRowKey(t)}')};
     final resetId = await s.tx(() async {
       final id = await seed.record('resetOverride', cardId: c, expectedRevision: 1);
-      for (final entry in {'user_overrides': binding['id'], 'person_aliases': alias['id'], 'rejection_rules': 'r', 'user_relations': 'rel'}.entries) {
+      for (final entry in {'card_person_overrides': binding['id'], 'person_aliases': alias['id'], 'rejection_rules': 'r', 'user_relations': 'rel'}.entries) {
         await seed.revoke(entry.key, entry.value as String, id);
       }
       return id;

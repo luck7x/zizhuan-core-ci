@@ -55,7 +55,7 @@ void main() {
   Future<List<String>> keys(String c) async => [for (final e in await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal', [c])) e['event_key'] as String];
   Future<List<Row>> ms(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_person_key, m.role, m.surface, m.source FROM mentions m JOIN events e ON e.event_key=m.event_key '
       'WHERE e.card_id=? ORDER BY e.ordinal, m.surface, m.person_id', [c]);
-  Future<List<Row>> ovs(String c) => s.q('SELECT * FROM user_overrides WHERE card_id=? ORDER BY created_utc_ms, id', [c]);
+  Future<List<Row>> ovs(String c) => s.q('SELECT * FROM card_person_overrides WHERE card_id=? ORDER BY created_utc_ms, id', [c]);
   Future<Row> pending(String c) async => (await s.q('SELECT * FROM pending_confirmations WHERE card_id=?', [c])).single;
   Future<void> addPerson(String id) => s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, '人物$id', s.now]);
   Future<void> alias(String id, String name) => s.x("INSERT INTO person_aliases (id, person_id, alias, alias_norm, source, created_utc_ms) VALUES (?, ?, ?, ?, 'user', ?)",
@@ -125,7 +125,7 @@ void main() {
       expect(await ms(c), ai);
       await UndoCommands(s).undo(id);
       expect(await ms(c), corrected);
-      expect((await s.q('SELECT * FROM user_overrides WHERE id=?', [old['id']])).single, old);
+      expect((await s.q('SELECT * FROM card_person_overrides WHERE id=?', [old['id']])).single, old);
     });
   }
 
@@ -180,7 +180,7 @@ void main() {
     final id = await reset(c, 'mention_add', 'person:P');
     expect(await ms(c), isEmpty);
     for (final row in old) {
-      expect((await s.q('SELECT revoked_by_command_id FROM user_overrides WHERE id=?', [row['id']])).single['revoked_by_command_id'], id);
+      expect((await s.q('SELECT revoked_by_command_id FROM card_person_overrides WHERE id=?', [row['id']])).single['revoked_by_command_id'], id);
     }
     await UndoCommands(s).undo(id);
     expect(await ms(c), corrected);
@@ -192,12 +192,12 @@ void main() {
     final changed = await change(c, signature, role: 'participant');
     final p = await pending(c);
     final confirmation = await PeopleCommands(s).confirmPerson(p['id'] as String, const ExistingPerson('P', remember: false), generation: 1);
-    final binding = await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [confirmation.commandId]);
+    final binding = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [confirmation.commandId]);
     await reset(c, 'mention', 'person:P');
     expect((await ms(c)).single['person_id'], 'P');
     expect((await ms(c)).single['role'], 'mentioned');
-    expect(await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [confirmation.commandId]), binding);
-    expect((await s.q('SELECT target_signature FROM user_overrides WHERE origin_command_id=?', [changed])).single['target_signature'], signature);
+    expect(await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [confirmation.commandId]), binding);
+    expect((await s.q('SELECT target_signature FROM card_person_overrides WHERE origin_command_id=?', [changed])).single['target_signature'], signature);
   });
 
   test('人物合并后 reset 针对旧人物的覆盖，用新人物签名可找到同一目标', () async {
@@ -242,7 +242,7 @@ void main() {
     await change(c, signature, role: 'participant');
     final id = await reset(c, 'mention', signature);
     await add(c, 'Q', 'mentioned');
-    final marker = (await s.q('SELECT * FROM user_overrides WHERE origin_command_id=?', [id])).single;
+    final marker = (await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [id])).single;
     expect(marker['revoked_utc_ms'], isNull);
     await UndoCommands(s).undo(id);
     expect((await ms(c)).singleWhere((m) => m['surface'] == '小张')['role'], 'participant');
@@ -257,7 +257,7 @@ void main() {
     final corrected = await ms(c);
     final id = await reset(c, 'mention', sig);
     expect((await ms(c)).map((m) => m['role']), ['mentioned', 'mentioned']);
-    expect(await s.q('SELECT id FROM user_overrides WHERE origin_command_id=?', [id]), hasLength(2));
+    expect(await s.q('SELECT id FROM card_person_overrides WHERE origin_command_id=?', [id]), hasLength(2));
     expect((await s.q('SELECT kind FROM command_log WHERE id=?', [id])).single['kind'], 'resetOverrides');
     await UndoCommands(s).undo(id);
     expect(await ms(c), corrected);
@@ -269,7 +269,7 @@ void main() {
     final sig = 'alias:小张';
     await change(c, sig, role: 'participant');
     final second = (await keys(c)).last;
-    await db.customStatement("CREATE TRIGGER fail_reset BEFORE INSERT ON user_overrides WHEN NEW.operation='reset' AND NEW.event_key='$second' BEGIN SELECT RAISE(ABORT, 'reset failed'); END");
+    await db.customStatement("CREATE TRIGGER fail_reset BEFORE INSERT ON card_person_overrides WHEN NEW.operation='reset' AND NEW.event_key='$second' BEGIN SELECT RAISE(ABORT, 'reset failed'); END");
     final before = await dump();
     await expectLater(reset(c, 'mention', sig), throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('reset failed'))));
     expect(await dump(), before);
@@ -279,11 +279,11 @@ void main() {
     const text = '小张来了。小张走了。';
     final c = await publish(text, extraction(text, [person('p', '小张')], [[mention('p')], [mention('p')]]));
     await change(c, 'alias:小张', role: 'participant');
-    await s.x("UPDATE user_overrides SET remap_state='needs_review' WHERE card_id=?", [c]);
+    await s.x("UPDATE card_person_overrides SET remap_state='needs_review' WHERE card_id=?", [c]);
     await rebuild(c);
     final before = await ovs(c), ids = [for (final o in before) o['id'] as String];
     final id = await corrections.discardOverride(c, ids);
-    expect(await s.q("SELECT id FROM user_overrides WHERE card_id=? AND revoked_utc_ms IS NULL AND remap_state='needs_review'", [c]), isEmpty);
+    expect(await s.q("SELECT id FROM card_person_overrides WHERE card_id=? AND revoked_utc_ms IS NULL AND remap_state='needs_review'", [c]), isEmpty);
     for (final o in await ovs(c)) { expect(o['revoked_by_command_id'], id); }
     expect((await s.q('SELECT kind FROM command_log WHERE id=?', [id])).single['kind'], 'discardOverride');
     await UndoCommands(s).undo(id);
@@ -293,7 +293,7 @@ void main() {
   test('orphaned 可批量丢弃；只作废指定行，不连带同来源的规则或别名', () async {
     final c = await simple();
     final source = await change(c, 'alias:小张', role: 'participant');
-    await s.x("UPDATE user_overrides SET remap_state='orphaned' WHERE card_id=?", [c]);
+    await s.x("UPDATE card_person_overrides SET remap_state='orphaned' WHERE card_id=?", [c]);
     await CommandJournal(s).insertOwned('rejection_rules', source, {'id': 'side', 'kind': 'not_a_person', 'rule_key': '其它', 'rejected_utc_ms': s.now});
     final before = await s.q('SELECT * FROM rejection_rules'), row = (await ovs(c)).single;
     final id = await corrections.discardOverride(c, [row['id'] as String]);
@@ -332,7 +332,7 @@ void main() {
     final c = await publish(text, extraction(text, [person('p', '小张')], [[mention('p')], [mention('p')]]));
     await change(c, 'alias:小张', role: 'participant');
     final ids = [for (final o in await ovs(c)) o['id'] as String];
-    await db.customStatement("CREATE TRIGGER fail_discard BEFORE UPDATE OF revoked_utc_ms ON user_overrides WHEN OLD.id='${ids[1]}' BEGIN SELECT RAISE(ABORT, 'discard failed'); END");
+    await db.customStatement("CREATE TRIGGER fail_discard BEFORE UPDATE OF revoked_utc_ms ON card_person_overrides WHEN OLD.id='${ids[1]}' BEGIN SELECT RAISE(ABORT, 'discard failed'); END");
     final before = await dump();
     await expectLater(corrections.discardOverride(c, ids), throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('discard failed'))));
     expect(await dump(), before);
@@ -343,7 +343,9 @@ void main() {
     final c = await publish(text, extraction(text, [person('p', '小张')], [[mention('p')], []]));
     final sig = 'alias:小张', events = await keys(c), k = await card(c);
     await change(c, sig, events: [events.first], role: 'participant');
-    await s.x("INSERT INTO user_overrides (id, card_id, base_revision, target_kind, event_key, target_signature, operation, value_json, created_utc_ms) VALUES ('unmatched', ?, 1, 'mention', ?, 'pending:missing', 'set', '{\"role\":\"participant\"}', ?)", [c, events.first, s.now]);
+    // 人工层的行必须有锚点（v7）：用第一件事的范围，定位到的段与原来按事件键找到的相同
+    await s.x("INSERT INTO card_person_overrides (id, card_id, base_revision, target_kind, event_key, anchor_start, anchor_end, anchor_text, anchor_before, anchor_after, target_signature, operation, value_json, created_utc_ms) "
+        "VALUES ('unmatched', ?, 1, 'mention', ?, 0, 5, '小张来了。', '', '天气好。', 'pending:missing', 'set', '{\"role\":\"participant\"}', ?)", [c, events.first, s.now]);
     final before = await dump();
     expect(await preview(c, 'mention', sig, events: [events.first]), isEmpty);
     expect(await dump(), before);

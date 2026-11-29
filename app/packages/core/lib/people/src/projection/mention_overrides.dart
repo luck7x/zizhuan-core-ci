@@ -29,14 +29,14 @@ class MentionDraft {
 Future<void> applyMentionOverrides(Store s, String cardId, List<String> eventKeys, List<(int, int)> segments,
     List<MentionDraft> mentions, PersonSignatures signatures, {bool persistReview = true}) async {
   final overrides = await s.q(
-      "SELECT * FROM user_overrides WHERE card_id=? AND target_kind IN ('mention','mention_add') AND revoked_utc_ms IS NULL "
+      "SELECT * FROM card_person_overrides WHERE card_id=? AND target_kind IN ('mention','mention_add') AND revoked_utc_ms IS NULL "
       "AND remap_state IN ('ok','remapped') ORDER BY created_utc_ms, id", [cardId]);
   for (final o in overrides) {
     if (o['operation'] == 'reset') continue; // 清除已由作废实现；reset 标记不创建对象、不参加匹配。
     final segment = mentionOverrideSegment(o, eventKeys, segments);
     final matches = [for (final m in mentions) if (m.segment == segment && m.selector == o['target_signature']) m];
     if (segment == null || (o['target_kind'] == 'mention' && matches.length != 1)) {
-      if (persistReview) await s.x("UPDATE user_overrides SET remap_state='needs_review' WHERE id=? AND remap_state IN ('ok','remapped')", [o['id']]);
+      if (persistReview) await s.x("UPDATE card_person_overrides SET remap_state='needs_review' WHERE id=? AND remap_state IN ('ok','remapped')", [o['id']]);
       continue;
     }
     MentionDraft target;

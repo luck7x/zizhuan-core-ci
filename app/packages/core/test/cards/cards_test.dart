@@ -110,7 +110,7 @@ void main() {
     await CorrectionCommands(s).overrideEventTime(c, e['event_key'] as String,
         (date: '2026-11-20', precision: 'day', startMin: null, endMin: null), expectedRevision: 1, expectedRunId: (await card(c))['current_run_id'] as String);
     await cards.reanalyze(c); // 尚未领取的旧任务也必须被本次编辑取消。
-    final old = await card(c), identities = await s.q('SELECT * FROM event_identities WHERE card_id=?', [c]), overrides = await s.q('SELECT * FROM user_overrides WHERE card_id=?', [c]);
+    final old = await card(c), identities = await s.q('SELECT * FROM event_identities WHERE card_id=?', [c]), overrides = await s.q('SELECT * FROM card_person_overrides WHERE card_id=?', [c]);
     final input = DateTime.utc(2026, 7, 1, 1).millisecondsSinceEpoch; // 纽约夏令时 6/30 21:00
     clock.advance(const Duration(seconds: 2));
     await cards.editInputTime(c, input, expectedRevision: 1);
@@ -124,14 +124,14 @@ void main() {
     expect((await jobs(c)).map((j) => j['state']), ['done', 'cancelled', 'queued']);
     expect((await jobs(c)).last['target_revision'], 2);
     expect(await s.q('SELECT * FROM event_identities WHERE card_id=?', [c]), identities);
-    expect(await s.q('SELECT * FROM user_overrides WHERE card_id=?', [c]), overrides);
+    expect(await s.q('SELECT * FROM card_person_overrides WHERE card_id=?', [c]), overrides);
     fx.script.add((text) => (error: null, raw: response(text)));
     expect(await runner.runNext(), RunResult.done);
     final time = jsonDecode((await s.q("SELECT payload_json FROM run_outputs WHERE run_id=? AND stage='time'", [(await card(c))['current_run_id']])).single['payload_json'] as String) as Map;
     expect(((time['events'] as List).single as Map)['occurrence_date'], '2026-06-29');
     final projected = (await s.q('SELECT * FROM events WHERE card_id=?', [c])).single;
     expect([projected['occurs_source'], projected['occurrence_date']], ['user', '2026-11-20']);
-    expect(await s.q('SELECT * FROM user_overrides WHERE card_id=?', [c]), overrides);
+    expect(await s.q('SELECT * FROM card_person_overrides WHERE card_id=?', [c]), overrides);
   });
 
   test('改记录时间相同值无操作；revision 不符或卡片已删除均拒绝且库不变', () async {
@@ -194,7 +194,7 @@ void main() {
     await expectLater(cards.purgeCard(c), throwsA(isA<CommandRejected>().having((e) => e.reason, 'reason', 'not_deleted')));
     expect(await card(c), live);
     final ownedTables = ['cards', 'card_revisions', 'event_identities', 'analysis_runs', 'run_outputs', 'events', 'mentions', 'mention_spans',
-      'temporal_mentions', 'temporal_resolutions', 'pending_confirmations', 'user_overrides', 'command_log'];
+      'temporal_mentions', 'temporal_resolutions', 'pending_confirmations', 'card_person_overrides', 'command_log'];
     for (final table in ownedTables) { expect(await s.q('SELECT 1 FROM $table'), isNotEmpty, reason: '$table 确实有待清除数据'); }
     await cards.deleteCard(c);
     await cards.purgeCard(c);

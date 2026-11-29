@@ -67,7 +67,7 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
       norm = normalizePersonText(alias),
       descriptor = payload['descriptor'] as String;
   if ((await s.q(
-    "SELECT 1 FROM user_overrides WHERE card_id=? AND target_kind='person_binding' AND target_signature=? "
+    "SELECT 1 FROM card_person_overrides WHERE card_id=? AND target_kind='person_binding' AND target_signature=? "
     "AND operation='set' AND revoked_utc_ms IS NULL AND remap_state IN ('ok','remapped')",
     [card['id'], 'pending:$pendingKey'],
   )).isNotEmpty) {

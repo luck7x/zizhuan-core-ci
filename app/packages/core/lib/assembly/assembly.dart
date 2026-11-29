@@ -15,6 +15,7 @@ import '../legacy/threads/src/commands/threads.dart';
 import '../legacy/threads/src/projection/thread_card_collaborator.dart';
 import '../search/src/search_index_store.dart';
 import '../thoughts/src/thought_card_collaborator.dart';
+import '../people/src/people_card_collaborator.dart';
 
 /// 装配好的数据库：开库时先准备搜索索引——旧库升级 / 切分规则变化才全量重建，正常开库只补处理持久化脏队列。
 AppDb assembledDb(QueryExecutor e) => AppDb(e, onOpen: [_openSearch]);
@@ -37,7 +38,7 @@ Store assembledStore(AppDb db, Clock clock, {IdGen? newId}) =>
     Store(db, clock, newId: newId, beforeCommit: [refreshSearchIndex]);
 
 List<CardCollaborator> cardCollaborators(Store s) =>
-    [ExtractionCardCollaborator(s), DayCardCollaborator(s), ThoughtCardCollaborator(s), ThreadsCardCollaborator(s)];
+    [PeopleCardCollaborator(s), ExtractionCardCollaborator(s), DayCardCollaborator(s), ThoughtCardCollaborator(s), ThreadsCardCollaborator(s)];
 
 /// 装配好的卡片命令。
 CardCommands cardCommands(Store s) => CardCommands(s, collaborators: cardCollaborators(s));

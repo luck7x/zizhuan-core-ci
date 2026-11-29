@@ -20,7 +20,7 @@ class AffectedCards {
   }
 
   void collect(String table, Row row) {
-    if (table == 'user_overrides' && row['card_id'] is String) cards.add(row['card_id'] as String);
+    if ((table == 'user_overrides' || table == 'card_person_overrides') && row['card_id'] is String) cards.add(row['card_id'] as String);
     if (table == 'user_overrides' && row['thread_id'] is String) threadIds.add(row['thread_id'] as String);
     if (table == 'person_aliases') aliasNorms.add(row['alias_norm'] as String);
     if (table == 'rejection_rules' && row['kind'] == 'not_a_person') aliasNorms.add(row['rule_key'] as String);

@@ -8,6 +8,7 @@ import '../../../threads/src/commands/threads.dart';
 export 'card_edits.dart';
 import '../../../../base/src/text/text_mapping.dart';
 import '../../../../infra/src/db/store.dart';
+import '../../../../people/src/commands/person_overrides.dart';
 import '../../../../people/src/projection/mention_overrides.dart';
 import '../../../../people/src/projection/people.dart';
 import '../../../../people/src/projection/person_signatures.dart';
@@ -104,7 +105,7 @@ class CorrectionCommands {
           await _setEvent(proposal.cardId,op.eventKey,kind,value,proposal.expectedRevision,proposal.expectedRunId,commandId:command,rebuild:false);
         case 'mention_role': case 'mention_remove':
           for(final target in item.mentions) {
-            for(final row in await _matchingRows(proposal.cardId,target.target)) {if(row['operation']=='reset')await CommandJournal(s).revoke('user_overrides',row['id'] as String,command);}
+            for(final row in await _matchingRows(proposal.cardId,target.target)) {if(row['operation']=='reset')await CommandJournal(s).revoke(personOverrideTable,row['id'] as String,command);}
             await _insert(command,proposal.cardId,target.target,proposal.expectedRevision,'mention',target.anchor,op.op=='mention_remove'?'delete':'set',
               op.op=='mention_remove'?{}:{'role':fields['role']});
           }
@@ -201,6 +202,7 @@ class CorrectionCommands {
     for (final row in (baseline['overrideStates'] as List).cast<Map>()) {
       await s.x('UPDATE user_overrides SET remap_state=? WHERE id=? AND revoked_utc_ms IS NULL', [row['remap_state'],row['id']]);
     }
+    await restorePersonOverrideStates(s, [...(baseline['overrideStates'] as List).cast<Map>(), ...(baseline['personOverrideStates'] as List? ?? const []).cast<Map>()]);
     // 后来仅针对某个子段写的覆盖不能扩张为整个模型段；原来整段的覆盖锚点一致，继续保留。
     await s.x("UPDATE user_overrides SET remap_state='needs_review' WHERE card_id=? AND revoked_utc_ms IS NULL AND remap_state IN ('ok','remapped') "
       "AND target_kind IN ('event_time','event_tense','event_summary','thread_link') AND anchor_start IS NOT NULL AND EXISTS ("
@@ -223,6 +225,7 @@ class CorrectionCommands {
       'segmentationUndo': {
         'identities': await s.q('SELECT * FROM event_identities WHERE card_id=?', [cardId]),
         'overrideStates': await s.q('SELECT id,remap_state FROM user_overrides WHERE card_id=? AND revoked_utc_ms IS NULL', [cardId]),
+        'personOverrideStates': await personOverrideStates(s, cardId),
       },
     };
     final command = commandId ?? await journal.record(kind, cardId: cardId, expectedRevision: card['revision'] as int, args: snapshot);
@@ -338,7 +341,7 @@ class CorrectionCommands {
     for (final item in selected) {
       // 后续修改作废同一定位目标的 reset 标记，复用 origin/revoked_by 的 later_changes 链。
       for (final row in await _matchingRows(cardId, item.target)) {
-        if (row['operation'] == 'reset') await CommandJournal(s).revoke('user_overrides', row['id'] as String, id);
+        if (row['operation'] == 'reset') await CommandJournal(s).revoke(personOverrideTable, row['id'] as String, id);
       }
       await _insert(id, cardId, item.target, expectedRevision, 'mention', item.anchor, delete ? 'delete' : 'set', fields);
     }
@@ -367,7 +370,7 @@ class CorrectionCommands {
     final plan = await _resetPlan(card, targets);
     final id = await CommandJournal(s).record('resetOverrides', cardId: cardId, expectedRevision: expectedRevision,
         args: {'targets': _jsonTargets(plan.targets), 'expectedRunId': expectedRunId, 'clearedOverrideIds': plan.cleared.map((o) => o['id']).toList()});
-    for (final row in plan.cleared) { await CommandJournal(s).revoke('user_overrides', row['id'] as String, id); }
+    for (final row in plan.cleared) { await CommandJournal(s).revoke(personOverrideTable, row['id'] as String, id); }
     for (final item in plan.targets) {
       await _insert(id, cardId, item.target, expectedRevision, 'mention', item.anchor, 'reset', const {});
     }
@@ -399,15 +402,18 @@ class CorrectionCommands {
     if (overrideIds.isEmpty) throw CommandRejected('not_found');
     final cards = await s.q('SELECT * FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [cardId]);
     if (cards.isEmpty) throw CommandRejected('stale');
-    final rows = <Row>[];
+    final rows = <({String table, Row row})>[];
     for (final id in overrideIds.toSet()) {
-      final found = await s.q('SELECT * FROM user_overrides WHERE id=? AND card_id=? AND revoked_utc_ms IS NULL', [id, cardId]);
+      final found = [
+        for (final table in const ['user_overrides', personOverrideTable])
+          for (final r in await s.q('SELECT * FROM $table WHERE id=? AND card_id=? AND revoked_utc_ms IS NULL', [id, cardId])) (table: table, row: r),
+      ];
       if (found.isEmpty) throw CommandRejected('stale');
       rows.add(found.single);
     }
     final id = await CommandJournal(s).record('discardOverride', cardId: cardId, expectedRevision: cards.single['revision'] as int,
-        args: {'overrideIds': rows.map((o) => o['id']).toList()});
-    for (final row in rows) { await CommandJournal(s).revoke('user_overrides', row['id'] as String, id); }
+        args: {'overrideIds': rows.map((o) => o.row['id']).toList()});
+    for (final o in rows) { await CommandJournal(s).revoke(o.table, o.row['id'] as String, id); }
     await rebuildProjection(s, cardId);
     return id;
   });
@@ -444,7 +450,7 @@ class CorrectionCommands {
     final events = await s.q('SELECT event_key, span_start, span_end FROM events WHERE card_id=? ORDER BY ordinal', [cardId]);
     final keys = [for (final e in events) e['event_key'] as String], ordinal = events.indexWhere((e) => e['event_key'] == target.eventKey);
     final segments = [for (final e in events) (e['span_start'] as int, e['span_end'] as int)];
-    return [for (final row in await s.q("SELECT * FROM user_overrides WHERE card_id=? AND target_kind='mention' AND target_signature=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms,id", [cardId, target.selector]))
+    return [for (final row in await s.q("SELECT * FROM card_person_overrides WHERE card_id=? AND target_kind='mention' AND target_signature=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms,id", [cardId, target.selector]))
       if (mentionOverrideSegment(row, keys, segments) == ordinal || (mentionOverrideSegment(row, keys, segments) == null && row['event_key'] == target.eventKey)) row];
   }
 
@@ -453,7 +459,7 @@ class CorrectionCommands {
     for (final item in selected) {
       for (final row in await _matchingRows(card['id'] as String, item.target)) { cleared[row['id'] as String] = row; }
       if (item.target.selector.startsWith('add:')) {
-        final added = await s.q("SELECT * FROM user_overrides WHERE id=? AND card_id=? AND target_kind='mention_add' AND revoked_utc_ms IS NULL", [item.target.selector.substring(4), card['id']]);
+        final added = await s.q("SELECT * FROM card_person_overrides WHERE id=? AND card_id=? AND target_kind='mention_add' AND revoked_utc_ms IS NULL", [item.target.selector.substring(4), card['id']]);
         for (final row in added) { cleared[row['id'] as String] = row; }
       }
     }
@@ -492,9 +498,6 @@ class CorrectionCommands {
     return event;
   }
   Future<void> _insert(String command, String card, MentionTarget target, int revision, String kind, TextAnchor anchor, String operation, Map fields) =>
-      CommandJournal(s).insertOwned('user_overrides', command, {
-        'id': s.newId(), 'card_id': card, 'base_revision': revision, 'target_kind': kind, 'event_key': target.eventKey, 'target_signature': target.selector,
-        'anchor_start': anchor.start, 'anchor_end': anchor.end, 'anchor_text': anchor.text, 'anchor_before': anchor.before, 'anchor_after': anchor.after,
-        'operation': operation, 'value_json': const {'delete', 'reset'}.contains(operation) ? null : jsonEncode(fields), 'created_utc_ms': s.now,
-      });
+      insertPersonOverride(s, command, cardId: card, baseRevision: revision, kind: kind, eventKey: target.eventKey, signature: target.selector,
+          anchor: anchor, operation: operation, value: fields);
 }
