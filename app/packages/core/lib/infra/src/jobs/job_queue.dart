@@ -53,6 +53,39 @@ class KindJobQueue {
       job['lease_token'],
     ],
   );
+
+  /// 排一个新任务（调用方事务里）。同一 [idempotencyKey] 同时只能有一个活动任务（jobs_active_key 唯一索引）。
+  Future<void> enqueue(String subjectId, {required String idempotencyKey, String? stage}) => s.x(
+    "INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,stage,created_utc_ms) VALUES (?,?,?,?,'queued',?,?)",
+    [s.newId(), kind, subjectId, idempotencyKey, stage, s.now],
+  );
+
+  /// 这一种类、这个对象的全部任务（新的在后）。
+  Future<List<Row>> jobsFor(String subjectId) => s.q(
+    'SELECT id,state,stage,attempt,repair_used,last_error_class,next_attempt_utc_ms,finished_utc_ms FROM processing_jobs '
+    'WHERE kind=? AND subject_id=? ORDER BY created_utc_ms, rowid',
+    [kind, subjectId],
+  );
+
+  /// 作废一个还没在跑的任务（排队、退避、等依赖）；在跑的不动，由执行者自己在发布时发现。
+  Future<int> cancelWaiting(String jobId, {required String reason}) => s.x(
+    "UPDATE processing_jobs SET state='cancelled',lease_token=NULL,lease_until_utc_ms=NULL,last_error_class=?,finished_utc_ms=? "
+    "WHERE id=? AND state IN ('queued','retry_wait','waiting_dependency')",
+    [reason, s.now, jobId],
+  );
+
+  /// 退避中的任务提前到现在（用户点了"重试"）。
+  Future<int> retryNow(String jobId) =>
+      s.x("UPDATE processing_jobs SET next_attempt_utc_ms=? WHERE id=? AND state='retry_wait'", [s.now, jobId]);
+
+  /// 结构返修只有一次机会：**发出返修请求之前**先落库（跨重试与重启不重置）。false = 已失去令牌或已用过。
+  Future<bool> markRepairUsed(Row job) async =>
+      await s.x(
+        'UPDATE processing_jobs SET repair_used=1 WHERE id=? AND lease_token=? AND lease_until_utc_ms>=? AND repair_used=0',
+        [job['id'], job['lease_token'], s.now],
+      ) ==
+      1;
+
   Future<String> fail(Row job, String error, {bool permanent = false}) =>
       s.tx(() async {
         if (!await holds(job)) return 'lost';
