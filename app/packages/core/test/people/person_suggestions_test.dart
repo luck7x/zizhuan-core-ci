@@ -19,7 +19,6 @@ import 'package:zizhuan_core/people/src/domain/group_candidates.dart';
 import 'package:zizhuan_core/people/src/pipeline/group_suggestions.dart';
 import 'package:zizhuan_core/people/src/pipeline/person_info_context.dart';
 import 'package:zizhuan_core/people/src/pipeline/person_info_runner.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/queue.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
@@ -202,7 +201,7 @@ void main() {
     http.suggestions = [
       {'label': '爱好', 'value': '打球', 'card_id': third, 'quote': '乔宁说喜欢打球。'},
     ];
-    await JobQueue(s).resume();
+    await resumeModelService(s);
     expect((await s.q("SELECT state FROM processing_jobs WHERE kind='person_info'")).single['state'],'queued');
     final runner = PersonInfoRunner(
       s,
