@@ -11,6 +11,7 @@ import 'facts.dart';
 import '../../../../people/src/projection/people.dart';
 import 'temporal.dart';
 import '../../../threads/src/projection/threads.dart';
+import 'person_input_from_extract.dart';
 import 'segmentation.dart';
 
 /// 清空该卡的投影并由 原文 + 当前轮次输出 + 身份层 + 人工层 重算。重复执行结果相同。
@@ -247,7 +248,7 @@ Future<bool> rebuildProjection(
     }
   }
   final resolved = <String, ({String? personId, String pendingKey})>{};
-  await rebuildPeople(s, c, o, keys, spans, resolvedRefs: resolved);
+  await rebuildPeople(s, c, cardPersonInputFromExtract(o), keys, spans, resolvedRefs: resolved);
   var complete = true;
   try {
     // Drift 嵌套事务使用 savepoint；S5 中途失败时连其身份/时间子行一并回滚，不留半份事实。
