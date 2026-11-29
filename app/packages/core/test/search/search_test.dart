@@ -30,7 +30,7 @@ void main() {
   late FakeExtractor extractor;
   late Runner runner;
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     s = assembledStore(
       db,
       FakeClock(DateTime.utc(2026, 11, 19, 12).millisecondsSinceEpoch),

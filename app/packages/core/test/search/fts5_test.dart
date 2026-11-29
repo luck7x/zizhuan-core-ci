@@ -7,11 +7,11 @@
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
-import 'package:zizhuan_core/infra/src/db/database.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
 
 void main() {
   test('实际 Drift 连接具备 ENABLE_FTS5、MATCH 与 bm25', () async {
-    final db = AppDb(NativeDatabase.memory());
+    final db = assembledDb(NativeDatabase.memory());
     addTearDown(db.close);
     final options = (await db.customSelect('PRAGMA compile_options').get())
         .map((r) => r.data.values.single)

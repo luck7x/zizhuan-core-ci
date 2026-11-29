@@ -33,7 +33,7 @@ void main() {
   late Runner runner;
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 16, 12).millisecondsSinceEpoch);
     var serial = 0;
     s = assembledStore(db, clock, newId: () => 'r${(++serial).toString().padLeft(6, '0')}');

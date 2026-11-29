@@ -46,7 +46,7 @@ void main() {
   late Runner runner;
   setUp(() {
     temp = Directory.systemTemp.createTempSync('search-incremental-');
-    db = AppDb(NativeDatabase(File('${temp.path}/db')));
+    db = assembledDb(NativeDatabase(File('${temp.path}/db')));
     s = assembledStore(
       db,
       FakeClock(DateTime.utc(2026, 11, 19, 12).millisecondsSinceEpoch),
@@ -81,7 +81,7 @@ void main() {
     final card = await cards.writeCard('正常启动不会重切分', autoAnalyze: false);
     await observeWrites(db);
     await db.close();
-    db = AppDb(NativeDatabase(File('${temp.path}/db')));
+    db = assembledDb(NativeDatabase(File('${temp.path}/db')));
     s = assembledStore(db, s.clock);
     expect((await searchIndex(s, '启动')).single.id, card);
     expect(await s.q('SELECT * FROM index_writes'), isEmpty);
@@ -89,7 +89,7 @@ void main() {
       "UPDATE settings SET value_json='\"old\"' WHERE name='search_index_version'",
     );
     await db.close();
-    db = AppDb(NativeDatabase(File('${temp.path}/db')));
+    db = assembledDb(NativeDatabase(File('${temp.path}/db')));
     s = assembledStore(db, s.clock);
     expect((await searchIndex(s, '启动')).single.id, card);
     expect(await s.q('SELECT * FROM index_writes'), isNotEmpty);
@@ -191,7 +191,7 @@ void main() {
       restoreDbPath: restore,
       currentSchemaVersion: AppDb.currentSchemaVersion,
     );
-    db = AppDb(NativeDatabase(File(restore)));
+    db = assembledDb(NativeDatabase(File(restore)));
     s = assembledStore(db, s.clock);
     expect((await searchIndex(s, '备份')).single.id, card);
     expect(await s.q('SELECT * FROM index_writes'), isEmpty);
@@ -211,7 +211,7 @@ void main() {
       restoreDbPath: next,
       currentSchemaVersion: AppDb.currentSchemaVersion,
     );
-    db = AppDb(NativeDatabase(File(next)));
+    db = assembledDb(NativeDatabase(File(next)));
     s = assembledStore(db, s.clock);
     expect((await searchIndex(s, '原始')).single.id, card);
     expect(await s.q('SELECT * FROM search_dirty'), isEmpty);

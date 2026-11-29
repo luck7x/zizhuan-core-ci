@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
-import 'package:zizhuan_core/infra/src/db/database.dart';
 
 import '../support/sample.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
 
 const _master =
     "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'";
@@ -65,7 +65,7 @@ void main() {
   });
 
   test('Drift 建出的库与直接执行 DDL 的库一致（表、索引、视图、约束）', () async {
-    final d = AppDb(NativeDatabase.memory());
+    final d = assembledDb(NativeDatabase.memory());
     final viaDrift = _byName(
       (await d.customSelect(_master).get()).map((r) => r.data),
     );
@@ -94,7 +94,7 @@ void main() {
   });
 
   test('Drift 连接上外键生效；彻底删卡只需 DELETE FROM cards', () async {
-    final d = AppDb(NativeDatabase.memory());
+    final d = assembledDb(NativeDatabase.memory());
     for (final stmt
         in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
       await d.customStatement(stmt);

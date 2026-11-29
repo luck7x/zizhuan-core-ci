@@ -63,7 +63,7 @@ void main() {
         restoreDbPath: restore,
         currentSchemaVersion: AppDb.currentSchemaVersion,
       );
-      final db = AppDb(NativeDatabase(File(restore)));
+      final db = assembledDb(NativeDatabase(File(restore)));
       try {
         final after = await _rows(db);
         expect(
@@ -144,7 +144,7 @@ void main() {
     final path = '${temp.path}/v3.db',
         backup = '${temp.path}/v3.zzbak',
         restore = '${temp.path}/restore.db';
-    final db = AppDb(NativeDatabase(File(path))),
+    final db = assembledDb(NativeDatabase(File(path))),
         s = assembledStore(db, FakeClock(100), newId: sequentialIds('profile-backup'));
     await s.x(
       "INSERT INTO people(id,display_name,palette_id,confirmed_utc_ms) VALUES ('P','乔宁',0,1)",
@@ -170,7 +170,7 @@ void main() {
       restoreDbPath: restore,
       currentSchemaVersion: AppDb.currentSchemaVersion,
     );
-    final reopened = AppDb(NativeDatabase(File(restore))),
+    final reopened = assembledDb(NativeDatabase(File(restore))),
         store = assembledStore(reopened, FakeClock(100));
     try {
       expect(await _rows(reopened), before);

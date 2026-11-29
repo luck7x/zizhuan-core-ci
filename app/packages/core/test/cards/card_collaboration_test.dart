@@ -41,7 +41,7 @@ void main() {
   late List<String> log;
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 17, 12).millisecondsSinceEpoch), newId: sequentialIds('cc'));
     log = [];
   });

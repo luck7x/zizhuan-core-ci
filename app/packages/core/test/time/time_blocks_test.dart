@@ -20,7 +20,7 @@ void main() {
   Future<Map<String, Object?>> cat(String id) async => (await s.q('SELECT * FROM time_categories WHERE id=?', [id])).single;
 
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(at(12));
     s = assembledStore(db, clock, newId: sequentialIds('t'));
     t = TimeCommands(s);

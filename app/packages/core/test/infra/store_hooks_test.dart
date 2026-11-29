@@ -5,12 +5,13 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
 
 void main() {
   late AppDb db;
   late List<String> log;
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     log = [];
   });
   tearDown(() => db.close());

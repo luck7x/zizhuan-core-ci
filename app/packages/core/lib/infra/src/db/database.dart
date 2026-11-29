@@ -3,7 +3,6 @@ import 'package:drift/drift.dart';
 import '../../../time/src/domain/presets.dart';
 import 'database.steps.dart';
 import 'migrations/retrieval_migration.dart';
-import '../../../search/src/search_index_store.dart';
 
 part 'database.g.dart';
 
@@ -18,8 +17,13 @@ part 'database.g.dart';
     '../../../time/src/db/time_blocks.drift',
   },
 )
+/// 开库协调（architecture §2.5 第 5 条）：开库后、任何读取之前，按装配顺序执行；[hadUpgrade] = 这次打开刚做过迁移。
+typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
+
 class AppDb extends _$AppDb {
-  AppDb(super.e);
+  /// 由装配构造（assembly/assembly.dart 的 assembledDb），开库步骤按装配顺序执行。
+  AppDb(super.e, {List<OnOpen> onOpen = const []}) : _onOpen = List.unmodifiable(onOpen);
+  final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
   static const currentSchemaVersion = 5;
@@ -77,10 +81,9 @@ class AppDb extends _$AppDb {
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
-      // 旧库升级 / 切分规则变化才重建；正常开库只补处理持久化脏队列。
-      await transaction(
-        () => ensureSearchIndex(this, forceRebuild: details.hadUpgrade),
-      );
+      for (final step in _onOpen) {
+        await step(this, hadUpgrade: details.hadUpgrade);
+      }
     },
   );
 }

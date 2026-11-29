@@ -86,7 +86,7 @@ void main() {
         restoreDbPath: restore,
         currentSchemaVersion: AppDb.currentSchemaVersion,
       );
-      final db = AppDb(NativeDatabase(File(restore)));
+      final db = assembledDb(NativeDatabase(File(restore)));
       final s = assembledStore(db, FakeClock(100));
       try {
         expect(

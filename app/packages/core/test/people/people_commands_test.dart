@@ -17,7 +17,7 @@ void main() {
   late PeopleCommands people;
 
   setUp(() async {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 18).millisecondsSinceEpoch), newId: sequentialIds('person-edit'));
     people = PeopleCommands(s);
     await s.x('INSERT INTO people (id, display_name, palette_id, color_light_argb, color_dark_argb, met_on, confirmed_utc_ms) '

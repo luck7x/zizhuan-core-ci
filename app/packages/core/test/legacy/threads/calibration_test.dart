@@ -27,7 +27,7 @@ void main(){
   setUpAll(tzdata.initializeTimeZones);
   late AppDb db;late Store s;late CardCommands cards;late ThreadCommands threads;late FakeDecider decider;late Runner runner;
   setUp((){
-    db=AppDb(NativeDatabase.memory());
+    db=assembledDb(NativeDatabase.memory());
     s=assembledStore(db,FakeClock(DateTime.utc(2026,11,18,12).millisecondsSinceEpoch),newId:sequentialIds('cal'));
     cards=cardCommands(s);threads=ThreadCommands(s);decider=FakeDecider();
     runner=Runner(s,FakeExtractor(),extractV3Schema,threadDecider:decider);

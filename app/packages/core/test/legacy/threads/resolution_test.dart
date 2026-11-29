@@ -117,7 +117,7 @@ void main() {
   late FakeDecider decider;
   late Runner runner;
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch);
     s = assembledStore(db, clock, newId: sequentialIds('s8'));
     cards = cardCommands(s);

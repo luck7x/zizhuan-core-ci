@@ -31,7 +31,7 @@ void main() {
   late FakeExtractor fx;
   late Runner runner;
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch);
     s = assembledStore(db, clock, newId: sequentialIds('thread'));
     cards = cardCommands(s);

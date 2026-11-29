@@ -50,7 +50,7 @@ void main() {
   late FakeExtractor fx;
   late Runner runner;
   setUp(() {
-    db = AppDb(NativeDatabase.memory());
+    db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch), newId: sequentialIds('fact'));
     cards = cardCommands(s);
     corrections = CorrectionCommands(s);

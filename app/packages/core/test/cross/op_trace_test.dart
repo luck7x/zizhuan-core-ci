@@ -14,7 +14,6 @@ import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/day/src/day_summary_jobs.dart';
 import 'package:zizhuan_core/day/src/day_summary_runner.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
-import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
@@ -35,7 +34,7 @@ void main() {
 
   test('操作轨迹：每一步后的全部表与金标准一致', () async {
     final schema = jsonDecode(File('../../../lab/model-contract/extract_v3.schema.json').readAsStringSync()) as Map;
-    final db = AppDb(NativeDatabase.memory());
+    final db = assembledDb(NativeDatabase.memory());
     final clock = FakeClock(DateTime.utc(2026, 11, 14, 6).millisecondsSinceEpoch); // 上海 14:00
     final s = assembledStore(db, clock, newId: sequentialIds('n'));
     final fx = FakeExtractor();
