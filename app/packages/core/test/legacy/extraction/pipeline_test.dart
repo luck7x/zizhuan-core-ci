@@ -410,7 +410,7 @@ void main() {
         expect([j['state'], j['attempt'], j['last_error_class']], ['queued', 0, e.name]);
         expect((await card(c))['analysis_state'], 'paused');
         expect(await runner.runNext(), isNull, reason: '暂停期间不领取');
-        await queue.resume();
+        await resumeModelService(s);
         expect(await runner.runNext(), RunResult.done);
         expect((await card(c))['analysis_state'], 'done');
       }

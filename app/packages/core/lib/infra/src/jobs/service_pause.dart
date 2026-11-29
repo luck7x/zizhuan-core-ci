@@ -20,5 +20,12 @@ Future<void> markServicePaused(Store s, String errorClass) => s.x(
   ],
 );
 
+/// 凭据或服务恢复后：把因凭据 / 认证 / 欠费 / 被拦截而等依赖的 [kinds] 任务放回队列。返回唤醒的个数。在调用方的事务里。
+Future<int> wakeCredentialWaits(Store s, List<String> kinds) => s.x(
+  "UPDATE processing_jobs SET state='queued',last_error_class=NULL WHERE kind IN (${List.filled(kinds.length, '?').join(',')}) "
+  "AND state='waiting_dependency' AND last_error_class IN ('credentials','auth','paymentRequired','blockedUserAgent')",
+  kinds,
+);
+
 /// 去掉暂停标记。在调用方的事务里。
 Future<void> clearServicePause(Store s) => s.x('DELETE FROM settings WHERE name=?', [pausedSetting]);

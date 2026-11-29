@@ -5,6 +5,10 @@ import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
 import 'day_thoughts_v1_assets.dart';
 
+/// 设置页"找想法用的模型"；没存过用默认（与全天整理同一个默认）。地址、接口格式、密钥与卡片识别相同。
+const dayThoughtsModelSetting = 'day_thoughts_model';
+const defaultDayThoughtsModel = 'gemini-3.8-flash-medium';
+
 abstract interface class DayThoughtsModel {
   bool get hasCredentials;
   String get model;

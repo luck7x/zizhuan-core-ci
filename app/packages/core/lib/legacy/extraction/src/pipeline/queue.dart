@@ -222,15 +222,6 @@ class JobQueue {
     return true;
   });
 
-  Future<void> resume() => s.tx(() async {
-    await clearServicePause(s);
-    // 保存识别密钥时无需 Cloudflare 凭据；人物资料、全天整理任务独立恢复，关闭自动识别的卡片仍保持 paused。
-    await s.x(
-      "UPDATE processing_jobs SET state='queued',last_error_class=NULL WHERE kind IN ('person_info','day_summary') AND state='waiting_dependency' "
-      "AND last_error_class IN ('credentials','auth','paymentRequired','blockedUserAgent')",
-    );
-  });
-
   /// 卡片已失效（被删除、revision 或 generation 变了）：令牌还是自己的 → 任务转 cancelled、run 置 superseded；
   /// 否则（已被取消或接管）什么都不写。在调用方的事务里。只是租约过期不走这里——那种情况保留 run 与检查点等待重新领取。
   Future<void> supersede(Job j) async {

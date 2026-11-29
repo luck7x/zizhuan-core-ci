@@ -234,13 +234,20 @@ void main() {
     expect(fake.calls, hasLength(3)); // 这次没有再返修
   });
 
-  test('凭据缺失：等依赖，不发请求', () async {
+  test('凭据缺失：等依赖，不发请求；恢复识别服务后被唤醒', () async {
     await cards.writeCard('想法。', autoAnalyze: false);
     later();
     fake.hasCredentials = false;
     expect(await runner.runNext(), JobRunResult.waiting);
     expect((await jobs()).single, allOf(containsPair('state', 'waiting_dependency'), containsPair('last_error_class', 'credentials')));
     expect(fake.calls, isEmpty);
+    // 保存密钥后恢复识别服务：想法任务和全天整理、人物资料一起被唤醒（种类清单在装配）
+    expect(modelServiceKinds, contains(dayThoughtsKind));
+    await resumeModelService(s);
+    expect((await jobs()).single, allOf(containsPair('state', 'queued'), containsPair('last_error_class', null)));
+    fake.hasCredentials = true;
+    fake.replies.add(thoughts([]));
+    expect(await runner.runNext(), JobRunResult.done);
   });
 
   test('模型输入只有当天卡片快照：不含直接写的想法、触发场景、困难', () async {

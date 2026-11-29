@@ -14,7 +14,6 @@ import 'package:zizhuan_core/base/src/clauses.dart';
 import 'package:zizhuan_core/day/src/day_summary_context.dart';
 import 'package:zizhuan_core/day/src/day_summary_jobs.dart';
 import 'package:zizhuan_core/day/src/day_summary_runner.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/queue.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
@@ -257,11 +256,11 @@ void main() {
     expect((await summaryJobs()).single['state'], 'waiting_dependency');
     fake.hasCredentials = true;
     await s.x("INSERT INTO settings(name,value_json) VALUES ('$pausedSetting','{}')");
-    await JobQueue(s).resume();
+    await resumeModelService(s);
     await s.x("INSERT INTO settings(name,value_json) VALUES ('$pausedSetting','{}')");
     await drain();
     expect(fake.calls, isEmpty);
-    await JobQueue(s).resume();
+    await resumeModelService(s);
     await drain();
     expect(fake.calls, hasLength(1));
   });

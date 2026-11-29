@@ -9,6 +9,7 @@ import '../cards/src/cards.dart';
 import '../day/src/day_card_collaborator.dart';
 import '../infra/src/db/database.dart';
 import '../infra/src/db/store.dart';
+import '../infra/src/jobs/service_pause.dart';
 import '../legacy/extraction/src/pipeline/card_collaborator.dart';
 import '../legacy/threads/src/commands/threads.dart';
 import '../legacy/threads/src/projection/thread_card_collaborator.dart';
@@ -20,6 +21,16 @@ AppDb assembledDb(QueryExecutor e) => AppDb(e, onOpen: [_openSearch]);
 
 Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
     db.transaction(() => ensureSearchIndex(db, forceRebuild: hadUpgrade));
+
+/// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
+/// 逐卡识别自己的任务暂停时留在 queued，不在这里；关闭自动识别的卡片仍保持 paused。
+const modelServiceKinds = ['person_info', 'day_summary', 'day_thoughts'];
+
+/// 恢复识别服务：去掉暂停标记，唤醒等凭据的任务（原逐卡识别队列的 resume，种类清单改由装配给出）。
+Future<void> resumeModelService(Store s) => s.tx(() async {
+      await clearServicePause(s);
+      await wakeCredentialWaits(s, modelServiceKinds);
+    });
 
 /// 装配好的数据库入口：最外层事务提交前刷新搜索的增量索引（脏队列由 SQL 触发器登记）。
 Store assembledStore(AppDb db, Clock clock, {IdGen? newId}) =>

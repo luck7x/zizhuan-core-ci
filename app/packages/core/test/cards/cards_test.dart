@@ -72,7 +72,7 @@ void main() {
     expect(saved['analysis_state'], 'paused');
     expect(await jobs(c), isEmpty);
     await s.x('INSERT INTO settings (name, value_json) VALUES (?, ?)', [pausedSetting, '{}']);
-    await JobQueue(s).resume();
+    await resumeModelService(s);
     expect(await JobQueue(s).paused, isFalse);
     expect((await startupAudit(s)).clean, isTrue);
     expect(await card(c), saved);
