@@ -23,7 +23,7 @@ void main() {
       FakeClock(DateTime.utc(2026, 11, 19).millisecondsSinceEpoch),
       newId: sequentialIds('profile'),
     );
-    people = PeopleCommands(s);
+    people = peopleCommands(s);
     undo = UndoCommands(s);
     for (final id in ['P', 'Q', 'R']) {
       await s.x(

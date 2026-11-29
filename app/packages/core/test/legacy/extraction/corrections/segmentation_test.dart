@@ -187,7 +187,7 @@ void main() {
           as String,
     ) as Map;
     expect(value['boundaries'], hasLength(2));
-    final changed = await corrections.overrideMention(
+    final changed = await personCorrections(s).overrideMention(
       card,
       [(eventKey: right, selector: 'alias:乔宁')],
       role: 'mentioned',

@@ -5,7 +5,6 @@ import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/cards/src/cards.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
@@ -29,7 +28,6 @@ void main() {
   late Store s;
   late FakeClock clock;
   late CardCommands cards;
-  late CorrectionCommands corrections;
   late FakeExtractor fx;
   late Runner runner;
 
@@ -39,7 +37,6 @@ void main() {
     var serial = 0;
     s = assembledStore(db, clock, newId: () => 't${(++serial).toString().padLeft(6, '0')}');
     cards = cardCommands(s);
-    corrections = CorrectionCommands(s);
     fx = FakeExtractor();
     runner = Runner(s, fx, schema);
   });
@@ -73,12 +70,12 @@ void main() {
   }
   Future<String> change(String c, String signature, {List<String>? keys, String? personId, String? role, bool delete = false}) async {
     final k = await card(c);
-    return corrections.overrideMention(c, await rowTargets(s, keys ?? [(await events(c)).first['event_key'] as String], signature),
+    return personCorrections(s).overrideMention(c, await rowTargets(s, keys ?? [(await events(c)).first['event_key'] as String], signature),
         personId: personId, role: role, delete: delete, expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
   }
   Future<String> add(String c, String personId, String role) async {
     final k = await card(c);
-    return corrections.addMention(c, (await events(c)).first['event_key'] as String, personId, role,
+    return personCorrections(s).addMention(c, (await events(c)).first['event_key'] as String, personId, role,
         expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
   }
   Future<String> dump() async {
@@ -96,7 +93,7 @@ void main() {
     final c = await simple();
     await change(c, 'alias:小张', role: 'participant');
     final p = (await pending(c)).single;
-    final denied = await PeopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
+    final denied = await peopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
     expect(await mentions(c), isEmpty);
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
     await UndoCommands(s).undo(denied.commandId);
@@ -108,9 +105,9 @@ void main() {
     const text = 'Ａ来了。A走了。';
     final c = await publish(text, extraction(text, [person('a', 'Ａ'), person('b', 'A')], [[mention('a')], [mention('b')]]));
     final k = await card(c), targets = [for (final event in await events(c)) (eventKey: event['event_key'] as String, selector: 'alias:A')];
-    await corrections.overrideMention(c, targets, role: 'participant', expectedRevision: 1, expectedRunId: k['current_run_id'] as String);
+    await personCorrections(s).overrideMention(c, targets, role: 'participant', expectedRevision: 1, expectedRunId: k['current_run_id'] as String);
     final p = (await pending(c)).single;
-    final denied = await PeopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
+    final denied = await peopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
     final deletions = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=? ORDER BY anchor_start', [denied.commandId]);
     expect(deletions.map((o) => o['anchor_text']), ['Ａ', 'A']);
     expect(deletions.map((o) => o['target_signature']).toSet(), {'alias:A'});
@@ -144,7 +141,7 @@ void main() {
     expect((await mentions(c)).single['role'], 'participant');
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
     final k = await card(c), targets = await rowTargets(s, [(await events(c)).single['event_key'] as String], 'person:B');
-    await corrections.resetOverrides(c, targets, expectedRevision: 1, expectedRunId: k['current_run_id'] as String);
+    await personCorrections(s).resetOverrides(c, targets, expectedRevision: 1, expectedRunId: k['current_run_id'] as String);
     expect((await mentions(c)).map((m) => m['person_id']).toSet(), {'A', 'B'});
     expect((await mentions(c)).map((m) => m['role']).toSet(), {'mentioned'});
   });
@@ -212,13 +209,13 @@ void main() {
     final c = await simple(), event = (await events(c)).single['event_key'] as String, run = (await card(c))['current_run_id'] as String;
     for (final invalid in ['person:P', 'pending:old', 'add:missing', 'alias:不存在']) {
       final targets = [(eventKey: event, selector: 'alias:小张'), (eventKey: event, selector: invalid)];
-      await unchanged(() => corrections.overrideMention(c, targets, role: 'participant', expectedRevision: 1, expectedRunId: run), 'not_found');
-      await unchanged(() => corrections.resetOverrides(c, targets, expectedRevision: 1, expectedRunId: run), 'not_found');
-      await unchanged(() => corrections.previewReset(c, targets), 'not_found');
+      await unchanged(() => personCorrections(s).overrideMention(c, targets, role: 'participant', expectedRevision: 1, expectedRunId: run), 'not_found');
+      await unchanged(() => personCorrections(s).resetOverrides(c, targets, expectedRevision: 1, expectedRunId: run), 'not_found');
+      await unchanged(() => personCorrections(s).previewReset(c, targets), 'not_found');
     }
-    await unchanged(() => corrections.overrideMention(c, [], role: 'participant', expectedRevision: 1, expectedRunId: run), 'not_found');
-    await unchanged(() => corrections.resetOverrides(c, [], expectedRevision: 1, expectedRunId: run), 'not_found');
-    await unchanged(() => corrections.previewReset(c, []), 'not_found');
+    await unchanged(() => personCorrections(s).overrideMention(c, [], role: 'participant', expectedRevision: 1, expectedRunId: run), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [], expectedRevision: 1, expectedRunId: run), 'not_found');
+    await unchanged(() => personCorrections(s).previewReset(c, []), 'not_found');
   });
 
   test('C7 换人只写 person_id，保留全部原文位置，source=user，未解析待确认过期', () async {
@@ -281,7 +278,7 @@ void main() {
     final c = await simple(), signature = 'alias:小张';
     await change(c, signature, role: 'participant');
     final p = (await pending(c)).single;
-    await PeopleCommands(s).confirmPerson(p['id'] as String, const ExistingPerson('P', remember: false), generation: 1);
+    await peopleCommands(s).confirmPerson(p['id'] as String, const ExistingPerson('P', remember: false), generation: 1);
     expect((await mentions(c)).single, allOf(containsPair('person_id', 'P'), containsPair('role', 'participant'), containsPair('source', 'user')));
     expect((await overrides(c)).single['target_signature'], signature);
   });
@@ -502,9 +499,9 @@ void main() {
     await addPerson('P');
     final c = await simple(), k = await card(c), e = (await events(c)).single;
     final key = e['event_key'] as String, run = k['current_run_id'] as String, signature = 'alias:小张';
-    await unchanged(() => corrections.overrideMention('absent', [(eventKey: key, selector: signature)], role: 'participant', expectedRevision: 1, expectedRunId: run), 'not_found');
-    await unchanged(() => corrections.overrideMention(c, [(eventKey: key, selector: signature)], role: 'participant', expectedRevision: 2, expectedRunId: run), 'stale');
-    await unchanged(() => corrections.overrideMention(c, [(eventKey: key, selector: signature)], role: 'participant', expectedRevision: 1, expectedRunId: 'old'), 'stale');
+    await unchanged(() => personCorrections(s).overrideMention('absent', [(eventKey: key, selector: signature)], role: 'participant', expectedRevision: 1, expectedRunId: run), 'not_found');
+    await unchanged(() => personCorrections(s).overrideMention(c, [(eventKey: key, selector: signature)], role: 'participant', expectedRevision: 2, expectedRunId: run), 'stale');
+    await unchanged(() => personCorrections(s).overrideMention(c, [(eventKey: key, selector: signature)], role: 'participant', expectedRevision: 1, expectedRunId: 'old'), 'stale');
     await unchanged(() => change(c, signature, personId: 'absent'), 'no_person');
     await unchanged(() => change(c, 'pending:absent', role: 'participant'), 'not_found');
     await unchanged(() => change(c, 'person:absent', role: 'participant'), 'not_found');
@@ -514,12 +511,12 @@ void main() {
     await unchanged(() => change(c, signature, delete: true, role: 'participant'), 'not_found');
     await unchanged(() => add(c, 'absent', 'participant'), 'no_person');
     await unchanged(() => add(c, 'P', 'invalid'), 'not_found');
-    await unchanged(() => corrections.addMention('absent', key, 'P', 'mentioned', expectedRevision: 1, expectedRunId: run), 'not_found');
-    await unchanged(() => corrections.addMention(c, 'absent', 'P', 'mentioned', expectedRevision: 1, expectedRunId: run), 'not_found');
-    await unchanged(() => corrections.addMention(c, key, 'P', 'mentioned', expectedRevision: 2, expectedRunId: run), 'stale');
-    await unchanged(() => corrections.addMention(c, key, 'P', 'mentioned', expectedRevision: 1, expectedRunId: 'old'), 'stale');
+    await unchanged(() => personCorrections(s).addMention('absent', key, 'P', 'mentioned', expectedRevision: 1, expectedRunId: run), 'not_found');
+    await unchanged(() => personCorrections(s).addMention(c, 'absent', 'P', 'mentioned', expectedRevision: 1, expectedRunId: run), 'not_found');
+    await unchanged(() => personCorrections(s).addMention(c, key, 'P', 'mentioned', expectedRevision: 2, expectedRunId: run), 'stale');
+    await unchanged(() => personCorrections(s).addMention(c, key, 'P', 'mentioned', expectedRevision: 1, expectedRunId: 'old'), 'stale');
     final other = await simple(), otherKey = (await events(other)).single['event_key'] as String;
-    await unchanged(() => corrections.addMention(c, otherKey, 'P', 'mentioned', expectedRevision: 1, expectedRunId: run), 'not_found');
+    await unchanged(() => personCorrections(s).addMention(c, otherKey, 'P', 'mentioned', expectedRevision: 1, expectedRunId: run), 'not_found');
     await cards.deleteCard(c);
     await unchanged(() => change(c, signature, role: 'participant'), 'stale');
     await unchanged(() => add(c, 'P', 'mentioned'), 'stale');

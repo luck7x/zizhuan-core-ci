@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
+import 'package:zizhuan_core/people/src/commands/person_corrections.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
 /// 测试模拟界面：按投影里的人物选择整行，再提交这行的全部定位签名。

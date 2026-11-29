@@ -11,10 +11,14 @@ import '../infra/src/db/database.dart';
 import '../infra/src/db/store.dart';
 import '../infra/src/jobs/service_pause.dart';
 import '../legacy/extraction/src/pipeline/card_collaborator.dart';
+import '../legacy/extraction/src/projection/card_people_host.dart';
 import '../legacy/threads/src/commands/threads.dart';
 import '../legacy/threads/src/projection/thread_card_collaborator.dart';
 import '../search/src/search_index_store.dart';
 import '../thoughts/src/thought_card_collaborator.dart';
+import '../people/src/card_people_host.dart';
+import '../people/src/commands/people.dart';
+import '../people/src/commands/person_corrections.dart';
 import '../people/src/people_card_collaborator.dart';
 
 /// 装配好的数据库：开库时先准备搜索索引——旧库升级 / 切分规则变化才全量重建，正常开库只补处理持久化脏队列。
@@ -45,3 +49,12 @@ CardCommands cardCommands(Store s) => CardCommands(s, collaborators: cardCollabo
 
 /// 装配好的事件线命令（为事件线写卡片时要走装配好的卡片命令）。
 ThreadCommands threadCommands(Store s) => ThreadCommands(s, cards: cardCommands(s));
+
+/// 卡级人物的宿主（people-plan S4）：现在由逐卡识别提供认人输入与整卡重建。
+const CardPeopleHost cardPeopleHost = ExtractionCardPeopleHost();
+
+/// 装配好的人物命令（确认、资料、建议）。
+PeopleCommands peopleCommands(Store s) => PeopleCommands(s, host: cardPeopleHost);
+
+/// 装配好的人物纠正命令（改提及、补人、恢复）。
+PersonCorrectionCommands personCorrections(Store s) => PersonCorrectionCommands(s, host: cardPeopleHost);

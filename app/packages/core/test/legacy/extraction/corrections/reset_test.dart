@@ -62,20 +62,20 @@ void main() {
       [s.newId(), id, name, normalizePersonText(name), s.now]);
   Future<String> change(String c, String sig, {String? role, String? personId, bool delete = false, List<String>? events}) async {
     final k = await card(c);
-    return corrections.overrideMention(c, await rowTargets(s, events ?? await keys(c), sig), role: role, personId: personId, delete: delete,
+    return personCorrections(s).overrideMention(c, await rowTargets(s, events ?? await keys(c), sig), role: role, personId: personId, delete: delete,
         expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
   }
   Future<String> add(String c, String id, String role) async {
     final k = await card(c);
-    return corrections.addMention(c, (await keys(c)).first, id, role, expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
+    return personCorrections(s).addMention(c, (await keys(c)).first, id, role, expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
   }
   Future<String> reset(String c, String kind, String sig, {List<String>? events}) async {
     final k = await card(c);
-    return corrections.resetOverrides(c, await rowTargets(s, events ?? await keys(c), sig),
+    return personCorrections(s).resetOverrides(c, await rowTargets(s, events ?? await keys(c), sig),
         expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
   }
   Future<List<({String kind, String key})>> preview(String c, String kind, String sig, {List<String>? events}) async =>
-      corrections.previewReset(c, await rowTargets(s, events ?? await keys(c), sig));
+      personCorrections(s).previewReset(c, await rowTargets(s, events ?? await keys(c), sig));
   Future<void> rebuild(String c) => s.tx(() => rebuildProjection(s, c));
   Future<String> dump() async {
     final tables = await s.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB 'search_index*' AND name<>'search_dirty' ORDER BY name");
@@ -131,7 +131,7 @@ void main() {
 
   test('NotAPerson 屏蔽对象仍保留定位，当前投影不可 reset；撤销原命令恢复', () async {
     final a = await simple(), b = await simple(), p = await pending(a);
-    final result = await PeopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
+    final result = await peopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
     expect((await ovs(a)).single['remap_state'], 'ok');
     await unchanged(() => preview(a, 'mention', 'alias:小张'), 'not_found');
     await unchanged(() => reset(a, 'mention', 'alias:小张'), 'not_found');
@@ -191,7 +191,7 @@ void main() {
     final c = await simple(), signature = 'alias:小张';
     final changed = await change(c, signature, role: 'participant');
     final p = await pending(c);
-    final confirmation = await PeopleCommands(s).confirmPerson(p['id'] as String, const ExistingPerson('P', remember: false), generation: 1);
+    final confirmation = await peopleCommands(s).confirmPerson(p['id'] as String, const ExistingPerson('P', remember: false), generation: 1);
     final binding = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [confirmation.commandId]);
     await reset(c, 'mention', 'person:P');
     expect((await ms(c)).single['person_id'], 'P');
@@ -349,15 +349,15 @@ void main() {
     final before = await dump();
     expect(await preview(c, 'mention', sig, events: [events.first]), isEmpty);
     expect(await dump(), before);
-    await unchanged(() => corrections.resetOverrides(c, [(eventKey: events.first, selector: 'invalid')], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
-    await unchanged(() => corrections.resetOverrides(c, [], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
-    await unchanged(() => corrections.resetOverrides(c, [(eventKey: events.first, selector: '')], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: 'invalid')], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: '')], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
     await unchanged(() => reset(c, 'mention', sig, events: events), 'not_found');
     await unchanged(() => reset(c, 'mention', 'pending:missing'), 'not_found');
-    await unchanged(() => corrections.resetOverrides(c, [(eventKey: events.first, selector: sig)], expectedRevision: 2, expectedRunId: k['current_run_id'] as String), 'stale');
-    await unchanged(() => corrections.resetOverrides(c, [(eventKey: events.first, selector: sig)], expectedRevision: 1, expectedRunId: 'old'), 'stale');
-    await unchanged(() => corrections.previewReset('missing', [(eventKey: events.first, selector: sig)]), 'not_found');
-    await unchanged(() => corrections.previewReset(c, [for (final e in events) (eventKey: e, selector: sig)]), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: sig)], expectedRevision: 2, expectedRunId: k['current_run_id'] as String), 'stale');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: sig)], expectedRevision: 1, expectedRunId: 'old'), 'stale');
+    await unchanged(() => personCorrections(s).previewReset('missing', [(eventKey: events.first, selector: sig)]), 'not_found');
+    await unchanged(() => personCorrections(s).previewReset(c, [for (final e in events) (eventKey: e, selector: sig)]), 'not_found');
     await cards.deleteCard(c);
     await unchanged(() => reset(c, 'mention', sig), 'stale');
     await unchanged(() => preview(c, 'mention', sig), 'stale');

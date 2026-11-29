@@ -9,7 +9,7 @@ import '../../../infra/src/db/store.dart';
 import '../pipeline/person_resolver.dart';
 import '../pipeline/person_resolution_context.dart' show validPersonResolutionSuggestion;
 import 'person_calibration.dart';
-import '../../../legacy/extraction/src/projection/rebuild.dart';
+import '../card_people_host.dart';
 import '../../../infra/src/commands/command_log.dart';
 import 'people_cards.dart';
 import 'person_overrides.dart';
@@ -38,9 +38,11 @@ final class ExistingPerson extends PersonChoice {
 final class NotAPerson extends PersonChoice { const NotAPerson(); }
 
 class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
-  PeopleCommands(this.s);
+  PeopleCommands(this.s, {required this.host});
   @override
   final Store s;
+  /// 认人输入与重建（装配注入，people-plan S4）。
+  final CardPeopleHost host;
 
   /// C16：编辑人物资料；只记录本次改动字段的旧值，别名沿用命令行的新建/作废机制。
   Future<String> editPerson(String id, {String? name, int? palette, List<String> addAliases = const [],
@@ -142,7 +144,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
       final card = cards.single, cardId = card['id'] as String;
       if (pending['card_revision'] != card['revision'] || pending['generation'] != card['analysis_generation']) {
         await s.x("UPDATE pending_confirmations SET state='expired', resolved_utc_ms=? WHERE id=?", [s.now, pendingId]);
-        await rebuildProjection(s, cardId);
+        await host.cardChanged(s, cardId);
         return (stale: true, personId: null as String?, commandId: ''); // 此分支必须正常退出事务，提交后才抛 stale
       }
 
@@ -183,20 +185,15 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
       var sharedChanged = false;
       if (choice is NotAPerson) {
         sharedChanged = await _rejectAlias(aliasNorm, commandId);
-        final surfaces = <String>{alias};
-        final outputs = await s.q("SELECT payload_json FROM run_outputs WHERE run_id=? AND stage='extract'", [card['current_run_id']]);
-        if (outputs.isNotEmpty) {
-          final extract = jsonDecode(outputs.single['payload_json'] as String) as Map;
-          for (final observed in (extract['people'] as List).cast<Map>()) {
-            final surface = observed['surface'] as String;
-            if (normalizePersonText(surface) == aliasNorm) surfaces.add(surface);
-          }
-        }
-        for (final event in await s.q('SELECT span_start, span_end FROM events WHERE card_id=? ORDER BY ordinal', [cardId])) {
-          final start = event['span_start'] as int, end = event['span_end'] as int;
+        // 同写法的全部称呼，在每段的第一处位置写删除（段与称呼来自宿主：当前有效切段下的认人输入）
+        final source = await host.source(s, card);
+        final surfaces = <String>{alias, for (final p in source.input.refs) if (normalizePersonText(p.surface) == aliasNorm) p.surface};
+        for (final (start, end) in source.segments) {
           final at = [for (final surface in surfaces) locateNth((card['content'] as String).substring(start, end), surface, 1)]
               .whereType<(int, int)>().toList()..sort((a, b) => a.$1.compareTo(b.$1));
-          if (at.isNotEmpty) await _override(card, key, TextAnchor.at(card['content'] as String, start + at.first.$1, start + at.first.$2), 'mention', 'delete', commandId);
+          if (at.isNotEmpty) {
+            await _override(card, key, TextAnchor.at(card['content'] as String, start + at.first.$1, start + at.first.$2), 'mention', 'delete', commandId, source: source);
+          }
         }
       } else {
         final remember = switch (choice) {
@@ -222,7 +219,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
       }
       if(resolutionHint!=null)await recordPersonCalibration(s,commandId:commandId,cardId:cardId,pendingKey:key,hint:resolutionHint,personId:personId,notAPerson:choice is NotAPerson);
       await s.x('UPDATE pending_confirmations SET state=?, resolved_utc_ms=? WHERE id=?', [choice is NotAPerson ? 'rejected' : 'accepted', s.now, pendingId]);
-      await rebuildProjection(s, cardId);
+      await host.cardChanged(s, cardId);
       if (sharedChanged) await _rebuildRelated(cardId, aliasNorm);
       return (stale: false, personId: personId, commandId: commandId);
     });
@@ -254,12 +251,12 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
     throw CommandRejected('no_person');
   }
 
-  Future<void> _override(Row card, String key, TextAnchor anchor, String kind, String operation, String commandId, {String? personId}) async {
+  /// [source]：提及覆盖要的段与证据键（覆盖所在的第一段）；人物绑定不需要。
+  Future<void> _override(Row card, String key, TextAnchor anchor, String kind, String operation, String commandId, {String? personId, CardPeopleSource? source}) async {
     String? eventKey;
-    if (kind == 'mention') {
-      final events = await s.q('SELECT event_key FROM events WHERE card_id=? AND source_revision=? AND span_start<=? AND span_end>=? ORDER BY ordinal LIMIT 1',
-          [card['id'], card['revision'], anchor.start, anchor.end]);
-      if (events.isNotEmpty) eventKey = events.single['event_key'] as String;
+    if (kind == 'mention' && source != null) {
+      final i = source.segments.indexWhere((seg) => seg.$1 <= anchor.start && seg.$2 >= anchor.end);
+      if (i >= 0) eventKey = source.evidenceKeys[i];
     }
     await insertPersonOverride(s, commandId, cardId: card['id'] as String, baseRevision: card['revision'] as int, kind: kind, eventKey: eventKey,
         signature: kind == 'mention' ? 'alias:${normalizePersonText(anchor.text)}' : 'pending:$key', anchor: anchor, operation: operation,
@@ -288,7 +285,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
 
   Future<void> _rebuildRelated(String currentCard, String aliasNorm) async {
     for (final card in await personPendingCards(s, aliasNorm)) {
-      if (card != currentCard) await rebuildProjection(s, card);
+      if (card != currentCard) await host.cardChanged(s, card);
     }
   }
 }
