@@ -154,10 +154,13 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
         throw CommandRejected('stale');
       }
       final aliasNorm = normalizePersonText(alias);
-      final positions = await s.q(
-          'SELECT a.span_start, a.span_end FROM mention_spans a JOIN mentions m ON m.id=a.mention_id JOIN events e ON e.event_key=m.event_key '
-          'WHERE e.card_id=? AND e.source_revision=? AND m.pending_person_key=? ORDER BY e.ordinal, a.span_start LIMIT 1', [cardId, card['revision'], key]);
-      final span = positions.isEmpty ? locateNth(card['content'] as String, alias, 1) : (positions.single['span_start'] as int, positions.single['span_end'] as int);
+      // 第一处位置：按段序，段内按起点（卡级人物结果的 spans 已按起点排好）
+      final positions = [
+        for (final r in await s.q('SELECT spans_json FROM card_people WHERE card_id=? AND card_revision=? AND pending_key=? ORDER BY segment',
+            [cardId, card['revision'], key]))
+          ...(jsonDecode(r['spans_json'] as String) as List).cast<List>(),
+      ];
+      final span = positions.isEmpty ? locateNth(card['content'] as String, alias, 1) : (positions.first[0] as int, positions.first[1] as int);
       if (aliasNorm.isEmpty || span == null) throw CommandRejected('stale');
       final anchor = TextAnchor.at(card['content'] as String, span.$1, span.$2);
       final contextId = switch (choice) {

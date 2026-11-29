@@ -23,9 +23,10 @@ Future<PersonInfoContext?> readPersonInfoContext(
   );
   if (people.isEmpty) return null;
   final observations = await s.q(
-    'SELECT DISTINCT e.event_key,e.card_id,e.source_revision,e.source_run_id,e.span_start,e.span_end,c.content,c.input_utc_ms,m.surface,m.descriptor '
-    'FROM mentions m JOIN events e ON e.event_key=m.event_key JOIN cards c ON c.id=e.card_id WHERE m.person_id=? AND c.deleted_utc_ms IS NULL '
-    'AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id ORDER BY c.input_utc_ms DESC,e.card_id,e.ordinal,m.surface',
+    'SELECT DISTINCT m.evidence_key AS event_key,m.card_id,m.card_revision AS source_revision,m.run_id AS source_run_id,m.segment_start AS span_start,'
+    'm.segment_end AS span_end,c.content,c.input_utc_ms,m.surface,m.descriptor '
+    'FROM card_people m JOIN cards c ON c.id=m.card_id WHERE m.person_id=? AND c.deleted_utc_ms IS NULL '
+    'AND m.card_revision=c.revision AND m.run_id=c.current_run_id ORDER BY c.input_utc_ms DESC,m.card_id,m.segment,m.surface',
     [personId],
   );
   final seen = <String>{},

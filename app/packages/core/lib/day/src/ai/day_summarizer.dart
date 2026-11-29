@@ -11,7 +11,7 @@ import '../../../infra/src/ai/model_config.dart';
 import '../../../infra/src/ai/model_call.dart';
 
 const daySummaryModelSetting = 'day_summary_model';
-const defaultDaySummaryModel = 'gemini-3.8-flash-medium';
+const defaultDaySummaryModel = 'claude-haiku-4-5-20251001'; // 2026-11-29 起 gemini 停用，暂用（docs/03 §1.7）
 
 class ModelDaySummarizer implements DaySummarizer {
   ModelDaySummarizer(this.http, this.cfg, {required this.key, required this.model});

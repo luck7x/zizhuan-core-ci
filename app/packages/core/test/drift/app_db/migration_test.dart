@@ -16,11 +16,12 @@ import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
+import 'generated/schema_v8.dart' as v8;
 
 void main() {
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
   tearDownAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false);
-  test('v1 经 v2…v6 升级 v7，所有旧表逐行保留，S8 输出表两条级联外键生效', () async {
+  test('v1 经 v2…v7 升级 v8，所有旧表逐行保留，S8 输出表两条级联外键生效', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(1);
     final previous = v1.DatabaseAtV1(NativeDatabase.memory());
     await previous.customStatement('PRAGMA foreign_keys=ON');
@@ -31,8 +32,8 @@ void main() {
     for (final name in names) { before[name] = (await previous.customSelect(name == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$name" ORDER BY rowid').get()).map((r) => r.data).toList(); }
     final db = assembledDb(schema.newConnection());
     try {
-      await verifier.migrateAndValidate(db,7);
-      await verifier.testWithDataIntegrity(oldVersion:1,newVersion:7,createOld:v1.DatabaseAtV1.new,createNew:v7.DatabaseAtV7.new,openTestedDatabase:assembledDb,
+      await verifier.migrateAndValidate(db,8);
+      await verifier.testWithDataIntegrity(oldVersion:1,newVersion:8,createOld:v1.DatabaseAtV1.new,createNew:v8.DatabaseAtV8.new,openTestedDatabase:assembledDb,
         createItems:(batch,_) { for (final statement in sampleSql.split(';\n').where((s)=>s.trim().isNotEmpty)) { batch.customStatement(statement); } },
         validateItems:(db) async {
       for (final name in names) { expect((await db.customSelect(name == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$name" ORDER BY rowid').get()).map((r)=>r.data).toList(),before[name],reason:name); }
@@ -75,7 +76,7 @@ void main() {
     } finally { await db.close(); }
   });
 
-  test('v6 升级 v7：三种人物覆盖全部行原样搬到 card_person_overrides（id、签名、值、作废链、命令两列）；锚点补全、needs_review、orphaned；事件级覆盖留在原表', () async {
+  test('v6 升级到当前版本：三种人物覆盖全部行原样搬到 card_person_overrides（id、签名、值、作废链、命令两列）；锚点补全、needs_review、orphaned；事件级覆盖留在原表', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(6);
     final old = v6.DatabaseAtV6(schema.newConnection());
     for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
@@ -97,7 +98,7 @@ void main() {
     await old.close();
     final db = assembledDb(schema.newConnection());
     try {
-      await verifier.migrateAndValidate(db, 7);
+      await verifier.migrateAndValidate(db, AppDb.currentSchemaVersion);
       expect([for (final r in await rows(db, 'SELECT id FROM user_overrides')) r['id']], ['o8'], reason: '事件级覆盖留在原表');
       final moved = {for (final r in await rows(db, 'SELECT * FROM card_person_overrides ORDER BY rowid')) r['id']: r};
       expect(moved.keys, ['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7'], reason: '有效与已作废的都搬，id 不变');
@@ -133,6 +134,35 @@ void main() {
       expect((await rows(db, "SELECT revoked_by_command_id FROM user_overrides WHERE id='o8'")).single['revoked_by_command_id'], undoId);
       expect((await rows(db, "SELECT revoked_utc_ms, revoked_by_command_id FROM card_person_overrides WHERE id='o2'")).single,
           {'revoked_utc_ms': null, 'revoked_by_command_id': null});
+    } finally { await db.close(); }
+  });
+
+  test('v7 升级 v8：卡级人物结果按现有 mentions 原样回填（id、段序与范围、证据标识、来源版本与轮次、按起点排的位置）', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(7);
+    final old = v7.DatabaseAtV7(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    await old.customStatement("INSERT INTO analysis_runs (id,card_id,card_revision,generation,config_hash,content_sha256,stages_json,started_utc_ms) VALUES ('r1','c1',1,1,'','','{}',1)");
+    await old.customStatement('INSERT INTO event_identities (event_key,card_id,anchor_revision,anchor_start,anchor_end,anchor_text,anchor_before,anchor_after,state,created_utc_ms) '
+        "VALUES ('e1','c1',1,0,7,'晚上跟小张吃饭','','','active',1)");
+    await old.customStatement('INSERT INTO events (event_key,card_id,source_revision,source_run_id,ordinal,span_start,span_end,summary,tense,occurs_precision,occurs_status,occurs_source,sort_utc_ms) '
+        "VALUES ('e1','c1',1,'r1',0,0,7,'吃饭','past','unknown','none','default_input',1)");
+    await old.customStatement('INSERT INTO mentions (id,event_key,person_id,pending_person_key,role,surface,descriptor,source,selectors) VALUES '
+        "('m1','e1','p1',NULL,'participant','小张','','user','[\"alias:小张\"]'), ('m2','e1',NULL,'k-wang','mentioned','小王','同事','ai','[\"alias:小王\"]')");
+    await old.customStatement("INSERT INTO mention_spans (mention_id,span_start,span_end) VALUES ('m1',5,7), ('m1',3,5)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 8);
+      final rows = [for (final r in await db.customSelect('SELECT * FROM card_people ORDER BY rowid').get()) r.data];
+      expect(rows, [
+        {'id': 'm1', 'card_id': 'c1', 'card_revision': 1, 'run_id': 'r1', 'segment': 0, 'segment_start': 0, 'segment_end': 7, 'evidence_key': 'e1',
+          'person_id': 'p1', 'pending_key': null, 'role': 'participant', 'surface': '小张', 'descriptor': '', 'source': 'user',
+          'selectors': '["alias:小张"]', 'spans_json': '[[3,5],[5,7]]'},
+        {'id': 'm2', 'card_id': 'c1', 'card_revision': 1, 'run_id': 'r1', 'segment': 0, 'segment_start': 0, 'segment_end': 7, 'evidence_key': 'e1',
+          'person_id': null, 'pending_key': 'k-wang', 'role': 'mentioned', 'surface': '小王', 'descriptor': '同事', 'source': 'ai',
+          'selectors': '["alias:小王"]', 'spans_json': '[]'},
+      ]);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });
 

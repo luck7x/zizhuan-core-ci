@@ -91,6 +91,11 @@ void main() {
           'table:card_person_overrides', // v7：人物纠正搬到 people
           'index:card_person_overrides_card',
           'index:card_person_overrides_origin',
+          'table:card_people', // v8：卡级人物结果
+          'index:card_people_person',
+          'index:card_people_pending',
+          'index:card_people_person_cards',
+          'index:card_people_evidence',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

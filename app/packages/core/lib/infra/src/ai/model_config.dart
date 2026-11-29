@@ -2,8 +2,9 @@ enum ApiFormat { chat, responses, messages }
 
 class ModelConfig {
   const ModelConfig({required this.baseUrl, required this.format, required this.model});
-  // model-service 2026-11-20 起没有 openai/gpt-oss-120b；用户自用 gemini-3.5-flash-lite（不思考，单卡约 4 s）
-  static const defaults = ModelConfig(baseUrl: 'https://host2.example.invalid/v1', format: ApiFormat.chat, model: 'gemini-3.5-flash-lite');
+  // 2026-11-29 起 gemini 停用（用户），暂用 claude-haiku-4-5-20251001；走 Messages 格式：model-service 的 Chat Completions 对 Claude
+  // 不执行 json_schema、还会被路由到别的模型，Messages 的强制工具调用输出符合 schema（docs/03 §1.7）。
+  static const defaults = ModelConfig(baseUrl: 'https://host2.example.invalid/v1', format: ApiFormat.messages, model: 'claude-haiku-4-5-20251001');
   /// settings.value_json 保存 toJson()；密钥仍由 App 的安全存储保存。
   static const settingName = 'model_config';
   final String baseUrl, model;

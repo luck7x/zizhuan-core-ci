@@ -1,4 +1,4 @@
--- 人物的卡级数据（docs/people-plan.md §3）。v7：人工层（从 user_overrides 原样搬来的三种人物覆盖）；观察与卡级结果在 S3 加。
+-- 人物的卡级数据（docs/people-plan.md §3）。v7：人工层（从 user_overrides 原样搬来的三种人物覆盖）；v8：卡级人物结果。
 import '../../../infra/src/db/schema.drift';
 
 -- 人物纠正（人工层）：列与 user_overrides 相同，语义不变（target_signature 的写法、operation、value_json 照旧）。
@@ -28,3 +28,30 @@ CREATE TABLE card_person_overrides (
 );
 CREATE INDEX card_person_overrides_card ON card_person_overrides (card_id, created_utc_ms) WHERE revoked_utc_ms IS NULL;
 CREATE INDEX card_person_overrides_origin ON card_person_overrides (origin_command_id);
+
+-- 卡级人物结果（投影，每次重建整卡替换）：与现在的 mentions 一一对应，挂卡片与段序而不是事件。mentions 由它一比一派生（第 3 步删 mentions）。
+-- segment / segment_start / segment_end：当前有效切段的段序与范围；evidence_key：不透明的证据标识（现在是这一段的事件键，人物资料的"新增"按它计）。
+-- 读取方只认 card_revision = cards.revision 且 run_id = cards.current_run_id 的行（同 events.source_revision / source_run_id 的规则）。
+CREATE TABLE card_people (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  card_revision INTEGER NOT NULL,
+  run_id TEXT REFERENCES analysis_runs(id) ON DELETE SET NULL,
+  segment INTEGER CHECK (segment >= 0),
+  segment_start INTEGER, segment_end INTEGER,
+  evidence_key TEXT,
+  person_id TEXT REFERENCES people(id),
+  pending_key TEXT,
+  role TEXT NOT NULL CHECK (role IN ('participant', 'mentioned')),
+  surface TEXT NOT NULL,
+  descriptor TEXT,
+  source TEXT NOT NULL CHECK (source IN ('ai', 'user')),
+  selectors TEXT NOT NULL DEFAULT '[]',                       -- 同 mentions.selectors：合并进这一行的全部定位签名
+  spans_json TEXT NOT NULL DEFAULT '[]',                      -- 人名下划线位置 [[a,b],…]（卡片坐标，按起点排；补人的定位锚点不进这里）
+  CHECK ((person_id IS NULL) <> (pending_key IS NULL)),
+  CHECK ((segment_start IS NULL) = (segment_end IS NULL))
+);
+CREATE UNIQUE INDEX card_people_person ON card_people (card_id, IFNULL(segment, -1), person_id) WHERE person_id IS NOT NULL;
+CREATE UNIQUE INDEX card_people_pending ON card_people (card_id, IFNULL(segment, -1), pending_key) WHERE pending_key IS NOT NULL;
+CREATE INDEX card_people_person_cards ON card_people (person_id, card_id);
+CREATE INDEX card_people_evidence ON card_people (evidence_key);
