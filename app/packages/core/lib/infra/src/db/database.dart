@@ -18,6 +18,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../search/src/db/search.drift',
     '../../../people/src/db/person_resolution.drift',
     '../../../time/src/db/time_blocks.drift',
+    '../../../thoughts/src/db/thoughts.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -26,7 +27,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 5;
+  static const currentSchemaVersion = 6;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -76,6 +77,18 @@ class AppDb extends _$AppDb {
           await m.createIndex(i);
         }
         await seedTimeCategories(this);
+      },
+      from5To6: (m, schema) async {
+        // 想法（docs/thoughts-plan.md §3）：任务种类加 day_thoughts（重建 processing_jobs，旧任务与租约原样保留），新建四张表
+        await m.alterTable(TableMigration(schema.processingJobs));
+        for (final t in [schema.thoughtDays, schema.thoughtCandidates, schema.thoughts, schema.thoughtRejections]) {
+          await m.createTable(t);
+        }
+        for (final i in [schema.thoughtCandidatesOpenSpan, schema.thoughtCandidatesInbox, schema.thoughtCandidatesCard,
+            schema.thoughtCandidatesDate, schema.thoughtsTimeline, schema.thoughtsOrigin, schema.thoughtsPurge,
+            schema.thoughtRejectionsActive]) {
+          await m.createIndex(i);
+        }
       },
     ),
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）
