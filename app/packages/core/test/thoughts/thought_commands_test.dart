@@ -177,8 +177,9 @@ void main() {
     test('改一下再收：存改后的正文、保留原始片段；改回原文不算改过', () async {
       final c = await cards.writeCard('总结：慢一点反而更快。', autoAnalyze: false);
       final k = await candidate(c, '慢一点反而更快。');
-      final (id, _) = await t.accept(k, expectedRevision: 1, editedBody: '慢一点，反而更快');
-      expect(await thought(id), allOf(containsPair('body', '慢一点，反而更快'), containsPair('origin_text', '慢一点反而更快。'), containsPair('edited', 1)));
+      final (id, _) = await t.accept(k, expectedRevision: 1, editedBody: '慢一点，反而更快', trigger: ' 赶工返工之后 ', obstacle: '');
+      expect(await thought(id), allOf(containsPair('body', '慢一点，反而更快'), containsPair('origin_text', '慢一点反而更快。'), containsPair('edited', 1),
+          containsPair('trigger_text', '赶工返工之后'), containsPair('obstacle_text', null)));
       await t.edit(id, expectedRevision: 1, body: '慢一点反而更快。');
       expect((await thought(id))['edited'], 0);
     });
