@@ -50,8 +50,12 @@ class ThoughtCommands {
     return t;
   }
 
+  /// YYYY-MM-DD 且是真实存在的日期（DateTime.parse 会把 2026-13-40 滚成别的日子，不能用它判断）。
   String _logicalDate(String d) {
-    if (!_date.hasMatch(d) || DateTime.tryParse(d) == null) throw CommandRejected('bad_date');
+    if (!_date.hasMatch(d)) throw CommandRejected('bad_date');
+    final y = int.parse(d.substring(0, 4)), m = int.parse(d.substring(5, 7)), day = int.parse(d.substring(8, 10));
+    final v = DateTime.utc(y, m, day);
+    if (v.year != y || v.month != m || v.day != day) throw CommandRejected('bad_date');
     return d;
   }
 

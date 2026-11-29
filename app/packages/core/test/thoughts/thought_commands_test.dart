@@ -69,6 +69,7 @@ void main() {
       await expectLater(t.write('字' * (maxThoughtChars + 1), logicalDate: '2026-11-28'), rejectedWith('too_long'));
       await expectLater(t.write('x', logicalDate: '2026-13-40'), rejectedWith('bad_date'));
       await expectLater(t.write('x', logicalDate: '11/28'), rejectedWith('bad_date'));
+      await expectLater(t.write('x', logicalDate: '2026-02-30'), rejectedWith('bad_date'));
       await expectLater(t.write('x', logicalDate: '2026-11-28', trigger: '场' * (maxThoughtNoteChars + 1)), rejectedWith('note_too_long'));
       expect(await count('thoughts'), 0);
     });
@@ -165,11 +166,13 @@ void main() {
       expect((await thought(id))['edited'], 0);
     });
 
-    test('原卡片改过、删了：不收，提示重新看，什么都不写', () async {
+    test('候选跟着卡片走：改卡后旧版本号收不了（要刷新）；来源版本对不上的候选不收，提示重新看，什么都不写', () async {
       final c = await cards.writeCard('想法在这里。', autoAnalyze: false);
       final k = await candidate(c, '想法在这里。');
       await cards.editCard(c, '想法在这里。后来又补了一句。', expectedRevision: 1);
-      await expectLater(t.accept(k, expectedRevision: 1), rejectedWith('source_changed'));
+      await expectLater(t.accept(k, expectedRevision: 1), rejectedWith('revision_conflict'));
+      await s.x('UPDATE thought_candidates SET card_revision=1 WHERE id=?', [k]); // 模拟一条没跟上卡片版本的旧候选
+      await expectLater(t.accept(k, expectedRevision: 2), rejectedWith('source_changed'));
       expect(await count('thoughts'), 0);
       expect((await cand(k))['state'], 'open');
     });
