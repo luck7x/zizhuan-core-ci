@@ -12,6 +12,7 @@ import '../../../../people/src/projection/mention_overrides.dart';
 import '../../../../people/src/projection/people.dart';
 import '../../../../people/src/projection/person_signatures.dart';
 import '../projection/rebuild.dart';
+import '../projection/person_input_from_extract.dart';
 import '../projection/segmentation.dart';
 import 'affected_cards.dart';
 import '../../../../infra/src/commands/command_log.dart';
@@ -421,7 +422,7 @@ class CorrectionCommands {
     final time = jsonDecode((await s.q("SELECT payload_json FROM run_outputs WHERE run_id=? AND stage='time'", [run])).single['payload_json'] as String) as Map;
     final effective = await effectiveSegmentation(s, card, extract, time), segs = effective.spans;
     final keys = [for (final e in events) e['event_key'] as String];
-    final objects = await rebuildPeople(s, card, effective.extract, keys, segs, persist: false);
+    final objects = await rebuildPeople(s, card, cardPersonInputFromExtract(effective.extract), keys, segs, persist: false);
     final selected = <_Target>[];
     for (final target in targets.toSet()) {
       final rows = await s.q('SELECT selectors FROM mentions WHERE event_key=?', [target.eventKey]);

@@ -3,9 +3,9 @@ import 'dart:convert';
 
 import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
-import '../../../base/src/text/spans.dart';
 import '../../../infra/src/db/store.dart';
 import 'mention_overrides.dart';
+import 'person_input.dart';
 import 'person_signatures.dart';
 
 class _ObservedPerson {
@@ -17,56 +17,35 @@ class _ObservedPerson {
   List<String> candidates = [];
 }
 
-/// events 已建立后调用，仍在 rebuildProjection 的同一个事务中。
-Future<List<MentionDraft>> rebuildPeople(Store s, Row card, Map extract, List<String> eventKeys, List<(int, int)> segmentSpans,
+/// events 已建立后调用，仍在 rebuildProjection 的同一个事务中。[input] 是这张卡的认人输入（来源格式由调用方转换，见 person_input.dart）。
+Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput input, List<String> eventKeys, List<(int, int)> segmentSpans,
     {bool persist = true, Map<String, ({String? personId, String pendingKey})>? resolvedRefs}) async {
   final cardId = card['id'] as String;
-  final segs = [for (final seg in (extract['segments'] as List).cast<Map>()) seg['text'] as String];
-  final refs = {for (final p in (extract['people'] as List).cast<Map>()) p['ref']: p};
+  final segs = input.segmentTexts;
+  final refs = {for (final p in input.refs) p.ref: p};
   final rejected = {
     for (final r in await s.q("SELECT rule_key FROM rejection_rules WHERE kind='not_a_person' AND revoked_utc_ms IS NULL"))
       r['rule_key'] as String,
   }; // not_a_person 永久有效，不看其它种类的 expires_utc_ms
   final observed = <String, _ObservedPerson>{};
   final mentions = <({int segment, String pending, String alias, String descriptor, String role, List<(int, int)> spans})>[];
-  final events = (extract['events'] as List).cast<Map>().toList()..sort((a, b) => (a['segment'] as int).compareTo(b['segment'] as int));
-  for (final ev in events) {
-    final segment = ev['segment'] as int;
-    for (final m in (ev['mentions'] as List).cast<Map>()) {
-      final p = refs[m['person']];
-      if (p == null) continue;
-      final alias = p['surface'] as String, descriptor = p['descriptor'] as String;
-      if (normalizePersonText(alias).isEmpty || isSelfOrPronoun(alias)) continue;
-      // 兼容 S-C 已保存的 extract（当时还没有 spans）；新输出直接消费 S2 的全部定位。
-      final at = <(int, int)>[];
-      if (m['spans'] is List) {
-        for (final a in (m['spans'] as List).cast<List>()) {
-          at.add((a[0] as int, a[1] as int));
-        }
-      } else {
-        for (var n = 1;; n++) {
-          final a = locateNth(segs[segment], alias, n);
-          if (a == null) break;
-          at.add(a);
-        }
-      }
-      if (at.isEmpty) continue;
-      final key = pendingPersonKey(cardId, alias, descriptor);
-      (observed[key] ??= _ObservedPerson(key, alias, descriptor)).segments.add(segment);
-      mentions.add((segment: segment, pending: key, alias: alias, descriptor: descriptor, role: m['role'] as String, spans: at));
-    }
+  for (final o in input.occurrences.where((o) => o.origin == 'mention')) {
+    final p = refs[o.ref];
+    if (p == null) continue;
+    final alias = p.surface, descriptor = p.descriptor, segment = o.segment;
+    if (normalizePersonText(alias).isEmpty || isSelfOrPronoun(alias)) continue;
+    final at = o.spans; // 旧格式（没有 spans）由调用方按称呼在段内找好
+    if (at.isEmpty) continue;
+    final key = pendingPersonKey(cardId, alias, descriptor);
+    (observed[key] ??= _ObservedPerson(key, alias, descriptor)).segments.add(segment);
+    mentions.add((segment: segment, pending: key, alias: alias, descriptor: descriptor, role: o.role!, spans: at));
   }
   // 大事/关系引用的人也参与 S4；即使模型漏了事件提及，仍能确认事实当事人。
-  final factRefs = <(String, int)>[
-    for (final m in (extract['milestones'] as List).cast<Map>())
-      for (final ref in (m['persons'] as List).cast<String>()) (ref, m['segment'] as int),
-    for (final r in (extract['relations'] as List).cast<Map>())
-      for (final ref in [r['a'] as String, r['b'] as String]) (ref, r['segment'] as int),
-  ];
+  final factRefs = <(String, int)>[for (final o in input.occurrences.where((o) => o.origin == 'fact')) (o.ref, o.segment)];
   for (final (ref, segment) in factRefs) {
     final p = refs[ref];
     if (p == null || segment < 0 || segment >= segs.length) continue;
-    final alias = p['surface'] as String, descriptor = p['descriptor'] as String;
+    final alias = p.surface, descriptor = p.descriptor;
     if (normalizePersonText(alias).isEmpty || isSelfOrPronoun(alias) || !segs[segment].contains(alias)) continue;
     final key = pendingPersonKey(cardId, alias, descriptor);
     (observed[key] ??= _ObservedPerson(key, alias, descriptor)).segments.add(segment);
@@ -145,9 +124,9 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, Map extract, List<St
   await applyMentionOverrides(s, cardId, eventKeys, segmentSpans, effective, signatures, persistReview: persist);
   // S5 消费人物解析，不把 C7 的提及级换人误当作大事/关系当事人的修改。
   for (final p in refs.values) {
-    final key = pendingPersonKey(cardId, p['surface'] as String, p['descriptor'] as String), resolved = observed[key];
+    final key = pendingPersonKey(cardId, p.surface, p.descriptor), resolved = observed[key];
     if (resolved != null && !rejected.contains(normalizePersonText(resolved.alias))) {
-      resolvedRefs?[p['ref'] as String] = (personId: resolved.personId, pendingKey: key);
+      resolvedRefs?[p.ref] = (personId: resolved.personId, pendingKey: key);
     }
   }
   if (!persist) return effective; // preview/reset 目标选择：只读取并求值，不重写任何投影或 needs_review。
@@ -158,7 +137,7 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, Map extract, List<St
   for (final (ref, segment) in factRefs) {
     final p = refs[ref];
     if (p == null) continue;
-    final key = pendingPersonKey(cardId, p['surface'] as String, p['descriptor'] as String), resolved = observed[key];
+    final key = pendingPersonKey(cardId, p.surface, p.descriptor), resolved = observed[key];
     if (resolved != null && resolved.personId == null && !rejected.contains(normalizePersonText(resolved.alias))) {
       (unresolved[key] ??= {}).add(segment);
     }
