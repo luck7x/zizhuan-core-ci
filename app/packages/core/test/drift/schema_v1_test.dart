@@ -33,7 +33,7 @@ void main() {
   });
 
   test(
-    'v5 preserves frozen v1 objects and adds the explicit v2/v3/FTS5/time-block objects',
+    'current schema preserves frozen v1 objects and adds the explicit v2/v3/FTS5/time-block/thought objects',
     () async {
       final frozenDb = v1.DatabaseAtV1(await verifier.startAt(1));
       final currentDb = assembledDb(NativeDatabase.memory());
@@ -51,6 +51,7 @@ void main() {
         current['table:processing_jobs'] = jobs
             .replaceFirst(RegExp(r",\s*'person_info'"), '')
             .replaceFirst(RegExp(r",\s*'resolve_people'"), '')
+            .replaceFirst(RegExp(r",\s*'day_thoughts'"), '') // v6：想法任务
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
         expect(current.remove('table:thread_resolution_outputs'), isNotNull);
         for (final name in [
@@ -75,6 +76,18 @@ void main() {
           'index:time_blocks_range',
           'index:time_blocks_category',
           'index:time_blocks_trash',
+          'table:thought_days', // v6：想法
+          'table:thought_candidates',
+          'index:thought_candidates_open_span',
+          'index:thought_candidates_inbox',
+          'index:thought_candidates_card',
+          'index:thought_candidates_date',
+          'table:thoughts',
+          'index:thoughts_timeline',
+          'index:thoughts_origin',
+          'index:thoughts_purge',
+          'table:thought_rejections',
+          'index:thought_rejections_active',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

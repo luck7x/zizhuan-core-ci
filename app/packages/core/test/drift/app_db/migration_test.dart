@@ -50,9 +50,7 @@ void main() {
   test('v5 升级 v6：想法四张表与索引建出；任务种类可用 day_thoughts；旧数据、活动任务与租约原样保留', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(5);
     final old = v5.DatabaseAtV5(schema.newConnection());
-    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
-    await old.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms,lease_token,lease_until_utc_ms) "
-        "VALUES ('j1','analyze_card','c1','analyze:c1:1:1','running',1,'tok',999)");
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); } // 样例里有运行中、带租约的任务
     Future<List<Map<String, Object?>>> rows(GeneratedDatabase db, String table) async =>
         [for (final r in await db.customSelect('SELECT * FROM "$table" ORDER BY rowid').get()) r.data];
     final cards = await rows(old, 'cards'), jobs = await rows(old, 'processing_jobs');
@@ -62,6 +60,7 @@ void main() {
       await verifier.migrateAndValidate(db, 6);
       expect(await rows(db, 'cards'), cards);
       expect(await rows(db, 'processing_jobs'), jobs);
+      expect(jobs.where((j) => j['state'] == 'running' && j['lease_token'] != null), isNotEmpty);
       for (final t in ['thought_days', 'thought_candidates', 'thoughts', 'thought_rejections']) {
         expect(await rows(db, t), isEmpty);
       }
