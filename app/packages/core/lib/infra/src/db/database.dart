@@ -6,6 +6,9 @@ import 'migrations/retrieval_migration.dart';
 
 part 'database.g.dart';
 
+/// 开库协调（architecture §2.5 第 5 条）：开库后、任何读取之前，按装配顺序执行；[hadUpgrade] = 这次打开刚做过迁移。
+typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
+
 @DriftDatabase(
   include: {
     'schema.drift',
@@ -17,9 +20,6 @@ part 'database.g.dart';
     '../../../time/src/db/time_blocks.drift',
   },
 )
-/// 开库协调（architecture §2.5 第 5 条）：开库后、任何读取之前，按装配顺序执行；[hadUpgrade] = 这次打开刚做过迁移。
-typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
-
 class AppDb extends _$AppDb {
   /// 由装配构造（assembly/assembly.dart 的 assembledDb），开库步骤按装配顺序执行。
   AppDb(super.e, {List<OnOpen> onOpen = const []}) : _onOpen = List.unmodifiable(onOpen);

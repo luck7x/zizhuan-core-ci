@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
+import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 
 import '../../support/sample.dart';
@@ -27,7 +28,7 @@ void main() {
     final db = assembledDb(schema.newConnection());
     try {
       await verifier.migrateAndValidate(db,5);
-      await verifier.testWithDataIntegrity(oldVersion:1,newVersion:5,createOld:v1.DatabaseAtV1.new,createNew:v5.DatabaseAtV5.new,openTestedDatabase:AppDb.new,
+      await verifier.testWithDataIntegrity(oldVersion:1,newVersion:5,createOld:v1.DatabaseAtV1.new,createNew:v5.DatabaseAtV5.new,openTestedDatabase:assembledDb,
         createItems:(batch,_) { for (final statement in sampleSql.split(';\n').where((s)=>s.trim().isNotEmpty)) { batch.customStatement(statement); } },
         validateItems:(db) async {
       for (final name in names) { expect((await db.customSelect(name == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$name" ORDER BY rowid').get()).map((r)=>r.data).toList(),before[name],reason:name); }
