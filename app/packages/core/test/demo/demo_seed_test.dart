@@ -94,7 +94,7 @@ void main() {
       ]);
     }
     await expectCorrections();
-    expect(await s.q("SELECT * FROM user_overrides WHERE target_kind='mention'"), hasLength(1));
+    expect(await s.q("SELECT * FROM card_person_overrides WHERE target_kind='mention'"), hasLength(1));
     expect(await s.q("SELECT * FROM user_overrides WHERE target_kind='event_time'"), hasLength(1));
     expect(await s.q('SELECT * FROM command_log'),hasLength(50));
     expect(await readGroups(s),hasLength(1));

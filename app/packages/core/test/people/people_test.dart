@@ -100,8 +100,9 @@ void main() {
       "INSERT INTO person_aliases (id, person_id, alias, alias_norm, scope, context_person_id, source, created_utc_ms, revoked_utc_ms) VALUES (?, ?, ?, ?, ?, ?, 'confirm', ?, ?)",
       [s.newId(), id, name, normalizePersonText(name), context == null ? 'global' : 'with_context', context, s.now, revoked ? s.now : null]);
   Future<void> bind(String card, String key, String id, {String? rowId, String state = 'ok', String operation = 'set', bool revoked = false}) => s.x(
-      'INSERT INTO user_overrides (id, card_id, base_revision, target_kind, target_signature, operation, value_json, remap_state, created_utc_ms, revoked_utc_ms) '
-      "VALUES (?, ?, 1, 'person_binding', ?, ?, ?, ?, ?, ?)",
+      'INSERT INTO card_person_overrides (id, card_id, base_revision, target_kind, target_signature, operation, value_json, remap_state, created_utc_ms, revoked_utc_ms, '
+      'anchor_start, anchor_end, anchor_text, anchor_before, anchor_after) ' // 绑定不看锚点；人工层的行必须有（v7）
+      "VALUES (?, ?, 1, 'person_binding', ?, ?, ?, ?, ?, ?, 0, 0, '', '', '')",
       [rowId ?? s.newId(), card, 'pending:$key', operation, operation == 'set' ? jsonEncode({'person_id': id}) : null, state, s.now, revoked ? s.now : null]);
 
   group('规范化', () {
@@ -414,11 +415,11 @@ void main() {
       final c = await publish(text, extraction(text, [person('p', '老师')], [[mention('p')], [mention('p')]]));
       final key = pendingPersonKey(c, '老师', '');
       await bind(c, key, 'A');
-      final before = await s.q('SELECT * FROM user_overrides');
+      final before = await s.q('SELECT * FROM card_person_overrides');
       await rebuild(c);
       expect((await mentions()).map((m) => m['person_id']), ['C', 'C']);
       expect((await mentions()).every((m) => m['source'] == 'user'), isTrue);
-      expect(await s.q('SELECT * FROM user_overrides'), before);
+      expect(await s.q('SELECT * FROM card_person_overrides'), before);
       expect((await pending()).single['state'], 'expired');
       expect(fx.calls, hasLength(1));
     });
@@ -446,9 +447,9 @@ void main() {
       const text = '小张来了。';
       final c = await publish(text, extraction(text, [], [[]]));
       await bind(c, pendingPersonKey(c, '小张', ''), 'P');
-      final before = await s.q('SELECT * FROM user_overrides');
+      final before = await s.q('SELECT * FROM card_person_overrides');
       await rebuild(c);
-      expect(await s.q('SELECT * FROM user_overrides'), before);
+      expect(await s.q('SELECT * FROM card_person_overrides'), before);
       await reanalyze(c, extraction(text, [person('p', '小张')], [[mention('p')]]));
       expect((await mentions()).single['person_id'], 'P');
     });
@@ -610,7 +611,7 @@ void main() {
       await s.x("INSERT INTO pending_confirmations (id, kind, dedupe_key, card_id, payload_json, state, created_utc_ms) VALUES ('other', 'time', 'time:other', ?, '{}', 'open', ?)", [c, s.now]);
       // mentions.id 每次重建重新生成，因此 mentions/spans 比较业务字段；pending 的 id、payload、created_utc_ms 等整行必须完全相同。
       final beforeM = await mentions(), beforeS = await spans(), beforeP = await pending();
-      final human = [await s.q('SELECT * FROM people'), await s.q('SELECT * FROM person_aliases'), await s.q('SELECT * FROM rejection_rules'), await s.q('SELECT * FROM user_overrides')];
+      final human = [await s.q('SELECT * FROM people'), await s.q('SELECT * FROM person_aliases'), await s.q('SELECT * FROM rejection_rules'), await s.q('SELECT * FROM card_person_overrides')];
       final analysis = await s.q('SELECT * FROM run_outputs');
       await s.x('DELETE FROM events WHERE card_id=?', [c]);
       await rebuild(c);
@@ -618,7 +619,7 @@ void main() {
       expect(await mentions(), beforeM);
       expect(await spans(), beforeS);
       expect(await pending(), beforeP);
-      expect([await s.q('SELECT * FROM people'), await s.q('SELECT * FROM person_aliases'), await s.q('SELECT * FROM rejection_rules'), await s.q('SELECT * FROM user_overrides')], human);
+      expect([await s.q('SELECT * FROM people'), await s.q('SELECT * FROM person_aliases'), await s.q('SELECT * FROM rejection_rules'), await s.q('SELECT * FROM card_person_overrides')], human);
       expect(await s.q('SELECT * FROM run_outputs'), analysis);
       expect(fx.calls, hasLength(1));
     });

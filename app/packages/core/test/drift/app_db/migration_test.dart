@@ -5,7 +5,9 @@ import 'package:drift_dev/api/migrations_native.dart';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
+import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 
 import '../../support/sample.dart';
 import 'generated/schema.dart';
@@ -13,11 +15,12 @@ import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
+import 'generated/schema_v7.dart' as v7;
 
 void main() {
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
   tearDownAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false);
-  test('v1 经 v2…v5 升级 v6，所有旧表逐行保留，S8 输出表两条级联外键生效', () async {
+  test('v1 经 v2…v6 升级 v7，所有旧表逐行保留，S8 输出表两条级联外键生效', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(1);
     final previous = v1.DatabaseAtV1(NativeDatabase.memory());
     await previous.customStatement('PRAGMA foreign_keys=ON');
@@ -28,8 +31,8 @@ void main() {
     for (final name in names) { before[name] = (await previous.customSelect(name == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$name" ORDER BY rowid').get()).map((r) => r.data).toList(); }
     final db = assembledDb(schema.newConnection());
     try {
-      await verifier.migrateAndValidate(db,6);
-      await verifier.testWithDataIntegrity(oldVersion:1,newVersion:6,createOld:v1.DatabaseAtV1.new,createNew:v6.DatabaseAtV6.new,openTestedDatabase:assembledDb,
+      await verifier.migrateAndValidate(db,7);
+      await verifier.testWithDataIntegrity(oldVersion:1,newVersion:7,createOld:v1.DatabaseAtV1.new,createNew:v7.DatabaseAtV7.new,openTestedDatabase:assembledDb,
         createItems:(batch,_) { for (final statement in sampleSql.split(';\n').where((s)=>s.trim().isNotEmpty)) { batch.customStatement(statement); } },
         validateItems:(db) async {
       for (final name in names) { expect((await db.customSelect(name == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$name" ORDER BY rowid').get()).map((r)=>r.data).toList(),before[name],reason:name); }
@@ -47,7 +50,7 @@ void main() {
     } finally { await db.close(); await previous.close(); }
   });
 
-  test('v5 升级 v6：想法四张表与索引建出；任务种类可用 day_thoughts；旧数据、活动任务与租约原样保留', () async {
+  test('v5 升级到当前版本：想法四张表与索引建出；任务种类可用 day_thoughts；旧数据、活动任务与租约原样保留', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(5);
     final old = v5.DatabaseAtV5(schema.newConnection());
     for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); } // 样例里有运行中、带租约的任务
@@ -57,7 +60,7 @@ void main() {
     await old.close();
     final db = assembledDb(schema.newConnection());
     try {
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, AppDb.currentSchemaVersion);
       expect(await rows(db, 'cards'), cards);
       expect(await rows(db, 'processing_jobs'), jobs);
       expect(jobs.where((j) => j['state'] == 'running' && j['lease_token'] != null), isNotEmpty);
@@ -69,6 +72,67 @@ void main() {
       await expectLater(db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
           "VALUES ('j3','nope','x','nope:x','queued',2)"), throwsA(anything));
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v6 升级 v7：三种人物覆盖全部行原样搬到 card_person_overrides（id、签名、值、作废链、命令两列）；锚点补全、needs_review、orphaned；事件级覆盖留在原表', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(6);
+    final old = v6.DatabaseAtV6(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    await old.customStatement("INSERT INTO command_log(id,kind,card_id,args_json,created_utc_ms) VALUES ('cmd2','overrideMention','c1','{}',2)");
+    await old.customStatement('INSERT INTO event_identities (event_key,card_id,anchor_revision,anchor_start,anchor_end,anchor_text,anchor_before,anchor_after,state,created_utc_ms) '
+        "VALUES ('e1','c1',1,0,7,'晚上跟小张吃饭','','','active',1), ('e2','c1',1,0,7,'晚上跟小张吃饭','','','retired',1)");
+    const cols = 'id,card_id,base_revision,target_kind,event_key,anchor_start,anchor_end,anchor_text,anchor_before,anchor_after,target_signature,operation,value_json,remap_state,created_utc_ms,revoked_utc_ms,origin_command_id,revoked_by_command_id';
+    await old.customStatement('INSERT INTO user_overrides ($cols) VALUES '
+        "('o1','c1',1,'person_binding',NULL,3,5,'小张','晚上跟','吃饭','pending:k1','set','{\"person_id\":\"p1\"}','ok',1,NULL,'cmd1',NULL),"
+        "('o2','c1',1,'mention','e1',3,5,'小张','晚上跟','吃饭','alias:小张','set','{\"person_id\":\"p1\",\"role\":\"participant\"}','remapped',2,5,'cmd1','cmd2'),"
+        "('o3','c1',1,'mention_add','e1',0,7,'晚上跟小张吃饭','','','person:p1','add','{\"person_id\":\"p1\",\"role\":\"mentioned\"}','ok',3,NULL,'cmd2',NULL),"
+        "('o4','c1',1,'mention','e1',NULL,NULL,NULL,NULL,NULL,'add:o3','delete',NULL,'ok',4,NULL,'cmd2',NULL),"
+        "('o5','c1',2,'mention','e1',NULL,NULL,NULL,NULL,NULL,'person:p1','reset',NULL,'ok',5,NULL,'cmd2',NULL),"
+        "('o6','c1',1,'mention','e2',NULL,NULL,NULL,NULL,NULL,'alias:小张','delete',NULL,'ok',6,NULL,'cmd2',NULL),"
+        "('o7','c1',1,'mention','gone',NULL,NULL,NULL,NULL,NULL,'alias:小张','delete',NULL,'ok',7,NULL,'cmd2',NULL),"
+        "('o8','c1',1,'event_summary','e1',0,7,'晚上跟小张吃饭','','',NULL,'set','{\"summary\":\"吃饭\"}','ok',8,NULL,'cmd2',NULL)");
+    Future<List<Map<String, Object?>>> rows(GeneratedDatabase db, String sql) async => [for (final r in await db.customSelect(sql).get()) r.data];
+    final before = {for (final r in await rows(old, 'SELECT * FROM user_overrides ORDER BY rowid')) r['id']: r};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 7);
+      expect([for (final r in await rows(db, 'SELECT id FROM user_overrides')) r['id']], ['o8'], reason: '事件级覆盖留在原表');
+      final moved = {for (final r in await rows(db, 'SELECT * FROM card_person_overrides ORDER BY rowid')) r['id']: r};
+      expect(moved.keys, ['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7'], reason: '有效与已作废的都搬，id 不变');
+      const same = ['card_id', 'base_revision', 'target_kind', 'event_key', 'target_signature', 'operation', 'value_json', 'created_utc_ms',
+        'revoked_utc_ms', 'origin_command_id', 'revoked_by_command_id'];
+      for (final id in moved.keys) {
+        for (final c in same) { expect(moved[id]![c], before[id]![c], reason: '$id.$c'); }
+      }
+      for (final id in ['o1', 'o2', 'o3']) {
+        for (final c in ['anchor_start', 'anchor_end', 'anchor_text', 'anchor_before', 'anchor_after', 'remap_state']) {
+          expect(moved[id]![c], before[id]![c], reason: '$id.$c：自己有锚点的照搬');
+        }
+      }
+      expect(moved['o4'], allOf(containsPair('anchor_start', 0), containsPair('anchor_end', 7), containsPair('anchor_text', '晚上跟小张吃饭'),
+          containsPair('remap_state', 'ok')), reason: '只有事件键：用 active 且同版本的事件身份锚点补，状态照原样');
+      expect(moved['o5']!['remap_state'], 'needs_review', reason: '身份锚点版本与覆盖的 base_revision 不同');
+      expect(moved['o6']!['remap_state'], 'needs_review', reason: '身份已退役');
+      expect(moved['o7'], allOf(containsPair('remap_state', 'orphaned'), containsPair('anchor_start', null), containsPair('anchor_text', null)),
+          reason: '找不到身份：orphaned，锚点留空');
+      // 撤销按 origin / revoked_by 两列找行：新表在 commandOwnedTables 里，旧命令的行照样找得到
+      expect([for (final r in await rows(db, "SELECT id FROM card_person_overrides WHERE origin_command_id='cmd1' OR revoked_by_command_id='cmd1' ORDER BY id")) r['id']],
+          ['o1', 'o2']);
+      // 事件身份删除不再连带删掉人物纠正（没有外键）
+      await db.customStatement("DELETE FROM event_identities WHERE event_key='e2'");
+      expect(await rows(db, "SELECT id FROM card_person_overrides WHERE id='o6'"), hasLength(1));
+      await expectLater(db.customStatement('INSERT INTO card_person_overrides (id,card_id,base_revision,target_kind,target_signature,operation,remap_state,created_utc_ms) '
+          "VALUES ('x','c1',1,'mention','alias:小张','delete','ok',9)"), throwsA(anything), reason: '不是 orphaned 就必须有锚点');
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+      // 升级前的命令照常可撤销：cmd2 新建的行（两张表里都有）作废，它作废过的 o2 还原
+      final undoId = await UndoCommands(assembledStore(db, FakeClock(100))).undo('cmd2');
+      expect([for (final r in await rows(db, "SELECT id FROM card_person_overrides WHERE revoked_by_command_id='$undoId' ORDER BY id")) r['id']],
+          ['o3', 'o4', 'o5', 'o6', 'o7']);
+      expect((await rows(db, "SELECT revoked_by_command_id FROM user_overrides WHERE id='o8'")).single['revoked_by_command_id'], undoId);
+      expect((await rows(db, "SELECT revoked_utc_ms, revoked_by_command_id FROM card_person_overrides WHERE id='o2'")).single,
+          {'revoked_utc_ms': null, 'revoked_by_command_id': null});
     } finally { await db.close(); }
   });
 

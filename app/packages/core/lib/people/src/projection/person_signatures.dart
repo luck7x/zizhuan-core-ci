@@ -26,7 +26,7 @@ Future<PersonSignatures> readPersonSignatures(Store s, String cardId, {Set<Strin
   final people = {for (final p in await s.q('SELECT id, display_name, merged_into FROM people')) p['id'] as String: p};
   final bindings = <String, String?>{};
   for (final o in await s.q(
-      "SELECT target_signature, operation, value_json FROM user_overrides WHERE card_id=? AND target_kind='person_binding' "
+      "SELECT target_signature, operation, value_json FROM card_person_overrides WHERE card_id=? AND target_kind='person_binding' "
       "AND revoked_utc_ms IS NULL AND remap_state IN ('ok','remapped') ORDER BY created_utc_ms, id", [cardId])) {
     final signature = o['target_signature'] as String;
     if (!signature.startsWith('pending:')) continue;

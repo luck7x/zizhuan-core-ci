@@ -4,6 +4,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "0:e3b0c44298fc1c14",
   "card_revisions": "0:e3b0c44298fc1c14",
   "cards": "1:2cd6386a0f4cbf0c",
   "command_log": "0:e3b0c44298fc1c14",
@@ -58,6 +59,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:f2349daad3591132",
   "card_revisions": "0:e3b0c44298fc1c14",
   "cards": "1:2cd6386a0f4cbf0c",
   "command_log": "1:ba6c426bb22a5883",
@@ -104,7 +106,7 @@
   "threads": "0:e3b0c44298fc1c14",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "1:e4bd69ab76f1f355",
+  "user_overrides": "0:e3b0c44298fc1c14",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "03 写卡 B 并识别（已知别名自动关联）": {
@@ -112,6 +114,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:f2349daad3591132",
   "card_revisions": "0:e3b0c44298fc1c14",
   "cards": "2:3e084310601b1d64",
   "command_log": "1:ba6c426bb22a5883",
@@ -158,7 +161,7 @@
   "threads": "0:e3b0c44298fc1c14",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "1:e4bd69ab76f1f355",
+  "user_overrides": "0:e3b0c44298fc1c14",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "04 改 A 的正文并重新识别": {
@@ -166,6 +169,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "1:6928aadea51b2cdc",
   "cards": "2:035a39bf1b9c8393",
   "command_log": "1:ba6c426bb22a5883",
@@ -212,7 +216,7 @@
   "threads": "0:e3b0c44298fc1c14",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "1:c47fc0f462b733ef",
+  "user_overrides": "0:e3b0c44298fc1c14",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "05 改 B 的输入时间（跨到前一天）并重新识别": {
@@ -220,6 +224,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "1:ba6c426bb22a5883",
@@ -266,7 +271,7 @@
   "threads": "0:e3b0c44298fc1c14",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "1:c47fc0f462b733ef",
+  "user_overrides": "0:e3b0c44298fc1c14",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "06 纠正 A 第一件事的概括": {
@@ -274,6 +279,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "2:208342496ea80a2e",
@@ -320,7 +326,7 @@
   "threads": "0:e3b0c44298fc1c14",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "2:75daf94ea1fdaaab",
+  "user_overrides": "1:29b9ed0ab4893f3e",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "07 撤销概括纠正": {
@@ -328,6 +334,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "3:7ee9b5c38416c424",
@@ -374,7 +381,7 @@
   "threads": "0:e3b0c44298fc1c14",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "2:f92967b99d3c89c0",
+  "user_overrides": "1:685d2be94b9655ba",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "08 建事件线并把 A 的第一件事归入": {
@@ -382,6 +389,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "5:818123a7a7ca584a",
@@ -428,7 +436,7 @@
   "threads": "1:f2d440c9d680220d",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:06b3661b2f8d0540",
+  "user_overrides": "2:df3b9eff74546b0b",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "09 撤销归入": {
@@ -436,6 +444,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "6:42b08291dc4882b3",
@@ -482,7 +491,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "0:e3b0c44298fc1c14",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "10 补一段时间块，改它，再删掉并撤销删除": {
@@ -490,6 +499,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "6:42b08291dc4882b3",
@@ -536,7 +546,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "1:4d3e3bc0bb797b78",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "11 整理 11/14 这一天": {
@@ -544,6 +554,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:114ef24b3ed442fe",
   "command_log": "6:42b08291dc4882b3",
@@ -590,7 +601,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "1:4d3e3bc0bb797b78",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "12 删除 B": {
@@ -598,6 +609,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:ae876b3f01126f10",
   "command_log": "6:42b08291dc4882b3",
@@ -644,7 +656,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "1:4d3e3bc0bb797b78",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "13 恢复 B": {
@@ -652,6 +664,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:689a503716e8166c",
   "command_log": "6:42b08291dc4882b3",
@@ -698,7 +711,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "1:4d3e3bc0bb797b78",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "14 重新识别 A": {
@@ -706,6 +719,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "2:b57262a45286207f",
   "cards": "2:894bb6e3cb36a4bd",
   "command_log": "6:42b08291dc4882b3",
@@ -752,7 +766,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "1:4d3e3bc0bb797b78",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "15 再删 B 并彻底删除": {
@@ -760,6 +774,7 @@
   "api_calls": "0:e3b0c44298fc1c14",
   "calibration_examples": "0:e3b0c44298fc1c14",
   "candidate_relations": "0:e3b0c44298fc1c14",
+  "card_person_overrides": "1:0bedd6835c496717",
   "card_revisions": "1:6928aadea51b2cdc",
   "cards": "1:e9b1f5906597de60",
   "command_log": "6:42b08291dc4882b3",
@@ -806,7 +821,7 @@
   "threads": "1:3e52537e90513186",
   "time_blocks": "1:4d3e3bc0bb797b78",
   "time_categories": "8:b5bd19cae1ff7c09",
-  "user_overrides": "3:de594eb4acd953fc",
+  "user_overrides": "2:c37a00211cbfb7a0",
   "user_relations": "0:e3b0c44298fc1c14"
  }
 }

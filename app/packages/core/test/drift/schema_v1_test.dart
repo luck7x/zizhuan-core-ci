@@ -88,6 +88,9 @@ void main() {
           'index:thoughts_purge',
           'table:thought_rejections',
           'index:thought_rejections_active',
+          'table:card_person_overrides', // v7：人物纠正搬到 people
+          'index:card_person_overrides_card',
+          'index:card_person_overrides_origin',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

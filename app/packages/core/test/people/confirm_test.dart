@@ -132,7 +132,7 @@ void main() {
     expect(id, isNotNull);
     expect((await s.q('SELECT display_name, palette_id, confirmed_utc_ms, is_self FROM people')).single,
         {'display_name': '小王', 'palette_id': 0, 'confirmed_utc_ms': s.now, 'is_self': 0});
-    final binding = (await s.q('SELECT * FROM user_overrides')).single;
+    final binding = (await s.q('SELECT * FROM card_person_overrides')).single;
     final command = (await s.q('SELECT * FROM command_log')).single;
     expect(binding, allOf(containsPair('card_id', a), containsPair('target_kind', 'person_binding'), containsPair('operation', 'set'),
         containsPair('target_signature', 'pending:${pendingPersonKey(a, '小王', '')}'), containsPair('base_revision', 1)));
@@ -209,7 +209,7 @@ void main() {
     final beforeB = await mentions(b);
     final id = await confirm(a, const NewPerson(remember: false));
     expect((await mentions(a)).single['person_id'], id);
-    expect(await s.q('SELECT * FROM user_overrides'), hasLength(1));
+    expect(await s.q('SELECT * FROM card_person_overrides'), hasLength(1));
     expect(await s.q('SELECT * FROM person_aliases'), isEmpty);
     expect(await mentions(b), beforeB);
     expect((await pending(b))['state'], 'open');
@@ -261,7 +261,7 @@ void main() {
     expect(await confirm(a, const NotAPerson()), isNull);
     final rule = (await s.q('SELECT * FROM rejection_rules')).single;
     expect(rule, allOf(containsPair('kind', 'not_a_person'), containsPair('rule_key', '小王'), containsPair('expires_utc_ms', null), containsPair('revoked_utc_ms', null)));
-    final deletion = (await s.q('SELECT * FROM user_overrides')).single;
+    final deletion = (await s.q('SELECT * FROM card_person_overrides')).single;
     expect(deletion, allOf(containsPair('target_kind', 'mention'), containsPair('operation', 'delete'),
         containsPair('target_signature', 'alias:小王'), containsPair('value_json', null)));
     expect(deletion['event_key'], isNotNull);
@@ -286,11 +286,11 @@ void main() {
     expect(await runner.runNext(), RunResult.done);
     final rows = await s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY rowid', [c]);
     await people.confirmPerson(rows.last['id'] as String, const NotAPerson(), generation: 1);
-    final deletions = await s.q('SELECT * FROM user_overrides ORDER BY anchor_start');
+    final deletions = await s.q('SELECT * FROM card_person_overrides ORDER BY anchor_start');
     expect(deletions.map((o) => [o['anchor_start'], o['anchor_end']]), [[0, 2], [5, 7]]);
     expect(deletions.map((o) => o['target_signature']).toSet(), {'alias:小王'});
     expect(deletions.map((o) => o['remap_state']).toSet(), {'ok'});
-    expect(await s.q('SELECT e.ordinal FROM events e JOIN user_overrides o ON o.event_key=e.event_key ORDER BY e.ordinal'), [{'ordinal': 0}, {'ordinal': 1}]);
+    expect(await s.q('SELECT e.ordinal FROM events e JOIN card_person_overrides o ON o.event_key=e.event_key ORDER BY e.ordinal'), [{'ordinal': 0}, {'ordinal': 1}]);
   });
 
   test('已有活动别名不重复写，也不重建其它卡片', () async {
@@ -434,7 +434,7 @@ void main() {
     await expectLater(people.confirmPerson(p['id'] as String, const NewPerson(), generation: 1), rejected('stale'));
     expect(await pending(c), allOf(containsPair('id', p['id']), containsPair('state', 'expired'), containsPair('resolved_utc_ms', s.now)));
     expect(await s.q('SELECT * FROM people'), isEmpty);
-    expect(await s.q('SELECT * FROM user_overrides'), isEmpty);
+    expect(await s.q('SELECT * FROM card_person_overrides'), isEmpty);
     expect(await s.q('SELECT * FROM person_aliases'), isEmpty);
   });
 
@@ -448,7 +448,7 @@ void main() {
     expect((await pending(c))['state'], 'expired');
     expect((await pending(c))['resolved_utc_ms'], s.now);
     expect((await mentions(c)).single['person_id'], 'P', reason: '重建的投影和 expired 在拒绝前已经一起提交');
-    expect(await s.q('SELECT * FROM user_overrides'), isEmpty);
+    expect(await s.q('SELECT * FROM card_person_overrides'), isEmpty);
     expect(await s.q('SELECT id FROM people'), [{'id': 'P'}]);
   });
 
@@ -462,7 +462,7 @@ void main() {
     expect(reopened['created_utc_ms'], p['created_utc_ms']);
     expect(jsonDecode(reopened['payload_json'] as String), {...(jsonDecode(p['payload_json'] as String) as Map), 'generation': 2});
     expect(await s.q('SELECT * FROM people'), isEmpty);
-    expect(await s.q('SELECT * FROM user_overrides'), isEmpty);
+    expect(await s.q('SELECT * FROM card_person_overrides'), isEmpty);
     final id = (await people.confirmPerson(p['id'] as String, const NewPerson(remember: false), generation: 2)).personId;
     expect((await mentions(c)).single['person_id'], id);
     final accepted = await pending(c);
@@ -505,7 +505,7 @@ void main() {
     expect(order, ['confirm', 'publish']);
     expect((await mentions(c)).single['person_id'], id);
     expect((await pending(c))['state'], 'accepted');
-    expect(await s.q('SELECT target_signature FROM user_overrides'), [{'target_signature': 'pending:${pendingPersonKey(c, '小王', '')}'}]);
+    expect(await s.q('SELECT target_signature FROM card_person_overrides'), [{'target_signature': 'pending:${pendingPersonKey(c, '小王', '')}'}]);
     expect(await s.q('SELECT * FROM person_aliases'), isEmpty, reason: '发布后的绑定只来自本卡覆盖');
     expect((await s.q('SELECT generation FROM analysis_runs WHERE id=(SELECT current_run_id FROM cards WHERE id=?)', [c])).single['generation'], 2);
   });
@@ -600,7 +600,7 @@ void main() {
     fx.script.add((_) => (error: null, raw: extraction('今天小王来了。', [person('p', '小王')], [[mention('p')]])));
     expect(await runner.runNext(), RunResult.done);
     expect((await mentions(c)).single['person_id'], id);
-    final binding = (await s.q('SELECT * FROM user_overrides')).single;
+    final binding = (await s.q('SELECT * FROM card_person_overrides')).single;
     expect([binding['anchor_start'], binding['anchor_end'], binding['remap_state']], [2, 4, 'remapped']);
     expect((await pending(c))['state'], 'accepted');
   });

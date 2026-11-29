@@ -1,0 +1,30 @@
+-- 人物的卡级数据（docs/people-plan.md §3）。v7：人工层（从 user_overrides 原样搬来的三种人物覆盖）；观察与卡级结果在 S3 加。
+import '../../../infra/src/db/schema.drift';
+
+-- 人物纠正（人工层）：列与 user_overrides 相同，语义不变（target_signature 的写法、operation、value_json 照旧）。
+-- event_key 只是创建时的事件键提示（锚点落不到唯一一段时按它找回同一对象），不设外键：事件身份删除不再连带删掉人工纠正。
+-- 锚点五列：除了补不出锚点的历史行（orphaned）都必须齐全。撤销按 origin / revoked_by 两列找行（commandOwnedTables）。
+CREATE TABLE card_person_overrides (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  base_revision INTEGER NOT NULL,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('person_binding', 'mention', 'mention_add')),
+  event_key TEXT,
+  anchor_start INTEGER, anchor_end INTEGER, anchor_text TEXT, anchor_before TEXT, anchor_after TEXT,
+  target_signature TEXT NOT NULL,
+  operation TEXT NOT NULL CHECK (operation IN ('set', 'add', 'delete', 'reset')),
+  value_json TEXT,
+  remap_state TEXT NOT NULL DEFAULT 'ok' CHECK (remap_state IN ('ok', 'remapped', 'needs_review', 'orphaned')),
+  created_utc_ms INTEGER NOT NULL,
+  revoked_utc_ms INTEGER,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  CHECK ((operation IN ('set', 'add')) = (value_json IS NOT NULL)),
+  CHECK ((revoked_utc_ms IS NULL) = (revoked_by_command_id IS NULL) OR revoked_by_command_id IS NULL),
+  CHECK (remap_state = 'orphaned' OR (anchor_start IS NOT NULL AND anchor_end IS NOT NULL AND anchor_end >= anchor_start
+    AND anchor_text IS NOT NULL AND anchor_before IS NOT NULL AND anchor_after IS NOT NULL))
+  -- 各种类的签名写法（person_binding 用 pending:、mention_add 用 person: 且 operation=add）由写入函数保证，不写成 CHECK：
+  -- 旧表从没约束过，万一有不合规的历史行，升级会整笔失败、打不开 App。
+);
+CREATE INDEX card_person_overrides_card ON card_person_overrides (card_id, created_utc_ms) WHERE revoked_utc_ms IS NULL;
+CREATE INDEX card_person_overrides_origin ON card_person_overrides (origin_command_id);

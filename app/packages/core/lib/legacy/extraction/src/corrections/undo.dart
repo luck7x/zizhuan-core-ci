@@ -9,6 +9,7 @@ import '../../../threads/src/commands/thread_calibration.dart';
 import '../../../../infra/src/commands/command_log.dart';
 import '../../../threads/src/commands/threads.dart';
 import '../../../../infra/src/calibration/calibration.dart';
+import '../../../../people/src/commands/person_overrides.dart';
 
 class UndoCommands {
   UndoCommands(this.s);
@@ -109,6 +110,8 @@ class UndoCommands {
         for (final row in (snapshot['overrideStates'] as List).cast<Map>()) {
           await s.x('UPDATE user_overrides SET remap_state=? WHERE id=? AND revoked_utc_ms IS NULL', [row['remap_state'], row['id']]);
         }
+        // 人物纠正在 card_person_overrides（v7 之前的快照记在 overrideStates 里，id 不变）
+        await restorePersonOverrideStates(s, [...(snapshot['overrideStates'] as List).cast<Map>(), ...(snapshot['personOverrideStates'] as List? ?? const []).cast<Map>()]);
         // 新轮次可能已换了模型切分；没有旧人工覆盖时，只在必要时用逆覆盖精确恢复操作前的段。
         if ((await s.q("SELECT 1 FROM user_overrides WHERE card_id=? AND target_kind='segmentation' AND revoked_utc_ms IS NULL AND remap_state IN ('ok','remapped')", [cardId])).isEmpty) {
           final card = (await s.q('SELECT * FROM cards WHERE id=?', [cardId])).single;
@@ -175,7 +178,7 @@ class UndoCommands {
       final groups = <String, List<Row>>{};
       for (final row in rows) {
         edge(row['origin_command_id'], row['revoked_by_command_id']);
-        if (table == 'user_overrides' && (row['target_signature'] as String? ?? '').startsWith('add:')) {
+        if (table == personOverrideTable && (row['target_signature'] as String? ?? '').startsWith('add:')) {
           final added = rows.where((r) => r['target_kind'] == 'mention_add' && r['card_id'] == row['card_id'] &&
               r['id'] == (row['target_signature'] as String).substring(4));
           for (final creator in added) { edge(creator['origin_command_id'], row['origin_command_id']); }
@@ -215,10 +218,13 @@ class UndoCommands {
     if (person.single['is_self'] == 1 || person.single['merged_into'] != null) return;
     var historicalReference = false;
     // JSON 引用与外键同样分类，已作废的 binding 也仍是历史引用。
-    final jsonReferences = await s.q(
-        'SELECT o.origin_command_id, o.revoked_utc_ms FROM user_overrides o WHERE EXISTS ('
-        "SELECT 1 FROM json_tree(CASE WHEN json_valid(o.value_json) THEN o.value_json END) j "
-        "WHERE j.type='text' AND j.value=?)", [personId]);
+    final jsonReferences = [
+      for (final table in const ['user_overrides', personOverrideTable])
+        ...await s.q(
+            'SELECT o.origin_command_id, o.revoked_utc_ms FROM $table o WHERE EXISTS ('
+            "SELECT 1 FROM json_tree(CASE WHEN json_valid(o.value_json) THEN o.value_json END) j "
+            "WHERE j.type='text' AND j.value=?)", [personId]),
+    ];
     for (final row in jsonReferences) {
       if (row['revoked_utc_ms'] == null || row['origin_command_id'] != origin) return;
       historicalReference = true;

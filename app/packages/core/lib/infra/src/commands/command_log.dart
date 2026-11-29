@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import '../db/store.dart';
 
-const commandOwnedTables = ['user_overrides', 'person_aliases', 'rejection_rules', 'user_relations',
+const commandOwnedTables = ['user_overrides', 'card_person_overrides', 'person_aliases', 'rejection_rules', 'user_relations',
   'person_fields', 'person_groups', 'person_group_members'];
 
 void checkCommandTable(String table) {

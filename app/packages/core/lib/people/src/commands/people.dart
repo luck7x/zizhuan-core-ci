@@ -12,6 +12,7 @@ import 'person_calibration.dart';
 import '../../../legacy/extraction/src/projection/rebuild.dart';
 import '../../../infra/src/commands/command_log.dart';
 import 'people_cards.dart';
+import 'person_overrides.dart';
 import 'person_profiles.dart';
 
 export '../pipeline/person_resolver.dart' show readPersonResolutionHints, enqueuePeopleResolutions;
@@ -257,12 +258,9 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
           [card['id'], card['revision'], anchor.start, anchor.end]);
       if (events.isNotEmpty) eventKey = events.single['event_key'] as String;
     }
-    await CommandJournal(s).insertOwned('user_overrides', commandId, {
-      'id': s.newId(), 'card_id': card['id'], 'base_revision': card['revision'], 'target_kind': kind, 'event_key': eventKey,
-      'target_signature': kind == 'mention' ? 'alias:${normalizePersonText(anchor.text)}' : 'pending:$key', 'anchor_start': anchor.start, 'anchor_end': anchor.end, 'anchor_text': anchor.text,
-      'anchor_before': anchor.before, 'anchor_after': anchor.after, 'operation': operation,
-      'value_json': operation == 'set' ? jsonEncode({'person_id': personId}) : null, 'created_utc_ms': s.now,
-    });
+    await insertPersonOverride(s, commandId, cardId: card['id'] as String, baseRevision: card['revision'] as int, kind: kind, eventKey: eventKey,
+        signature: kind == 'mention' ? 'alias:${normalizePersonText(anchor.text)}' : 'pending:$key', anchor: anchor, operation: operation,
+        value: operation == 'set' ? {'person_id': personId} : null);
   }
 
   Future<bool> _rememberAlias(String personId, String alias, String norm, String? context, String commandId) async {
