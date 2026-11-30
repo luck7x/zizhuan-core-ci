@@ -82,8 +82,41 @@ DayCheck checkDaySummary(Object? o, DayInput input) {
   return DayCheck(hard, time);
 }
 
+/// v2 的基础层（docs/day-layer-plan.md §5.2）：去掉 others 后就是 v1 的形状，照 v1 校验、返修与构建。
+Map dayBaseOf(Map o) => {for (final e in o.entries) if (e.key != 'others') e.key: e.value};
+
+typedef DayOthersCheck = ({bool ok, List<Map<String, Object?>> items, List<String> errors});
+
+/// v2 的"他自己的事"单独校验：合法数组（含空数组）→ ok，规范化后的条目；任何一条不合格 → 整组本次不刷新（ok=false，保留上次的）。
+DayOthersCheck checkDayOthers(Object? others, DayInput input) {
+  if (others is! List) return (ok: false, items: const [], errors: const ['others 不是数组']);
+  final by = {for (final c in input.clauses) c.id: c}, ids = {for (final p in input.people) p.id};
+  final items = <Map<String, Object?>>[], errors = <String>[];
+  for (final it in others) {
+    if (it is! Map) {
+      errors.add('others 里有一条不是对象');
+      continue;
+    }
+    final title = it['title'], src = it['sources'], people = it['people'], tt = it['time_text'];
+    final name = 'others「${title is String ? title : '?'}」', before = errors.length;
+    if (title is! String || title.trim().isEmpty) errors.add('$name没有标题');
+    if (src is! List || src.isEmpty || src.any((x) => x is! String || !by.containsKey(x))) errors.add('$name的出处不合格');
+    if (people is! List || people.isEmpty || people.any((p) => p is! Map || !ids.contains(p['person']) || p['role'] != 'subject')) errors.add('$name的主角不合格');
+    if (tt != null && tt is! String) errors.add('$name的 time_text 不是字符串');
+    if (errors.length > before) continue;
+    final sources = (src as List).cast<String>();
+    items.add({
+      'title': title, 'sources': sources,
+      'people': [for (final p in people as List) {'person': (p as Map)['person'], 'role': 'subject'}],
+      if (tt is String && tt.isNotEmpty && _locate(tt, sources, by) != null) 'time_text': tt, // 时间词不在出处里就不要
+    });
+  }
+  return errors.isEmpty ? (ok: true, items: items, errors: const []) : (ok: false, items: const [], errors: errors);
+}
+
 /// 写进 day_summaries.items_json 的内容（§6.2）。时间词找不到出处的置空、标"未确定"；钟点由代码换算。
-Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model}) {
+/// [others]：v2 的"他自己的事"校验结果；合格就写进 others，不合格只记 warning（发布时不刷新这一组）。
+Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model, String prompt = daySummaryV1PromptVersion, DayOthersCheck? others}) {
   final by = {for (final c in input.clauses) c.id: c}, card = {for (final c in input.cards) c.key: c};
   final warnings = <String>[if (input.recognizing > 0) '有 ${input.recognizing} 张卡片还没识别完，人物可能不全'];
   int cardMin(String key) => dayMinutesOf(input.date, card[key]!.inputUtcMs, card[key]!.tz);
@@ -135,7 +168,7 @@ Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model
   final m = o;
   return {
     'v': 1,
-    'prompt': daySummaryV1PromptVersion,
+    'prompt': prompt,
     'model': model,
     'cards': {for (final c in input.cards) c.key: {'id': c.id, 'rev': c.revision}},
     'clauses': {for (final x in input.clauses) x.id: [x.card, x.start, x.end]},
@@ -143,7 +176,8 @@ Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model
     'overview': {'text': (m['overview'] as Map)['text'], 'sources': (m['overview'] as Map)['sources']},
     'timeline': [for (final it in m['timeline'] as List) scene(it as Map)],
     for (final g in const ['backstory', 'plans', 'reflections']) g: [for (final it in m[g] as List) note(it as Map)],
-    'warnings': warnings,
+    if (others != null && others.ok) 'others': others.items,
+    'warnings': [...warnings, if (others != null && !others.ok) '"他自己的事"没通过校验，这次没有更新：${others.errors.take(3).join('；')}'],
   };
 }
 

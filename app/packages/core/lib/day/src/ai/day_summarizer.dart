@@ -6,6 +6,7 @@ import '../day_summary_context.dart';
 import '../day_summary_runner.dart';
 import '../../../infra/src/ai/clients.dart';
 import 'day_summary_v1_assets.dart';
+import 'day_summary_v2_assets.dart';
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/ai/model_config.dart';
 import '../../../infra/src/ai/model_call.dart';
@@ -14,10 +15,13 @@ const daySummaryModelSetting = 'day_summary_model';
 const defaultDaySummaryModel = 'claude-haiku-4-5-20251001'; // 2026-11-29 起 gemini 停用，暂用（docs/03 §1.7）
 
 class ModelDaySummarizer implements DaySummarizer {
-  ModelDaySummarizer(this.http, this.cfg, {required this.key, required this.model});
+  ModelDaySummarizer(this.http, this.cfg, {required this.key, required this.model, this.v2 = false});
   final ModelHttp http;
   final ModelConfig cfg; // 地址与接口格式沿用卡片识别的设置
   final String key, model;
+
+  /// 提示词 v2：多"他自己的事"（docs/day-layer-plan.md §5.2）；基础层仍按 v1 校验与返修，others 单独校验。
+  final bool v2;
 
   @override
   bool get hasCredentials => key.trim().isNotEmpty;
@@ -25,12 +29,14 @@ class ModelDaySummarizer implements DaySummarizer {
   @override
   Future<DaySummaryOutcome> summarize(DayInput input, {required Future<void> Function() beforeRequest}) async {
     final x = ModelCall(http, ModelConfig(baseUrl: cfg.baseUrl, format: cfg.format, model: model),
-        key: key, systemPrompt: daySummaryV1Prompt, jsonSchema: daySummaryV1Schema, schemaName: daySummaryV1PromptVersion,
+        key: key, systemPrompt: v2 ? daySummaryV2Prompt : daySummaryV1Prompt, jsonSchema: v2 ? daySummaryV2Schema : daySummaryV1Schema,
+        schemaName: v2 ? daySummaryV2PromptVersion : daySummaryV1PromptVersion,
         beforeRequest: beforeRequest, maxTokens: 16384, reasoningEffort: null, timeout: const Duration(seconds: 300)); // 实验最长 161 s
     final user = {'role': 'user', 'content': input.userMessage()};
     var reply = await x.request([user]);
     if (reply.error != null) return DaySummaryOutcome(error: reply.error);
-    var check = checkDaySummary(reply.raw, input);
+    Object? base(Object? raw) => v2 && raw is Map ? dayBaseOf(raw) : raw;
+    var check = checkDaySummary(base(reply.raw), input);
     if (!check.ok) {
       reply = await x.request([
         user,
@@ -38,9 +44,13 @@ class ModelDaySummarizer implements DaySummarizer {
         {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.all.map((e) => '- $e').join('\n')}'},
       ]);
       if (reply.error != null) return DaySummaryOutcome(error: reply.error);
-      check = checkDaySummary(reply.raw, input);
+      check = checkDaySummary(base(reply.raw), input);
     }
     if (check.hard.isNotEmpty) return const DaySummaryOutcome(error: ProviderErrorKind.schemaViolation);
-    return DaySummaryOutcome(items: buildDayItems(reply.raw as Map, input, model: model), model: model);
+    final raw = reply.raw as Map;
+    return DaySummaryOutcome(
+        items: buildDayItems(base(raw) as Map, input, model: model, prompt: v2 ? daySummaryV2PromptVersion : daySummaryV1PromptVersion,
+            others: v2 ? checkDayOthers(raw['others'], input) : null),
+        model: model);
   }
 }
