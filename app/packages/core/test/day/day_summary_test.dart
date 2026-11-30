@@ -1,4 +1,5 @@
 // 全天整理的调度与执行（docs/m3-day-summary-plan §5、§10 B）：用假整理器，不联网。
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:drift/native.dart';
@@ -33,7 +34,8 @@ class FakeSummarizer implements DaySummarizer {
     calls.add(input);
     await beforeRequest();
     final f = script.isEmpty ? null : script.removeAt(0);
-    return f == null ? DaySummaryOutcome(items: {'v': 1, 'cards': input.cards.length}, model: 'fake') : await f(input, beforeRequest);
+    // 默认结果：形状同 checkDaySummary 的输出（出处卡片与版本），没有条目
+    return f == null ? DaySummaryOutcome(items: {'v': 1, 'cards': {for (final c in input.cards) c.key: {'id': c.id, 'rev': c.revision}}}, model: 'fake') : await f(input, beforeRequest);
   }
 }
 
@@ -169,7 +171,7 @@ void main() {
     expect(fake.calls.single.date, day);
   });
 
-  test('排队之后又改了：任务作废，新改动重新等；请求途中改了：结果写旧指纹，日期仍待整理', () async {
+  test('排队之后又改了：任务作废，新改动重新等；请求途中改了：不发布过期快照（v2），任务按内容已变结束，日期仍待整理', () async {
     final c = await write('上午去医院。');
     at(12);
     await enqueueDaySummaries(s);
@@ -185,13 +187,26 @@ void main() {
     });
     await drain();
     expect(fake.calls, hasLength(1));
-    expect((await summary())!['source_hash'], fake.calls.single.hash);
+    expect(await summary(), isNull);
+    expect([for (final j in await summaryJobs()) (j['state'], j['last_error_class'])].last, ('cancelled', 'content_changed'));
     expect(await dirty(), isTrue);
     await recognized();
     at(14);
     await drain();
     expect(fake.calls, hasLength(2));
     expect(await dirty(), isFalse);
+  });
+
+  test('重新整理：同指纹已整理过也再排一次（v1 升级、v2 有 warning 时用）；写的是 v2', () async {
+    await write('上午去医院。');
+    at(12);
+    await drain();
+    expect([fake.calls.length, await dirty()], [1, false]);
+    expect(jsonDecode((await summary())!['items_json'] as String), containsPair('v', 2));
+    expect(await forceDaySummary(s, day), 1);
+    await drain();
+    expect([fake.calls.length, await dirty()], [2, false]);
+    expect((await s.q('SELECT COUNT(*) AS n FROM day_publishes')).single['n'], 2);
   });
 
   test('租约丢了：不发布', () async {

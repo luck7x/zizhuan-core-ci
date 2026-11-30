@@ -32,10 +32,16 @@ Future<List<EffectiveScene>> readEffectiveScenes(Store s, String date, {bool inc
   final ids = [for (final r in scenes) r['id'] as String], marks = List.filled(ids.length, '?').join(',');
   final sources = <String, List<Row>>{};
   for (final r in await s.q(
-      'SELECT x.*, c.revision AS current_revision, c.deleted_utc_ms FROM day_scene_sources x JOIN cards c ON c.id = x.card_id '
+      'SELECT x.*, c.revision AS current_revision, c.deleted_utc_ms, c.record_date FROM day_scene_sources x JOIN cards c ON c.id = x.card_id '
       'WHERE x.scene_id IN ($marks) ORDER BY x.scene_id, x.card_id, x.span_start', ids)) {
     sources.putIfAbsent(r['scene_id'] as String, () => []).add(r);
   }
+  // 发布时每张出处卡片的版本：之后改过（即使来源已搬到新坐标）就是"内容已改"
+  final publishIds = {for (final r in scenes) r['publish_id'] as String}.toList();
+  final published = {
+    for (final r in await s.q('SELECT id, card_revisions_json FROM day_publishes WHERE id IN (${List.filled(publishIds.length, '?').join(',')})', publishIds))
+      r['id'] as String: (jsonDecode(r['card_revisions_json'] as String) as Map).cast<String, Object?>(),
+  };
   final aiPeople = <String, List<Row>>{};
   for (final r in await s.q('SELECT * FROM day_scene_people WHERE scene_id IN ($marks) ORDER BY scene_id, ordinal', ids)) {
     aiPeople.putIfAbsent(r['scene_id'] as String, () => []).add(r);
@@ -82,9 +88,11 @@ Future<List<EffectiveScene>> readEffectiveScenes(Store s, String date, {bool inc
     final id = r['id'] as String, d = displays[id]!;
     if (d.hidden && !includeHidden) continue;
     final src = sources[id] ?? const <Row>[];
-    final visible = [for (final x in src) if (x['deleted_utc_ms'] == null) x];
-    if (visible.isEmpty) continue; // 出处卡片都删了：不显示
-    final stale = src.any((x) => x['state'] != 'ok' || x['card_revision'] != x['current_revision']);
+    final visible = [for (final x in src) if (x['deleted_utc_ms'] == null && x['record_date'] == date) x];
+    if (visible.isEmpty) continue; // 出处卡片都删了或移到别的日子：不显示
+    final atPublish = published[r['publish_id']] ?? const <String, Object?>{};
+    final stale = src.any((x) => x['state'] != 'ok' || x['card_revision'] != x['current_revision']) ||
+        visible.any((x) => atPublish[x['card_id']] != null && atPublish[x['card_id']] != x['current_revision']);
     final people = <EffectivePerson>[];
     void add(EffectivePerson p) {
       final at = people.indexWhere((q) => p.personId != null ? q.personId == p.personId : (q.personId == null && q.text == p.text));

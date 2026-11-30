@@ -61,7 +61,10 @@ class DaySceneCommands {
             'WHERE x.scene_id=? ORDER BY x.card_id, x.span_start', [sceneId]);
         final visible = [for (final x in sources) if (x['deleted_utc_ms'] == null) x];
         if (visible.isEmpty) throw CommandRejected('stale');
-        final stale = sources.any((x) => x['state'] != 'ok' || x['card_revision'] != x['current_revision']);
+        final published = (await s.q('SELECT card_revisions_json FROM day_publishes WHERE id=?', [scene['publish_id']])).firstOrNull;
+        final atPublish = published == null ? const {} : jsonDecode(published['card_revisions_json'] as String) as Map;
+        final stale = sources.any((x) => x['state'] != 'ok' || x['card_revision'] != x['current_revision']) ||
+            visible.any((x) => atPublish[x['card_id']] != null && atPublish[x['card_id']] != x['current_revision']);
         if (stale && !allowStale) throw CommandRejected('stale');
         final Object? normalized;
         try {
