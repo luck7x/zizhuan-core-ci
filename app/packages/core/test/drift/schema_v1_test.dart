@@ -99,6 +99,23 @@ void main() {
           'index:card_people_pending',
           'index:card_people_person_cards',
           'index:card_people_evidence',
+          'table:day_publishes', // v10：全天整理 v2 条目与人工层
+          'index:day_publishes_date',
+          'table:day_scenes',
+          'index:day_scenes_date',
+          'index:day_scenes_publish',
+          'table:day_scene_sources',
+          'index:day_scene_sources_card',
+          'table:day_scene_people',
+          'table:day_scene_overrides',
+          'index:day_scene_overrides_scene',
+          'index:day_scene_overrides_date',
+          'index:day_scene_overrides_origin',
+          'trigger:day_scene_overrides_same_day_insert',
+          'trigger:day_scene_overrides_same_day_update',
+          'trigger:day_scenes_date_fixed',
+          'trigger:day_scenes_publish_same_day_insert',
+          'trigger:day_scenes_publish_same_day_update',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

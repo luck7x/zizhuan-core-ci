@@ -22,6 +22,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../time/src/db/time_blocks.drift',
     '../../../thoughts/src/db/thoughts.drift',
     '../../../people/src/db/card_people.drift',
+    '../../../day/src/db/day_scenes.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -30,7 +31,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 9;
+  static const currentSchemaVersion = 10;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -113,6 +114,20 @@ class AppDb extends _$AppDb {
         // 人物出现改读 card_people（docs/day-layer-plan.md D1）：mentions 只剩适配器派生，删表（先删引用它的 mention_spans）
         await m.deleteTable('mention_spans');
         await m.deleteTable('mentions');
+      },
+      from9To10: (m, schema) async {
+        // 全天整理 v2 的条目与人工层（docs/day-layer-plan.md §4.1）：只建表，数据在重新整理时写入
+        for (final t in [schema.dayPublishes, schema.dayScenes, schema.daySceneSources, schema.dayScenePeople, schema.daySceneOverrides]) {
+          await m.createTable(t);
+        }
+        for (final i in [schema.dayPublishesDate, schema.dayScenesDate, schema.dayScenesPublish, schema.daySceneSourcesCard,
+            schema.daySceneOverridesScene, schema.daySceneOverridesDate, schema.daySceneOverridesOrigin]) {
+          await m.createIndex(i);
+        }
+        for (final t in [schema.daySceneOverridesSameDayInsert, schema.daySceneOverridesSameDayUpdate, schema.dayScenesDateFixed,
+            schema.dayScenesPublishSameDayInsert, schema.dayScenesPublishSameDayUpdate]) {
+          await m.createTrigger(t);
+        }
       },
     ),
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）

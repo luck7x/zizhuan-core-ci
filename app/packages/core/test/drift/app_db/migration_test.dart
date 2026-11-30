@@ -17,6 +17,7 @@ import 'generated/schema_v5.dart' as v5;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
+import 'generated/schema_v9.dart' as v9;
 
 void main() {
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
@@ -237,6 +238,25 @@ void main() {
       await verifier.migrateAndValidate(db, AppDb.currentSchemaVersion);
       expect(await droppedObjects(db), isEmpty);
       for (final t in tables) { expect(await tableRows(db, t), before[t], reason: t); }
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v9 升级 v10：建出全天整理 v2 的五张表（空）、索引与触发器；旧数据逐行保留', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(9);
+    final old = v9.DatabaseAtV9(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 10);
+      for (final t in tables) { expect(await tableRows(db, t), before[t], reason: t); }
+      for (final t in ['day_publishes', 'day_scenes', 'day_scene_sources', 'day_scene_people', 'day_scene_overrides']) { expect(await tableRows(db, t), isEmpty, reason: t); }
+      expect([for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'day_scene*' ORDER BY name").get()) r.data['name']], [
+        'day_scene_overrides_same_day_insert', 'day_scene_overrides_same_day_update', 'day_scenes_date_fixed',
+        'day_scenes_publish_same_day_insert', 'day_scenes_publish_same_day_update',
+      ]);
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });
