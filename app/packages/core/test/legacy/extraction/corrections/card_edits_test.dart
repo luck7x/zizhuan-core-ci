@@ -143,7 +143,7 @@ void main() {
       [card],
     ),
     ...await s.q(
-      'SELECT e.ordinal,m.surface,m.role,m.person_id,m.pending_person_key FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY e.ordinal,m.surface',
+      'SELECT e.ordinal,m.surface,m.role,m.person_id,m.pending_key AS pending_person_key FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY e.ordinal,m.surface',
       [card],
     ),
     ...await s.q(
@@ -247,7 +247,7 @@ void main() {
     final command = await corrections.applyCardEdit(p);
     await oneCommand(command);
     final rows = await s.q(
-      'SELECT e.ordinal,m.role,m.person_id FROM mentions m JOIN events e ON e.event_key=m.event_key ORDER BY e.ordinal',
+      'SELECT e.ordinal,m.role,m.person_id FROM card_people m JOIN events e ON e.event_key=m.evidence_key ORDER BY e.ordinal',
     );
     expect(rows.map((r) => r['ordinal']), [1, 2]);
     expect(rows.first['role'], 'mentioned');

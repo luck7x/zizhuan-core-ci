@@ -303,30 +303,8 @@ CREATE TABLE temporal_resolutions (
   CHECK (status <> 'ambiguous' OR candidates_json IS NOT NULL),
   CHECK (status <> 'resolved' OR (start_utc_ms IS NOT NULL AND precision IS NOT NULL))
 );
+-- mentions / mention_spans：v9 删除，人物出现改读 people 的 card_people（docs/day-layer-plan.md D1）
 
-CREATE TABLE mentions (
-  id TEXT PRIMARY KEY,
-  event_key TEXT NOT NULL REFERENCES events(event_key) ON DELETE CASCADE,
-  person_id TEXT REFERENCES people(id),
-  pending_person_key TEXT,
-  role TEXT NOT NULL CHECK (role IN ('participant','mentioned')),
-  surface TEXT NOT NULL,
-  descriptor TEXT,
-  source TEXT NOT NULL CHECK (source IN ('ai','user')),
-  selectors TEXT NOT NULL DEFAULT '[]',                 -- v1.6：合并行内所有对象的定位签名，排序后的 JSON 数组
-  CHECK ((person_id IS NULL) <> (pending_person_key IS NULL))
-);
-CREATE UNIQUE INDEX mentions_event_person ON mentions(event_key, person_id) WHERE person_id IS NOT NULL;
-CREATE UNIQUE INDEX mentions_event_pending ON mentions(event_key, pending_person_key) WHERE pending_person_key IS NOT NULL;
-CREATE INDEX mentions_person ON mentions(person_id, role, event_key);
-
-CREATE TABLE mention_spans (
-  mention_id TEXT NOT NULL REFERENCES mentions(id) ON DELETE CASCADE,
-  span_start INTEGER NOT NULL,
-  span_end INTEGER NOT NULL,
-  PRIMARY KEY (mention_id, span_start),
-  CHECK (span_end > span_start)
-);
 
 CREATE TABLE milestones (
   fact_key TEXT PRIMARY KEY REFERENCES fact_identities(fact_key) ON DELETE CASCADE,

@@ -105,7 +105,8 @@ Future<CardEditContext> readCardEditContext(Store s, String cardId) => s.tx(
     )).map((e) => <String, Object?>{...e}).toList();
     final people = <Row>[], refs = <String, String>{};
     final mentions = await s.q(
-      'SELECT m.*,p.display_name,p.archived_utc_ms,p.merged_into FROM mentions m JOIN events e ON e.event_key=m.event_key '
+      'SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors,'
+      'p.display_name,p.archived_utc_ms,p.merged_into FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
       'LEFT JOIN people p ON p.id=m.person_id WHERE e.card_id=? ORDER BY e.ordinal,m.id',
       [cardId],
     );

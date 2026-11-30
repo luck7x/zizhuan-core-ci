@@ -60,7 +60,7 @@ void main() {
     final rows = await s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY rowid', [card]);
     return alias == null ? rows.single : rows.singleWhere((r) => (jsonDecode(r['payload_json'] as String) as Map)['alias'] == alias);
   }
-  Future<List<Row>> mentions(String card) => s.q('SELECT m.* FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY e.ordinal, m.surface', [card]);
+  Future<List<Row>> mentions(String card) => s.q('SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY e.ordinal, m.surface', [card]);
   Future<String?> confirm(String card, PersonChoice choice, {String? alias}) async {
     final p = await pending(card, alias: alias);
     return (await people.confirmPerson(p['id'] as String, choice, generation: p['generation'] as int)).personId;
@@ -383,8 +383,8 @@ void main() {
   test('跨卡重建失败，人物/绑定/别名/accepted 及所有投影整笔回滚', () async {
     final a = await publish('小王'), b = await publish('小王');
     await db.customStatement('''
-      CREATE TRIGGER fail_related BEFORE INSERT ON mentions
-      WHEN NEW.event_key IN (SELECT event_key FROM events WHERE card_id='$b')
+      CREATE TRIGGER fail_related BEFORE INSERT ON card_people
+      WHEN NEW.evidence_key IN (SELECT event_key FROM events WHERE card_id='$b')
       BEGIN SELECT RAISE(ABORT, 'cross-card rebuild failed'); END
     ''');
     final before = await dump();

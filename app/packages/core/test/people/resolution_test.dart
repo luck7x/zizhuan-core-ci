@@ -165,7 +165,7 @@ void main() {
     expect(await s.q('SELECT * FROM user_overrides'), isEmpty);
     expect(await s.q('SELECT * FROM rejection_rules'), isEmpty);
     expect(
-      (await s.q('SELECT person_id FROM mentions')).single['person_id'],
+      (await s.q('SELECT person_id FROM card_people')).single['person_id'],
       isNull,
     );
     expect(
@@ -187,7 +187,7 @@ void main() {
       'p',
     );
     expect(
-      (await s.q('SELECT person_id FROM mentions')).single['person_id'],
+      (await s.q('SELECT person_id FROM card_people')).single['person_id'],
       isNull,
     );
   });
@@ -413,7 +413,7 @@ void main() {
     expect(await readPersonResolutionHints(s), isEmpty);
     await cards.restoreCard(card);
     expect(
-      (await s.q('SELECT person_id FROM mentions')).single['person_id'],
+      (await s.q('SELECT person_id FROM card_people')).single['person_id'],
       isNull,
     );
   });

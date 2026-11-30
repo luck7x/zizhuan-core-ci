@@ -152,7 +152,7 @@ void main() {
     ]);
     expect(
       (await s.q(
-        'SELECT e.ordinal,m.surface FROM mentions m JOIN events e ON e.event_key=m.event_key ORDER BY e.ordinal',
+        'SELECT e.ordinal,m.surface FROM card_people m JOIN events e ON e.event_key=m.evidence_key ORDER BY e.ordinal',
       )).map((r) => [r['ordinal'], r['surface']]),
       [
         [0, '陆青'],
@@ -195,14 +195,14 @@ void main() {
       expectedRunId: await run(card),
     );
     expect(
-      (await s.q('SELECT role FROM mentions WHERE event_key=?', [
+      (await s.q('SELECT role FROM card_people WHERE evidence_key=?', [
         right,
       ])).single['role'],
       'mentioned',
     );
     await undo.undo(changed);
     expect(
-      (await s.q('SELECT role FROM mentions WHERE event_key=?', [
+      (await s.q('SELECT role FROM card_people WHERE evidence_key=?', [
         right,
       ])).single['role'],
       'participant',

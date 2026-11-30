@@ -53,7 +53,7 @@ void main() {
   Future<String> simple() => publish('小张来了。', extraction('小张来了。', [person('p', '小张')], [[mention('p')]]));
   Future<Row> card(String c) async => (await s.q('SELECT * FROM cards WHERE id=?', [c])).single;
   Future<List<String>> keys(String c) async => [for (final e in await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal', [c])) e['event_key'] as String];
-  Future<List<Row>> ms(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_person_key, m.role, m.surface, m.source FROM mentions m JOIN events e ON e.event_key=m.event_key '
+  Future<List<Row>> ms(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_key AS pending_person_key, m.role, m.surface, m.source FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
       'WHERE e.card_id=? ORDER BY e.ordinal, m.surface, m.person_id', [c]);
   Future<List<Row>> ovs(String c) => s.q('SELECT * FROM card_person_overrides WHERE card_id=? ORDER BY created_utc_ms, id', [c]);
   Future<Row> pending(String c) async => (await s.q('SELECT * FROM pending_confirmations WHERE card_id=?', [c])).single;

@@ -253,7 +253,7 @@ void main() {
     expect(await identities(card), isEmpty, reason: '回滚本次 S5 的全部身份与投影，不留半份大事');
     expect(await milestones(card), isEmpty);
     expect(await s.q('SELECT * FROM events WHERE card_id=?', [card]), hasLength(1));
-    expect(await s.q('SELECT m.* FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=?', [card]), hasLength(3));
+    expect(await s.q('SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?', [card]), hasLength(3));
     expect(await s.q('SELECT * FROM run_outputs WHERE run_id=?', [current['current_run_id']]), hasLength(2));
     expect(await milestones(first), hasLength(1), reason: '其它卡片保持原样');
     expect(await runner.runNext(), isNull);

@@ -49,7 +49,7 @@ void main() {
     return c;
   }
   Future<Row> pending(String c) async => (await s.q('SELECT * FROM pending_confirmations WHERE card_id=?', [c])).single;
-  Future<List<Row>> mentions(String c) => s.q('SELECT m.* FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=?', [c]);
+  Future<List<Row>> mentions(String c) => s.q('SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?', [c]);
   Future<({String? personId, String commandId})> confirm(String c, PersonChoice choice) async {
     final p = await pending(c);
     return people.confirmPerson(p['id'] as String, choice, generation: p['generation'] as int);
@@ -571,7 +571,7 @@ void main() {
     final c = await publish('小王');
     final result = await confirm(c, const NewPerson(remember: false));
     await db.customStatement('''
-      CREATE TRIGGER fail_undo BEFORE INSERT ON mentions
+      CREATE TRIGGER fail_undo BEFORE INSERT ON card_people
       WHEN NEW.person_id IS NULL
       BEGIN SELECT RAISE(ABORT, 'undo rebuild failed'); END
     ''');

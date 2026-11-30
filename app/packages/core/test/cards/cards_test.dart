@@ -58,9 +58,9 @@ void main() {
   Future<List<Row>> jobs(String id) => s.q("SELECT * FROM processing_jobs WHERE kind='analyze_card' AND subject_id=? ORDER BY rowid", [id]);
   Future<List<Object>> projection(String id) async => [
     await s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal', [id]),
-    await s.q('SELECT m.event_key, m.person_id, m.pending_person_key, m.role, m.surface, m.descriptor, m.source, m.selectors '
-        'FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=?', [id]),
-    await s.q('SELECT a.span_start, a.span_end FROM mention_spans a JOIN mentions m ON m.id=a.mention_id JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY a.span_start', [id]),
+    await s.q('SELECT m.evidence_key AS event_key, m.person_id, m.pending_key AS pending_person_key, m.role, m.surface, m.descriptor, m.source, m.selectors '
+        'FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?', [id]),
+    await s.q('SELECT a.span_start, a.span_end FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j) a JOIN card_people m ON m.id=a.mention_id JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY a.span_start', [id]),
   ];
   Future<String> dump() async {
     final tables = await s.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB 'search_index*' AND name<>'search_dirty' ORDER BY name");
@@ -193,7 +193,7 @@ void main() {
     final people = await s.q('SELECT * FROM people ORDER BY id'), live = await card(c);
     await expectLater(cards.purgeCard(c), throwsA(isA<CommandRejected>().having((e) => e.reason, 'reason', 'not_deleted')));
     expect(await card(c), live);
-    final ownedTables = ['cards', 'card_revisions', 'event_identities', 'analysis_runs', 'run_outputs', 'events', 'mentions', 'mention_spans',
+    final ownedTables = ['cards', 'card_revisions', 'event_identities', 'analysis_runs', 'run_outputs', 'events', 'card_people',
       'temporal_mentions', 'temporal_resolutions', 'pending_confirmations', 'card_person_overrides', 'command_log'];
     for (final table in ownedTables) { expect(await s.q('SELECT 1 FROM $table'), isNotEmpty, reason: '$table 确实有待清除数据'); }
     await cards.deleteCard(c);
@@ -230,7 +230,7 @@ void main() {
     await cards.purgeCard(c);
     gate.complete();
     expect(await running.timeout(const Duration(seconds: 5)), RunResult.lost);
-    for (final table in ['cards', 'analysis_runs', 'run_outputs', 'events', 'mentions', 'pending_confirmations']) {
+    for (final table in ['cards', 'analysis_runs', 'run_outputs', 'events', 'card_people', 'pending_confirmations']) {
       expect(await s.q('SELECT 1 FROM $table'), isEmpty, reason: table);
     }
     expect((await jobs(c)).single, allOf(containsPair('state', 'cancelled'), containsPair('run_id', null), containsPair('lease_token', null)));

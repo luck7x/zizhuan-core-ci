@@ -22,7 +22,7 @@ Future<List<_GroupEvidence>> _groupCandidates(Store s, String day) async {
     -179,
   ).toIso8601String().substring(0, 10);
   final rows = await s.q(
-    'SELECT DISTINCT e.event_key,e.summary,m.person_id,t.title FROM mentions m JOIN events e ON e.event_key=m.event_key '
+    'SELECT DISTINCT e.event_key,e.summary,m.person_id,t.title FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
     'JOIN cards c ON c.id=e.card_id JOIN people p ON p.id=m.person_id LEFT JOIN thread_event_links l ON l.event_key=e.event_key AND l.state=\'linked\' '
     'LEFT JOIN threads t ON t.id=l.thread_id AND t.archived_utc_ms IS NULL WHERE p.is_self=0 AND p.archived_utc_ms IS NULL AND p.merged_into IS NULL '
     'AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id AND c.record_date>=? AND c.record_date<=? ORDER BY e.event_key,m.person_id',

@@ -11,7 +11,6 @@ import 'facts.dart';
 import '../../../../people/src/projection/people.dart';
 import 'temporal.dart';
 import '../../../threads/src/projection/threads.dart';
-import 'people_mentions.dart';
 import 'person_input_from_extract.dart';
 import 'segmentation.dart';
 
@@ -250,7 +249,6 @@ Future<bool> rebuildProjection(
   }
   final resolved = <String, ({String? personId, String pendingKey})>{};
   await rebuildPeople(s, c, cardPersonInputFromExtract(o), keys, spans, resolvedRefs: resolved);
-  await writeMentionsFromCardPeople(s, cardId); // 事实、事件线随后还读 mentions
   var complete = true;
   try {
     // Drift 嵌套事务使用 savepoint；S5 中途失败时连其身份/时间子行一并回滚，不留半份事实。
