@@ -5,7 +5,7 @@ import 'dart:convert';
 import '../domain/identity_matching.dart';
 import '../../../../base/src/text/text_mapping.dart';
 import '../../../../base/src/logical_day.dart';
-import '../domain/time_rules.dart';
+import '../../../../base/src/time_rules.dart';
 import '../../../../infra/src/db/store.dart';
 import 'facts.dart';
 import '../../../../people/src/projection/people.dart';

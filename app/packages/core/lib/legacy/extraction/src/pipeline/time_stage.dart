@@ -2,7 +2,7 @@
 // 投影重建只读这份输出，不再调用时间规则——规则升级后，旧轮次重建出来的结果不变（I-2）。
 import '../../../../base/src/text/spans.dart';
 import '../../../../base/src/logical_day.dart';
-import '../domain/time_rules.dart';
+import '../../../../base/src/time_rules.dart';
 
 String _date(DateTime d) => d.toIso8601String().substring(0, 10);
 String _iso(DateTime d) => d.toIso8601String().substring(0, 19);

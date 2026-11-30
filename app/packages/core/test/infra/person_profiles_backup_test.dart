@@ -20,7 +20,8 @@ Future<Map<String, List<Map<String, Object?>>>> _rows(
   for (final row
       in await db
           .customSelect(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'embeddings' AND name NOT GLOB 'search_index*' AND name<>'search_dirty' ORDER BY name",
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'embeddings' AND name NOT GLOB 'search_index*' AND name<>'search_dirty' "
+            "AND name NOT IN ('mentions','mention_spans') ORDER BY name", // v9 删除：人物出现改读 card_people（v8 先原样回填，见 drift 迁移测试）
           )
           .get()) {
     final name = row.data['name'] as String;

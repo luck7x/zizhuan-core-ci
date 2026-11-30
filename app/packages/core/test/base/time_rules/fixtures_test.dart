@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:yaml/yaml.dart';
-import 'package:zizhuan_core/legacy/extraction/src/domain/time_rules.dart';
+import 'package:zizhuan_core/base/src/time_rules.dart';
 
 DateTime? _t(Object? v) => v == null || '$v'.isEmpty ? null : DateTime.parse('${'$v'.length == 10 ? '${v}T00:00' : v}Z');
 String _snake(String s) => s.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
 
 void main() {
-  final f = File('test/legacy/extraction/time_rules/fixtures.yaml');
+  final f = File('test/base/time_rules/fixtures.yaml');
   if (!f.existsSync()) return;
   tzdata.initializeTimeZones();
   final cases = loadYaml(f.readAsStringSync()) as YamlList;

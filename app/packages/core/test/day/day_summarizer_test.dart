@@ -11,7 +11,7 @@ import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/model_extractor.dart';
 import 'package:zizhuan_core/base/src/clauses.dart';
-import 'package:zizhuan_core/legacy/extraction/src/domain/time_rules.dart' show dayClockMinutes;
+import 'package:zizhuan_core/base/src/time_rules.dart' show dayClockMinutes;
 import 'package:zizhuan_core/day/src/day_summary_check.dart';
 import 'package:zizhuan_core/day/src/day_summary_context.dart';
 
