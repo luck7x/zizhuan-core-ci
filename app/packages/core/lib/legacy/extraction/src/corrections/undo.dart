@@ -46,6 +46,16 @@ class UndoCommands {
         affected.cards.add(cardId);
       }
       final args = _args(command);
+      // 命令记下了涉及的人工行（args.rows = {表: [id]}）：行已被清理（如 gone 条目清理）→ 撤销不了
+      if (args['rows'] case final Map rows) {
+        for (final MapEntry(key: table, value: ids) in rows.entries) {
+          checkCommandTable(table as String);
+          final want = (ids as List).cast<String>().toSet();
+          if (want.isEmpty) continue;
+          final found = await s.q('SELECT COUNT(*) AS n FROM $table WHERE id IN (${List.filled(want.length, '?').join(',')})', want.toList());
+          if (found.single['n'] != want.length) throw CommandRejected('stale');
+        }
+      }
       if(const {'acceptFieldSuggestion','dismissFieldSuggestion','acceptGroupSuggestion','dismissGroupSuggestion'}.contains(command['kind'])) {
         final table=args['suggestionTable'] as String;
         if(!const {'person_field_suggestions','group_suggestions'}.contains(table))throw CommandRejected('stale');
