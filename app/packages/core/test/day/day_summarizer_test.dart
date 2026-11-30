@@ -7,6 +7,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/day/src/ai/day_summarizer.dart';
 import 'package:zizhuan_core/day/src/ai/day_summary_v1_assets.dart';
+import 'package:zizhuan_core/day/src/ai/day_summary_v2_assets.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/model_extractor.dart';
@@ -49,6 +50,8 @@ void main() {
     expect(daySummaryV1Prompt, File('../../../lab/model-contract/day_summary_v1.prompt.md').readAsStringSync());
     expect(daySummaryV1Schema, jsonDecode(File('../../../lab/model-contract/day_summary_v1.schema.json').readAsStringSync()));
     expect(daySummaryV1Prompt, contains('做到几点为止'));
+    expect(daySummaryV2Prompt, File('../../../lab/model-contract/day_summary_v2.prompt.md').readAsStringSync());
+    expect(daySummaryV2Schema, jsonDecode(File('../../../lab/model-contract/day_summary_v2.schema.json').readAsStringSync()));
   });
 
   test('钟点换算：复用时间规则；深夜/凌晨算次日；裸钟点按记录时刻取上下午；"多/差不多/快"是大约', () {
@@ -156,6 +159,27 @@ void main() {
       http.script.add(HttpOutcome(200, {'error': {'message': 'standard text sync exhausted all local candidates'}}, Duration.zero));
       expect((await summarizer().summarize(input, beforeRequest: () async {})).error, ProviderErrorKind.unavailable);
       expect(http.calls, hasLength(1));
+    });
+
+    test('v2：发 v2 提示词；others 合格就带上，不合格不返修、整组不带并记 warning；基础层不合格照常返修', () async {
+      final input = _input(_trap);
+      Map other(List<String> src) => {'title': '搬去杭州', 'sources': src, 'people': [{'person': 'P1', 'role': 'subject'}], 'time_text': '月底'};
+      ModelDaySummarizer v2() => ModelDaySummarizer(http, cfg, key: 'secret', model: defaultDaySummaryModel, v2: true);
+      http.script.add(ok({..._out([_scene('吃火锅', ['c1.1'])]), 'others': [other(['c1.8'])]}));
+      final a = await v2().summarize(input, beforeRequest: () async {});
+      expect([a.items!['prompt'], (a.items!['others'] as List).single['title'], a.items!['warnings']], [daySummaryV2PromptVersion, '搬去杭州', isEmpty]);
+      expect(((http.calls.single.body as Map)['messages'] as List).first, {'role': 'system', 'content': daySummaryV2Prompt});
+      http.calls.clear();
+      http.script.add(ok({..._out([_scene('吃火锅', ['c1.1'])]), 'others': [other([])]}));
+      final b = await v2().summarize(input, beforeRequest: () async {});
+      expect([http.calls.length, b.items!.containsKey('others')], [1, false]);
+      expect((b.items!['warnings'] as List).single, startsWith('"他自己的事"没通过校验'));
+      http.calls.clear();
+      http.script
+        ..add(ok({..._out([_scene('吃火锅', ['c1.99'])]), 'others': [other(['c1.8'])]}))
+        ..add(ok({..._out([_scene('吃火锅', ['c1.1'])]), 'others': [other(['c1.8'])]}));
+      final c = await v2().summarize(input, beforeRequest: () async {});
+      expect([http.calls.length, (c.items!['others'] as List).length], [2, 1]);
     });
 
     test('卡片识别的请求体不变：2048、reasoning_effort none', () async {
