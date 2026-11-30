@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../../../../infra/src/ai/model_config.dart';
-import '../domain/time_rules.dart' show timeRulesVersion;
+import '../../../../base/src/time_rules.dart' show timeRulesVersion;
 import '../ai/model_extractor.dart' show extractionConfigHash;
 import '../../../../infra/src/db/store.dart';
 import '../../../../infra/src/jobs/job_queue.dart' show leaseMs, backoffMs;

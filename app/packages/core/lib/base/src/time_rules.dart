@@ -1,9 +1,10 @@
 // 时间规则 time-rules-1：中文时间表达式 → 本地区间、精度、状态。权威定义见 docs/08-时间规则.md。
+// 2026-11-29 从 legacy/extraction/src/domain 原样搬到 base（docs/day-layer-plan.md D2）：逐卡识别与全天整理共用；算法与 timeRulesVersion 不变。
 // 约定：本地墙上时间一律用 DateTime.utc(...) 承载（只当"年月日时分"容器，不代表 UTC），避免宿主机时区干扰；
 // 真正的时区只在两处用到：相对时刻的加减（夏令时日不是 24 小时）和本地时刻存在性检查（§5.3）。
 import 'package:timezone/timezone.dart' as tz;
 
-import '../../../../base/src/logical_day.dart';
+import 'logical_day.dart';
 
 enum Tense { past, planned, ongoing, unknown }
 

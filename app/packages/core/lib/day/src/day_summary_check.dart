@@ -2,7 +2,7 @@
 import 'ai/day_summary_v1_assets.dart';
 import '../../infra/src/ai/json_schema.dart' show schemaErrors;
 import '../../base/src/logical_day.dart';
-import '../../legacy/extraction/src/domain/time_rules.dart' show dayClockMinutes; // 钟点解析的去处在第三段一天层改造时定（architecture §8）
+import '../../base/src/time_rules.dart' show dayClockMinutes;
 import 'day_summary_context.dart';
 
 const _groups = ['timeline', 'backstory', 'plans', 'reflections'];

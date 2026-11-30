@@ -2,7 +2,7 @@
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/base/src/logical_day.dart';
-import 'package:zizhuan_core/legacy/extraction/src/domain/time_rules.dart';
+import 'package:zizhuan_core/base/src/time_rules.dart';
 
 String s(TimeResult r) => '${r.status.name} ${r.candidates.join(' | ')} ${r.precision?.name}';
 TimeContext at(String iso, [Tense t = Tense.unknown, int boundary = 240]) {

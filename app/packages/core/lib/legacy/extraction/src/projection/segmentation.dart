@@ -5,7 +5,7 @@ import 'package:characters/characters.dart';
 
 import '../../../../base/src/text/spans.dart';
 import '../../../../base/src/logical_day.dart';
-import '../domain/time_rules.dart';
+import '../../../../base/src/time_rules.dart';
 import '../../../../infra/src/db/store.dart';
 
 String segmentSummary(String text) => text.replaceAll(
