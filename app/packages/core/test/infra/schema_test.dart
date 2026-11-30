@@ -92,7 +92,7 @@ void main() {
     raw.execute(daySql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(62)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(64)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)

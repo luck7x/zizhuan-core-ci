@@ -1,4 +1,4 @@
--- 时间块（docs/time-blocks-plan §2.1）：用户手动记录的时间段与分类。与卡片、识别结果无关。
+-- 时间块与大事（docs/time-blocks-plan §2.1、docs/milestones-plan.md §3）：用户手动记录的时间段、分类与大事；卡片只经 card_event_links 挂到大事。
 -- 预设分类由 database.dart 的 seedTimeCategories 在建库 / 升级到 v5 时写入一次。
 
 CREATE TABLE time_categories (
@@ -16,6 +16,40 @@ CREATE UNIQUE INDEX time_categories_name ON time_categories (name) WHERE deleted
 CREATE UNIQUE INDEX time_categories_preset ON time_categories (preset_key) WHERE preset_key IS NOT NULL;
 CREATE INDEX time_categories_trash ON time_categories (deleted_utc_ms) WHERE deleted_utc_ms IS NOT NULL;
 
+-- 大事（docs/milestones-plan.md §3，schema v11）：用户手动建，状态只有进行中 / 已结束；软删永久保留（不清理）。
+CREATE TABLE big_events (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 20),   -- 命令层已去首尾空白；字数按字素簇在命令层查
+  note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 200),       -- 一句说明（第 6 步给 AI 挂卡用）
+  status TEXT NOT NULL CHECK (status IN ('active','ended')),
+  started_date TEXT NOT NULL CHECK (started_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  ended_date TEXT CHECK (ended_date IS NULL OR ended_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  color_argb INTEGER NOT NULL CHECK (color_argb BETWEEN 4278190080 AND 4294967295),
+  sort_order INTEGER NOT NULL,
+  legacy_thread_id TEXT UNIQUE,                                    -- 从旧事件线迁来的一对一映射（不连外键）
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_utc_ms INTEGER NOT NULL,
+  updated_utc_ms INTEGER NOT NULL,
+  deleted_utc_ms INTEGER,
+  CHECK ((status = 'ended') = (ended_date IS NOT NULL)),
+  CHECK (ended_date IS NULL OR ended_date >= started_date)
+);
+CREATE UNIQUE INDEX big_events_name ON big_events (name) WHERE deleted_utc_ms IS NULL;
+
+-- 卡片属于哪件大事（§3；第 6 步 AI 挂卡写 source='ai'）。removed = 用户移出，永久保留；主键不含卡片版本，改版不绕过移出。
+CREATE TABLE card_event_links (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  big_event_id TEXT NOT NULL REFERENCES big_events(id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK (source IN ('migrated','user','ai')),
+  state TEXT NOT NULL CHECK (state IN ('linked','removed')),
+  basis_card_revision INTEGER NOT NULL CHECK (basis_card_revision >= 1),   -- 关联依据的卡片版本
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),               -- 行版本（命令乐观锁）
+  created_utc_ms INTEGER NOT NULL,
+  updated_utc_ms INTEGER NOT NULL,
+  PRIMARY KEY (card_id, big_event_id)
+);
+CREATE INDEX card_event_links_event ON card_event_links (big_event_id) WHERE state = 'linked';
+
 CREATE TABLE time_blocks (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL DEFAULT '',
@@ -28,8 +62,10 @@ CREATE TABLE time_blocks (
   created_utc_ms INTEGER NOT NULL,
   updated_utc_ms INTEGER NOT NULL,
   deleted_utc_ms INTEGER,
+  big_event_id TEXT REFERENCES big_events(id) ON DELETE SET NULL,   -- 属于哪件大事（v11 加列）；NULL = 不属于
   CHECK (end_utc_ms - start_utc_ms BETWEEN 300000 AND 86400000)   -- 5 分钟 ~ 24 小时
 );
 CREATE INDEX time_blocks_range ON time_blocks (start_utc_ms, end_utc_ms) WHERE deleted_utc_ms IS NULL;
 CREATE INDEX time_blocks_category ON time_blocks (category_id) WHERE deleted_utc_ms IS NULL;
 CREATE INDEX time_blocks_trash ON time_blocks (deleted_utc_ms) WHERE deleted_utc_ms IS NOT NULL;
+CREATE INDEX time_blocks_big_event ON time_blocks (big_event_id) WHERE deleted_utc_ms IS NULL;

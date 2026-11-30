@@ -1,0 +1,137 @@
+// 大事的写入命令（docs/milestones-plan.md §4.1）：建、改名 / 改说明、结束 / 重新开始、删除（软删，永久保留）、排序、把卡片移出。
+// 撤销用 receipt.dart 的回执，恢复策略在本文件；改动都带 expectedRevision（新建、排序除外），不符 → stale。
+import '../../../infra/src/commands/command_log.dart';
+import '../../../infra/src/db/store.dart';
+import 'receipt.dart';
+
+const maxBigEventName = 20, maxBigEventNote = 200; // 按码点计（与表上的 length() 约束一致）
+final _date = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+class BigEventCommands {
+  BigEventCommands(this.s);
+  final Store s;
+
+  Future<Row> _event(String id, int? expectedRevision) async {
+    final r = (await s.q('SELECT * FROM big_events WHERE id=?', [id])).firstOrNull;
+    if (r == null) throw CommandRejected('not_found');
+    if (r['deleted_utc_ms'] != null) throw CommandRejected('deleted');
+    if (expectedRevision != null && r['revision'] != expectedRevision) throw CommandRejected('stale');
+    return r;
+  }
+
+  Future<bool> _nameTaken(String name, {String? except}) async =>
+      (await s.q('SELECT 1 FROM big_events WHERE name=? AND deleted_utc_ms IS NULL AND id IS NOT ?', [name, except])).isNotEmpty;
+
+  Future<String> _name(String name, {String? except}) async {
+    final n = name.trim();
+    if (n.isEmpty) throw CommandRejected('name_empty');
+    if (n.runes.length > maxBigEventName) throw CommandRejected('name_too_long');
+    if (await _nameTaken(n, except: except)) throw CommandRejected('name_taken');
+    return n;
+  }
+
+  String _note(String note) {
+    final n = note.trim();
+    if (n.runes.length > maxBigEventNote) throw CommandRejected('note_too_long');
+    return n;
+  }
+
+  String _day(String date) {
+    if (!_date.hasMatch(date) || DateTime.tryParse(date) == null) throw CommandRejected('date_invalid');
+    return date;
+  }
+
+  /// 新建（进行中，排到最后）。[startedDate] = 今天的逻辑日（App 按当前时区与日界线算）。
+  Future<(String, TimeUndo)> create(String name, {String note = '', required int color, required String startedDate}) => s.tx(() async {
+        final n = await _name(name), d = _day(startedDate), id = s.newId();
+        if (color < 0xFF000000 || color > 0xFFFFFFFF) throw CommandRejected('color_invalid');
+        final order = (await s.q('SELECT coalesce(max(sort_order), -1) + 1 AS o FROM big_events')).single['o'] as int;
+        await s.x(
+          'INSERT INTO big_events (id, name, note, status, started_date, color_argb, sort_order, created_utc_ms, updated_utc_ms) '
+          "VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)",
+          [id, n, _note(note), d, color, order, s.now, s.now],
+        );
+        return (id, TimeUndo('event_create', [insertedRow('big_events', {'id': id})]));
+      });
+
+  /// 改名、改说明（不传的不改）；都没变时返回 null。
+  Future<TimeUndo?> edit(String id, {required int expectedRevision, String? name, String? note}) => s.tx(() async {
+        final old = await _event(id, expectedRevision);
+        final after = {if (name != null) 'name': await _name(name, except: id), if (note != null) 'note': _note(note)};
+        if (after.entries.every((e) => old[e.key] == e.value)) return null;
+        return TimeUndo('event_update', [await writeRow(s, 'big_events', {'id': id}, after, old)]);
+      });
+
+  /// 结束：只能结束进行中的；结束日不早于开始日。
+  Future<TimeUndo> end(String id, {required int expectedRevision, required String date}) => s.tx(() async {
+        final old = await _event(id, expectedRevision), d = _day(date);
+        if (old['status'] != 'active') throw CommandRejected('not_active');
+        if (d.compareTo(old['started_date'] as String) < 0) throw CommandRejected('end_before_start');
+        return TimeUndo('event_update', [await writeRow(s, 'big_events', {'id': id}, {'status': 'ended', 'ended_date': d}, old)]);
+      });
+
+  /// 重新开始：已结束 → 进行中，结束日清空。
+  Future<TimeUndo> reopen(String id, {required int expectedRevision}) => s.tx(() async {
+        final old = await _event(id, expectedRevision);
+        if (old['status'] != 'ended') throw CommandRejected('not_ended');
+        return TimeUndo('event_update', [await writeRow(s, 'big_events', {'id': id}, {'status': 'active', 'ended_date': null}, old)]);
+      });
+
+  /// 软删：不显示、名字可再用；时间块与卡片关联原样保留（撤销时原样回来）。
+  Future<TimeUndo> delete(String id, {required int expectedRevision}) => s.tx(() async {
+        final old = await _event(id, expectedRevision);
+        return TimeUndo('event_delete', [await writeRow(s, 'big_events', {'id': id}, {'deleted_utc_ms': s.now}, old)]);
+      });
+
+  /// 上移（-1）或下移（+1）：与相邻的未删除大事交换顺序；已在头尾时返回 null。
+  Future<TimeUndo?> move(String id, int delta) => s.tx(() async {
+        final list = await s.q('SELECT * FROM big_events WHERE deleted_utc_ms IS NULL ORDER BY sort_order, id');
+        final i = list.indexWhere((r) => r['id'] == id), j = i + delta.sign;
+        if (i < 0) throw CommandRejected('not_found');
+        if (j < 0 || j >= list.length) return null;
+        final a = list[i], b = list[j];
+        return TimeUndo('event_move', [
+          await writeRow(s, 'big_events', {'id': id}, {'sort_order': b['sort_order']}, a),
+          await writeRow(s, 'big_events', {'id': b['id']}, {'sort_order': a['sort_order']}, b),
+        ]);
+      });
+
+  /// 把卡片移出大事：linked → removed（永久保留，第 6 步 AI 不再挂；source 不变）。
+  Future<TimeUndo> removeCard(String cardId, String bigEventId, {required int expectedRevision}) => s.tx(() async {
+        final key = {'card_id': cardId, 'big_event_id': bigEventId};
+        final old = (await s.q('SELECT * FROM card_event_links WHERE card_id=? AND big_event_id=?', [cardId, bigEventId])).firstOrNull;
+        if (old == null || old['state'] != 'linked') throw CommandRejected('not_found');
+        if (old['revision'] != expectedRevision) throw CommandRejected('stale');
+        await _event(bigEventId, null);
+        return TimeUndo('link_remove', [await writeRow(s, 'card_event_links', key, {'state': 'removed'}, old)]);
+      });
+
+  /// 撤销刚才那一步：涉及的行必须没再改过（否则 later_changes）；名字已被别的大事占用 → name_taken；
+  /// 撤销新建时已有块或卡片挂着它 → in_use（不偷偷解除关联）。
+  Future<void> undo(TimeUndo u) => runUndo(s, u, () async {
+        for (final r in u.rows) {
+          if (!await unchangedSince(s, r)) throw CommandRejected('later_changes');
+        }
+        final head = u.rows.first, id = head.key['id'];
+        switch (u.kind) {
+          case 'event_create':
+            final used = await s.q("SELECT 1 FROM time_blocks WHERE big_event_id=? AND deleted_utc_ms IS NULL "
+                "UNION ALL SELECT 1 FROM card_event_links WHERE big_event_id=? AND state='linked' LIMIT 1", [id, id]);
+            if (used.isNotEmpty) throw CommandRejected('in_use');
+            await putRow(s, head, {'deleted_utc_ms': s.now});
+          case 'event_update':
+            if (head.before['name'] case final String n when await _nameTaken(n, except: id as String)) throw CommandRejected('name_taken');
+            await putRow(s, head, head.before);
+          case 'event_delete':
+            final name = (await currentRow(s, head))!['name'] as String;
+            if (await _nameTaken(name, except: id as String)) throw CommandRejected('name_taken');
+            await putRow(s, head, {'deleted_utc_ms': null});
+          case 'event_move' || 'link_remove':
+            for (final r in u.rows) {
+              await putRow(s, r, r.before);
+            }
+          default:
+            throw StateError(u.kind);
+        }
+      });
+}

@@ -112,7 +112,7 @@ void main() {
       '补一段时间块，改它，再删掉并撤销删除': () async {
         final start = DateTime.utc(2026, 11, 14, 1).millisecondsSinceEpoch; // 上海 9:00
         final (id, _) = await time.createBlock(title: '写论文', categoryId: 'tc-study', startUtcMs: start, endUtcMs: start + 5400000, tz: 'Asia/Shanghai');
-        await time.updateBlock(id, title: '写论文第三章', categoryId: 'tc-study', startUtcMs: start, endUtcMs: start + 7200000);
+        await time.updateBlock(id, title: '写论文第三章', categoryId: 'tc-study', startUtcMs: start, endUtcMs: start + 7200000, bigEventId: null);
         blockUndo = await time.deleteBlock(id);
         await time.undo(blockUndo);
       },

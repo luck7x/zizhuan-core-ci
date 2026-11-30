@@ -1,21 +1,17 @@
 // 时间块与分类的写入命令（docs/time-blocks-plan §2.3）：校验、revision、撤销凭据、清理。
-// 不接入 command_log / undo.dart（那套服务识别结果的人工更正与人物、事件线命令）；撤销用这里返回的凭据，配合全局撤销条。
+// 不接入 command_log / undo.dart（那套服务识别结果的人工更正与人物、事件线命令）；撤销用这里返回的凭据（receipt.dart），配合全局撤销条。
+// 块可以属于一件大事（docs/milestones-plan.md §4.2）：关联没变时不检查目标，变了时新目标必须是未删、进行中的大事。
 import 'package:characters/characters.dart';
 
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/commands/command_log.dart';
+import 'receipt.dart';
+
+export 'receipt.dart' show TimeUndo;
 
 const _step = 300000; // 5 分钟
 const _maxSpan = 86400000; // 24 小时
 const _purgeAfter = 30 * 86400000;
-
-/// 一次操作的撤销凭据：记下操作后每行的 revision 和改动前的字段。用过即作废。
-class TimeUndo {
-  TimeUndo._(this.kind, this.rows);
-  final String kind; // block_create / block_update / block_delete / cat_create / cat_update / cat_move / cat_delete
-  final List<({String table, String id, int revision, Map<String, Object?> before})> rows;
-  bool _used = false;
-}
 
 class TimeCommands {
   TimeCommands(this.s);
@@ -31,8 +27,9 @@ class TimeCommands {
   Future<bool> _liveCategory(String id) async =>
       (await s.q('SELECT 1 FROM time_categories WHERE id=? AND deleted_utc_ms IS NULL', [id])).isNotEmpty;
 
-  /// 校验并规整块的字段；不合法抛 CommandRejected（原因见 App 的提示文字）。
-  Future<Map<String, Object?>> _blockFields(String title, String? categoryId, int start, int end, String note) async {
+  /// 校验并规整块的字段；不合法抛 CommandRejected（原因见 App 的提示文字）。[oldBigEventId]：编辑前的关联（新建为 null）。
+  Future<Map<String, Object?>> _blockFields(String title, String? categoryId, int start, int end, String note, String? bigEventId,
+      {String? oldBigEventId}) async {
     final t = title.trim(), n = note.trim();
     if (start % _step != 0 || end % _step != 0) throw CommandRejected('not_aligned');
     if (end <= start) throw CommandRejected('end_before_start');
@@ -40,7 +37,11 @@ class TimeCommands {
     if (t.characters.length > 40) throw CommandRejected('title_too_long');
     if (n.characters.length > 500) throw CommandRejected('note_too_long');
     if (categoryId != null && !await _liveCategory(categoryId)) throw CommandRejected('category_missing');
-    return {'title': t, 'category_id': categoryId, 'start_utc_ms': start, 'end_utc_ms': end, 'note': n};
+    if (bigEventId != null && bigEventId != oldBigEventId &&
+        (await s.q("SELECT 1 FROM big_events WHERE id=? AND deleted_utc_ms IS NULL AND status='active'", [bigEventId])).isEmpty) {
+      throw CommandRejected('big_event_unavailable');
+    }
+    return {'title': t, 'category_id': categoryId, 'start_utc_ms': start, 'end_utc_ms': end, 'note': n, 'big_event_id': bigEventId};
   }
 
   Future<String> _name(String name, {String? except}) async {
@@ -57,34 +58,29 @@ class TimeCommands {
     return argb;
   }
 
-  Future<TimeUndo> _write(String kind, String table, String id, Map<String, Object?> after, Row old) async {
-    final changed = {for (final e in after.entries) if (old[e.key] != e.value) e.key: e.value};
-    final rev = (old['revision'] as int) + 1;
-    await s.x('UPDATE $table SET ${[for (final k in changed.keys) '$k=?'].join(', ')}${changed.isEmpty ? '' : ', '}'
-        'revision=?, updated_utc_ms=? WHERE id=?', [...changed.values, rev, s.now, id]);
-    return TimeUndo._(kind, [(table: table, id: id, revision: rev, before: {for (final k in changed.keys) k: old[k]})]);
-  }
+  Future<TimeUndo> _write(String kind, String table, String id, Map<String, Object?> after, Row old) async =>
+      TimeUndo(kind, [await writeRow(s, table, {'id': id}, after, old)]);
 
   // ---------------------------------------------------------------- 时间块
 
   Future<(String, TimeUndo)> createBlock({required String title, String? categoryId, required int startUtcMs, required int endUtcMs,
-          String note = '', required String tz}) =>
+          String note = '', required String tz, String? bigEventId}) =>
       s.tx(() async {
-        final f = await _blockFields(title, categoryId, startUtcMs, endUtcMs, note), id = s.newId();
+        final f = await _blockFields(title, categoryId, startUtcMs, endUtcMs, note, bigEventId), id = s.newId();
         await s.x(
-          'INSERT INTO time_blocks (id, title, category_id, start_utc_ms, end_utc_ms, tz, note, created_utc_ms, updated_utc_ms) '
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [id, f['title'], f['category_id'], f['start_utc_ms'], f['end_utc_ms'], tz, f['note'], s.now, s.now],
+          'INSERT INTO time_blocks (id, title, category_id, start_utc_ms, end_utc_ms, tz, note, big_event_id, created_utc_ms, updated_utc_ms) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [id, f['title'], f['category_id'], f['start_utc_ms'], f['end_utc_ms'], tz, f['note'], f['big_event_id'], s.now, s.now],
         );
-        return (id, TimeUndo._('block_create', [(table: 'time_blocks', id: id, revision: 1, before: const <String, Object?>{})]));
+        return (id, TimeUndo('block_create', [insertedRow('time_blocks', {'id': id})]));
       });
 
-  /// 保存编辑面板；字段都没变时返回 null（不写库、不出撤销条）。
+  /// 保存编辑面板；字段都没变时返回 null（不写库、不出撤销条）。[bigEventId] 是保存后的值（面板原样传回未改的关联）。
   Future<TimeUndo?> updateBlock(String id, {required String title, String? categoryId, required int startUtcMs, required int endUtcMs,
-          String note = ''}) =>
+          String note = '', required String? bigEventId}) =>
       s.tx(() async {
         final old = await _row('time_blocks', id);
-        final f = await _blockFields(title, categoryId, startUtcMs, endUtcMs, note);
+        final f = await _blockFields(title, categoryId, startUtcMs, endUtcMs, note, bigEventId, oldBigEventId: old['big_event_id'] as String?);
         if (f.entries.every((e) => old[e.key] == e.value)) return null;
         return _write('block_update', 'time_blocks', id, f, old);
       });
@@ -103,7 +99,7 @@ class TimeCommands {
           'INSERT INTO time_categories (id, name, color_argb, sort_order, created_utc_ms, updated_utc_ms) VALUES (?, ?, ?, ?, ?, ?)',
           [id, n, c, order, s.now, s.now],
         );
-        return (id, TimeUndo._('cat_create', [(table: 'time_categories', id: id, revision: 1, before: const <String, Object?>{})]));
+        return (id, TimeUndo('cat_create', [insertedRow('time_categories', {'id': id})]));
       });
 
   /// 改名或改色；都没变时返回 null。
@@ -123,7 +119,7 @@ class TimeCommands {
         final a = list[i], b = list[j];
         final ua = await _write('cat_move', 'time_categories', id, {'sort_order': b['sort_order']}, a);
         final ub = await _write('cat_move', 'time_categories', b['id'] as String, {'sort_order': a['sort_order']}, b);
-        return TimeUndo._('cat_move', [...ua.rows, ...ub.rows]);
+        return TimeUndo('cat_move', [...ua.rows, ...ub.rows]);
       });
 
   /// 用到这个分类的未删除块数（删除前提示"N 个时间块会变成未分类"）。
@@ -138,59 +134,52 @@ class TimeCommands {
         for (final b in await s.q('SELECT * FROM time_blocks WHERE category_id=? AND deleted_utc_ms IS NULL', [id])) {
           rows.addAll((await _write('cat_delete', 'time_blocks', b['id'] as String, {'category_id': null}, b)).rows);
         }
-        return TimeUndo._('cat_delete', rows);
+        return TimeUndo('cat_delete', rows);
       });
 
   // ---------------------------------------------------------------- 撤销
 
   /// 撤销刚才那一步：先核对这些行之后没再改过（revision 仍等于操作后的值），否则 later_changes；凭据只能用一次。
   /// 删除分类的撤销：分类本身必须没再改过；它名下的块只恢复"仍是未分类且没再改过"的那些。
-  Future<void> undo(TimeUndo u) => s.tx(() async {
-        if (u._used) throw CommandRejected('already_undone');
-        Future<Row?> now(String table, String id) async => (await s.q('SELECT * FROM $table WHERE id=?', [id])).firstOrNull;
-        final head = u.rows.first, cur = await now(head.table, head.id);
+  /// 块的大事关联保持原样恢复（大事软删后引用照留，docs/milestones-plan.md §3）。
+  Future<void> undo(TimeUndo u) => runUndo(s, u, () async {
+        final head = u.rows.first, cur = await currentRow(s, head);
         if (cur == null || cur['revision'] != head.revision) throw CommandRejected('later_changes');
-        Future<void> put(String table, String id, int rev, Map<String, Object?> v) => s.x(
-            'UPDATE $table SET ${[for (final k in v.keys) '$k=?'].join(', ')}, revision=?, updated_utc_ms=? WHERE id=?',
-            [...v.values, rev + 1, s.now, id]);
         switch (u.kind) {
           case 'block_create' || 'cat_create':
-            await put(head.table, head.id, head.revision, {'deleted_utc_ms': s.now});
+            await putRow(s, head, {'deleted_utc_ms': s.now});
           case 'block_update' || 'cat_update':
             if (head.before['name'] case final String n
-                when (await s.q('SELECT 1 FROM time_categories WHERE name=? AND deleted_utc_ms IS NULL AND id<>?', [n, head.id])).isNotEmpty) {
+                when (await s.q('SELECT 1 FROM time_categories WHERE name=? AND deleted_utc_ms IS NULL AND id<>?', [n, head.key['id']])).isNotEmpty) {
               throw CommandRejected('later_changes');
             }
             final before = {...head.before};
             if (before['category_id'] case final String c when !await _liveCategory(c)) before['category_id'] = null; // 原来的分类已被删
-            await put(head.table, head.id, head.revision, before);
+            await putRow(s, head, before);
           case 'cat_move':
             for (final r in u.rows) {
-              final c = await now(r.table, r.id);
-              if (c == null || c['revision'] != r.revision) throw CommandRejected('later_changes');
+              if (!await unchangedSince(s, r)) throw CommandRejected('later_changes');
             }
             for (final r in u.rows) {
-              await put(r.table, r.id, r.revision, r.before);
+              await putRow(s, r, r.before);
             }
           case 'block_delete':
             final cat = cur['category_id'] as String?;
-            await put(head.table, head.id, head.revision,
-                {'deleted_utc_ms': null, if (cat != null && !await _liveCategory(cat)) 'category_id': null});
+            await putRow(s, head, {'deleted_utc_ms': null, if (cat != null && !await _liveCategory(cat)) 'category_id': null});
           case 'cat_delete':
             if ((await s.q('SELECT 1 FROM time_categories WHERE name=? AND deleted_utc_ms IS NULL', [cur['name']])).isNotEmpty) {
               throw CommandRejected('later_changes');
             }
-            await put(head.table, head.id, head.revision, {'deleted_utc_ms': null});
+            await putRow(s, head, {'deleted_utc_ms': null});
             for (final r in u.rows.skip(1)) {
-              final b = await now(r.table, r.id);
+              final b = await currentRow(s, r); // 名下的块只恢复"仍是未分类且没再改过"的那些
               if (b != null && b['revision'] == r.revision && b['category_id'] == null && b['deleted_utc_ms'] == null) {
-                await put(r.table, r.id, r.revision, r.before);
+                await putRow(s, r, r.before);
               }
             }
           default:
             throw StateError(u.kind);
         }
-        u._used = true;
       });
 
   // ---------------------------------------------------------------- 清理
