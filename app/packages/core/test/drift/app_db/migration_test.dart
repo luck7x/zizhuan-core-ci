@@ -18,6 +18,7 @@ import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
 import 'generated/schema_v9.dart' as v9;
+import 'generated/schema_v10.dart' as v10;
 
 void main() {
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
@@ -257,6 +258,30 @@ void main() {
         'day_scene_overrides_same_day_insert', 'day_scene_overrides_same_day_update', 'day_scenes_date_fixed',
         'day_scenes_publish_same_day_insert', 'day_scenes_publish_same_day_update',
       ]);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v10 升级 v11：建出大事两张表（空）与索引，时间块加 big_event_id 列（旧块为空）；旧数据逐行保留', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(10);
+    final old = v10.DatabaseAtV10(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    await old.customStatement("INSERT INTO time_blocks (id, title, start_utc_ms, end_utc_ms, tz, created_utc_ms, updated_utc_ms) "
+        "VALUES ('b1', '写论文', 1800000000000, 1800003600000, 'Asia/Shanghai', 1, 1)");
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 11);
+      for (final t in tables) {
+        final rows = await tableRows(db, t);
+        expect(t == 'time_blocks' ? [for (final r in rows) {...r}..remove('big_event_id')] : rows, before[t], reason: t);
+      }
+      expect([for (final r in await tableRows(db, 'time_blocks')) r['big_event_id']], [null]);
+      for (final t in ['big_events', 'card_event_links']) { expect(await tableRows(db, t), isEmpty, reason: t); }
+      expect([for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type='index' AND name IN "
+          "('big_events_name','card_event_links_event','time_blocks_big_event') ORDER BY name").get()) r.data['name']],
+          ['big_events_name', 'card_event_links_event', 'time_blocks_big_event']);
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });

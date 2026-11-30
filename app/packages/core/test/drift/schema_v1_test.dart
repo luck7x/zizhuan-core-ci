@@ -116,6 +116,11 @@ void main() {
           'trigger:day_scenes_date_fixed',
           'trigger:day_scenes_publish_same_day_insert',
           'trigger:day_scenes_publish_same_day_update',
+          'table:big_events', // v11：大事
+          'index:big_events_name',
+          'table:card_event_links',
+          'index:card_event_links_event',
+          'index:time_blocks_big_event',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

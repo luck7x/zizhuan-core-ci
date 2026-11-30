@@ -31,7 +31,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 10;
+  static const currentSchemaVersion = 11;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -128,6 +128,15 @@ class AppDb extends _$AppDb {
             schema.dayScenesPublishSameDayInsert, schema.dayScenesPublishSameDayUpdate]) {
           await m.createTrigger(t);
         }
+      },
+      from10To11: (m, schema) async {
+        // 大事（docs/milestones-plan.md §3，M1）：只建表、加列；旧事件线的迁移在 v11 → v12（M2）
+        await m.createTable(schema.bigEvents);
+        await m.createIndex(schema.bigEventsName);
+        await m.createTable(schema.cardEventLinks);
+        await m.createIndex(schema.cardEventLinksEvent);
+        await m.addColumn(schema.timeBlocks, schema.timeBlocks.bigEventId);
+        await m.createIndex(schema.timeBlocksBigEvent);
       },
     ),
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）

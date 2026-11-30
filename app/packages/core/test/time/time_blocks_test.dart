@@ -43,14 +43,14 @@ void main() {
 
   test('修改：没变返回 null；撤销写回旧值；之后又改过就撤销不了；凭据只能用一次', () async {
     final (id, _) = await t.createBlock(title: '开会', startUtcMs: at(1), endUtcMs: at(2), tz: 'Asia/Shanghai');
-    expect(await t.updateBlock(id, title: '开会', startUtcMs: at(1), endUtcMs: at(2)), isNull);
-    final u = (await t.updateBlock(id, title: '开会', categoryId: 'tc-work', startUtcMs: at(1), endUtcMs: at(3)))!;
+    expect(await t.updateBlock(id, title: '开会', startUtcMs: at(1), endUtcMs: at(2), bigEventId: null), isNull);
+    final u = (await t.updateBlock(id, title: '开会', categoryId: 'tc-work', startUtcMs: at(1), endUtcMs: at(3), bigEventId: null))!;
     await t.undo(u);
     final b = await block(id);
     expect([b['category_id'], b['end_utc_ms'], b['revision']], [null, at(2), 3]);
     expect(t.undo(u), rejected('already_undone'));
-    final u2 = (await t.updateBlock(id, title: '周会', startUtcMs: at(1), endUtcMs: at(2)))!;
-    await t.updateBlock(id, title: '周会改', startUtcMs: at(1), endUtcMs: at(2));
+    final u2 = (await t.updateBlock(id, title: '周会', startUtcMs: at(1), endUtcMs: at(2), bigEventId: null))!;
+    await t.updateBlock(id, title: '周会改', startUtcMs: at(1), endUtcMs: at(2), bigEventId: null);
     expect(t.undo(u2), rejected('later_changes'));
     expect((await block(id))['title'], '周会改');
   });
@@ -92,7 +92,7 @@ void main() {
     expect(await t.blocksUsing('tc-work'), 2);
     final u = await t.deleteCategory('tc-work');
     expect([(await block(a))['category_id'], (await block(b))['category_id'], await t.blocksUsing('tc-work')], [null, null, 0]);
-    await t.updateBlock(b, title: 'b', categoryId: 'tc-study', startUtcMs: at(3), endUtcMs: at(4));
+    await t.updateBlock(b, title: 'b', categoryId: 'tc-study', startUtcMs: at(3), endUtcMs: at(4), bigEventId: null);
     await t.undo(u);
     expect([(await cat('tc-work'))['deleted_utc_ms'], (await block(a))['category_id'], (await block(b))['category_id']], [null, 'tc-work', 'tc-study']);
   });
