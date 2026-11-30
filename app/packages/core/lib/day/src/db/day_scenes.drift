@@ -1,0 +1,104 @@
+-- 全天整理 v2 的条目与人工层（docs/day-layer-plan.md §4.1，schema v10）。
+-- 发布记录 → 条目（id 跨重跑稳定，§4.2）→ 来源 / 人物关联；人工层跟随条目身份，锚点只用于核对（§4.3）。
+-- 行类名加 Row 后缀（避免与 App 的界面类重名）。JSON 列的元素格式由 day 的写入函数校验（scenes/scene_overrides.dart、people 的人物引用），这里的 CHECK 只是兜底。
+import '../../../infra/src/db/schema.drift';
+
+CREATE TABLE day_publishes (
+  id TEXT PRIMARY KEY,
+  logical_date TEXT NOT NULL,
+  format INTEGER NOT NULL CHECK (format = 2),
+  source_hash TEXT NOT NULL,
+  model TEXT,
+  job_id TEXT,
+  card_revisions_json TEXT NOT NULL CHECK (json_valid(card_revisions_json)),  -- 快照里每张卡的 {card_id: revision}
+  warnings_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(warnings_json)),
+  published_utc_ms INTEGER NOT NULL
+) AS DayPublishRow;
+CREATE INDEX day_publishes_date ON day_publishes (logical_date, published_utc_ms);
+
+CREATE TABLE day_scenes (
+  id TEXT PRIMARY KEY,
+  logical_date TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('timeline', 'backstory', 'plan', 'reflection', 'others')),
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  title TEXT NOT NULL CHECK (length(title) > 0),              -- AI 原值，每次继承都更新；显示值看人工层
+  time_json TEXT NOT NULL CHECK (json_valid(time_json)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),  -- 每次被发布改动 +1；场景编辑命令核对它
+  publish_id TEXT NOT NULL REFERENCES day_publishes(id),
+  state TEXT NOT NULL CHECK (state IN ('active', 'gone')),
+  gone_since_utc_ms INTEGER,
+  CHECK ((state = 'gone') = (gone_since_utc_ms IS NOT NULL))
+) AS DaySceneRow;
+CREATE INDEX day_scenes_date ON day_scenes (logical_date, state, kind, ordinal);
+CREATE INDEX day_scenes_publish ON day_scenes (publish_id);
+
+CREATE TABLE day_scene_sources (
+  scene_id TEXT NOT NULL REFERENCES day_scenes(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  card_revision INTEGER NOT NULL CHECK (card_revision >= 1),
+  span_start INTEGER NOT NULL CHECK (span_start >= 0),
+  span_end INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'ok' CHECK (state IN ('ok', 'stale')),  -- stale：正文改后搬不动，或卡片移到别的日子
+  CHECK (span_end > span_start),
+  PRIMARY KEY (scene_id, card_id, span_start)
+) AS DaySceneSourceRow;
+CREATE INDEX day_scene_sources_card ON day_scene_sources (card_id);
+
+CREATE TABLE day_scene_people (
+  scene_id TEXT NOT NULL REFERENCES day_scenes(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  refs_json TEXT NOT NULL CHECK (json_valid(refs_json) AND json_array_length(refs_json) > 0),  -- 人物引用 [{card, card_revision, selectors, person_id | pending, surface}]
+  role TEXT NOT NULL CHECK (role IN ('with', 'mentioned', 'subject')),
+  PRIMARY KEY (scene_id, ordinal)
+) AS DayScenePersonRow;
+
+CREATE TABLE day_scene_overrides (
+  id TEXT PRIMARY KEY,
+  logical_date TEXT NOT NULL,
+  scene_id TEXT NOT NULL REFERENCES day_scenes(id),           -- gone 只是状态；有未撤销覆盖的条目不清理，清理前先删已撤销的覆盖
+  base_scene_revision INTEGER NOT NULL CHECK (base_scene_revision >= 1),
+  anchor_json TEXT NOT NULL CHECK (json_valid(anchor_json)),  -- 创建时条目的来源 [{card_id, card_revision, span_start, span_end, text, before, after}]
+  operation TEXT NOT NULL CHECK (operation IN ('hide', 'set_title', 'set_people')),
+  value_json TEXT CHECK (value_json IS NULL OR json_valid(value_json)),
+  remap_state TEXT NOT NULL CHECK (remap_state IN ('ok', 'needs_review', 'orphaned')),
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER,
+  created_utc_ms INTEGER NOT NULL,
+  CHECK ((operation = 'hide') = (value_json IS NULL)),
+  CHECK (revoked_by_command_id IS NULL OR revoked_utc_ms IS NOT NULL)  -- 作废者被命令日志清理置空时，作废时刻仍在
+) AS DaySceneOverrideRow;
+CREATE INDEX day_scene_overrides_scene ON day_scene_overrides (scene_id) WHERE revoked_utc_ms IS NULL;
+CREATE INDEX day_scene_overrides_date ON day_scene_overrides (logical_date);
+CREATE INDEX day_scene_overrides_origin ON day_scene_overrides (origin_command_id);
+
+-- 同日：覆盖与条目同日、条目与发布同日；条目的日子建后不可改
+CREATE TRIGGER day_scene_overrides_same_day_insert BEFORE INSERT ON day_scene_overrides
+WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_scenes WHERE id = NEW.scene_id)
+BEGIN
+  SELECT RAISE(ABORT, 'day_scene_override_date');
+END;
+
+CREATE TRIGGER day_scene_overrides_same_day_update BEFORE UPDATE OF logical_date, scene_id ON day_scene_overrides
+WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_scenes WHERE id = NEW.scene_id)
+BEGIN
+  SELECT RAISE(ABORT, 'day_scene_override_date');
+END;
+
+CREATE TRIGGER day_scenes_date_fixed BEFORE UPDATE OF logical_date ON day_scenes
+WHEN NEW.logical_date IS NOT OLD.logical_date
+BEGIN
+  SELECT RAISE(ABORT, 'day_scene_date_fixed');
+END;
+
+CREATE TRIGGER day_scenes_publish_same_day_insert BEFORE INSERT ON day_scenes
+WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = NEW.publish_id)
+BEGIN
+  SELECT RAISE(ABORT, 'day_scene_publish_date');
+END;
+
+CREATE TRIGGER day_scenes_publish_same_day_update BEFORE UPDATE OF publish_id ON day_scenes
+WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = NEW.publish_id)
+BEGIN
+  SELECT RAISE(ABORT, 'day_scene_publish_date');
+END;
