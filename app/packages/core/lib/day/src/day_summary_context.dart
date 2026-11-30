@@ -1,4 +1,6 @@
 // 全天整理的输入快照（docs/m3-day-summary-plan §3）：这一天的卡片原文、小句、人物名单。每次尝试固定一份，之后只用它。
+import 'dart:convert';
+
 import '../../base/src/clauses.dart';
 import '../../base/src/logical_day.dart';
 import '../../cards/src/day_cards.dart';
@@ -85,7 +87,7 @@ Future<DayInput?> readDayInput(Store s, String date) async {
   ];
   final key = {for (final c in cards) c.id: c.key};
   final ms = await s.q(
-    'SELECT m.card_id, m.person_id, m.pending_key AS pending_person_key, m.surface, m.descriptor, p.display_name '
+    'SELECT m.card_id, m.card_revision, m.selectors, m.person_id, m.pending_key AS pending_person_key, m.surface, m.descriptor, p.display_name '
     'FROM card_people m JOIN cards c ON c.id = m.card_id AND m.card_revision = c.revision '
     'LEFT JOIN people p ON p.id = m.person_id '
     'WHERE c.id IN (${List.filled(cards.length, '?').join(',')}) AND COALESCE(p.is_self, 0) = 0 '
@@ -105,7 +107,9 @@ Future<DayInput?> readDayInput(Store s, String date) async {
         g.map((m) => m['descriptor'] as String?).firstWhere((x) => x != null && x.isNotEmpty, orElse: () => null),
         [
           for (final m in {for (final m in g) '${m['card_id']}|${m['person_id'] ?? m['pending_person_key']}|${m['surface']}': m}.values)
-            {'card': m['card_id'], if (m['person_id'] != null) 'person_id': m['person_id'] else 'pending': m['pending_person_key'], 'surface': m['surface']},
+            // 人物引用（docs/day-layer-plan.md §4.8）：带出处版本与定位签名，v2 发布的条目人物关联直接用它
+            {'card': m['card_id'], 'card_revision': m['card_revision'], 'selectors': jsonDecode(m['selectors'] as String),
+              if (m['person_id'] != null) 'person_id': m['person_id'] else 'pending': m['pending_person_key'], 'surface': m['surface']},
         ],
         pendingIn: g.first['person_id'] == null ? key[g.first['card_id']] : null,
       ),
