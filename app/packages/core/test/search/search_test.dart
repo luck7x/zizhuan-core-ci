@@ -198,7 +198,8 @@ void main() {
         [s.now],
       );
       await s.x(
-        "INSERT INTO mentions(id,event_key,person_id,surface,descriptor,role,source) VALUES ('m',?,'p','乔宁','','participant','user')",
+        "INSERT INTO card_people(id,card_id,card_revision,run_id,segment,evidence_key,person_id,surface,descriptor,role,source) "
+        "SELECT 'm',card_id,source_revision,source_run_id,ordinal,event_key,'p','乔宁','','participant','user' FROM events WHERE event_key=?",
         [await key(card)],
       );
     });

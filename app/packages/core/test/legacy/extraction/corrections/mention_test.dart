@@ -51,8 +51,8 @@ void main() {
   Future<String> simple() => publish('小张来了。', extraction('小张来了。', [person('p', '小张')], [[mention('p')]]));
   Future<Row> card(String c) async => (await s.q('SELECT * FROM cards WHERE id=?', [c])).single;
   Future<List<Row>> events(String c) => s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal', [c]);
-  Future<List<Row>> mentions(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_person_key, m.role, m.surface, m.descriptor, m.source '
-      'FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY e.ordinal, m.surface, m.person_id', [c]);
+  Future<List<Row>> mentions(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_key AS pending_person_key, m.role, m.surface, m.descriptor, m.source '
+      'FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY e.ordinal, m.surface, m.person_id', [c]);
   Future<List<Row>> pending(String c) => s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY id', [c]);
   Future<List<Row>> overrides(String c) => s.q("SELECT * FROM card_person_overrides WHERE card_id=? AND target_kind IN ('mention','mention_add') ORDER BY created_utc_ms, id", [c]);
   Future<void> addPerson(String id) => s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, '人物$id', s.now]);
@@ -124,7 +124,7 @@ void main() {
     await change(c, 'person:P', personId: 'Q');
     await add(c, 'P', 'participant');
     expect((await mentions(c)).map((m) => m['person_id']).toSet(), {'P', 'Q'});
-    final projected = await s.q('SELECT person_id, selectors FROM mentions ORDER BY person_id');
+    final projected = await s.q('SELECT person_id, selectors FROM card_people ORDER BY person_id');
     expect((jsonDecode(projected.last['selectors'] as String) as List), ['add:$firstId']);
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
   });
@@ -135,7 +135,7 @@ void main() {
     final c = await publish(text, extraction(text, [person('a', '小张'), person('b', '小李')], [[mention('a'), mention('b')]]));
     await change(c, 'person:A', personId: 'B');
     expect(await mentions(c), hasLength(1));
-    expect(jsonDecode((await s.q('SELECT selectors FROM mentions')).single['selectors'] as String), ['alias:小张', 'alias:小李']);
+    expect(jsonDecode((await s.q('SELECT selectors FROM card_people')).single['selectors'] as String), ['alias:小张', 'alias:小李']);
     final modified = await change(c, 'person:B', role: 'participant');
     expect(await s.q('SELECT id FROM card_person_overrides WHERE origin_command_id=?', [modified]), hasLength(2));
     expect((await mentions(c)).single['role'], 'participant');
@@ -162,7 +162,7 @@ void main() {
     expect(await mentions(c), before);
     expect(await events(c), beforeEvents);
     expect(await pending(c), beforePending);
-    expect(await s.q('SELECT a.* FROM mention_spans a JOIN mentions m ON m.id=a.mention_id JOIN events e ON e.event_key=m.event_key WHERE e.card_id=?', [c]), isEmpty);
+    expect(await s.q('SELECT a.* FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j) a JOIN card_people m ON m.id=a.mention_id JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?', [c]), isEmpty);
     expect(await card(c), beforeCard);
     expect((await mentions(other)).single['person_id'], 'P');
     expect((await s.q('SELECT undone_utc_ms FROM command_log WHERE id=?', [otherCommand])).single['undone_utc_ms'], isNull);
@@ -201,7 +201,7 @@ void main() {
         await change(c, 'alias:小李', role: 'participant');
         expect((await mentions(c)).single['role'], 'participant');
       }
-      expect(jsonDecode((await s.q('SELECT selectors FROM mentions')).single['selectors'] as String), ['alias:小张', 'alias:小李']);
+      expect(jsonDecode((await s.q('SELECT selectors FROM card_people')).single['selectors'] as String), ['alias:小张', 'alias:小李']);
     });
   }
 
@@ -227,7 +227,7 @@ void main() {
     final o = (await overrides(c)).single;
     expect(jsonDecode(o['value_json'] as String), {'person_id': 'P'});
     expect([o['origin_command_id'], o['anchor_start'], o['anchor_end'], o['anchor_text']], [id, 0, 2, '小张']);
-    expect(await s.q('SELECT span_start, span_end FROM mention_spans ORDER BY span_start'), [{'span_start': 0, 'span_end': 2}, {'span_start': 3, 'span_end': 5}]);
+    expect(await s.q('SELECT span_start, span_end FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j) ORDER BY span_start'), [{'span_start': 0, 'span_end': 2}, {'span_start': 3, 'span_end': 5}]);
     expect((await pending(c)).single['state'], 'expired');
     expect((await s.q('SELECT kind, card_id FROM command_log')).single, {'kind': 'overrideMention', 'card_id': c});
   });
@@ -383,7 +383,7 @@ void main() {
     await change(c, 'person:P', role: 'participant');
     expect((await mentions(c)).single['role'], 'participant');
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
-    expect(await s.q('SELECT span_start, span_end FROM mention_spans ORDER BY span_start'), [{'span_start': 0, 'span_end': 2}, {'span_start': 3, 'span_end': 5}]);
+    expect(await s.q('SELECT span_start, span_end FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j) ORDER BY span_start'), [{'span_start': 0, 'span_end': 2}, {'span_start': 3, 'span_end': 5}]);
   });
 
   test('mention_add 0 匹配创建 user 提及；锚点是事件范围，未伪造整段人名位置；可撤销', () async {
@@ -393,7 +393,7 @@ void main() {
     expect((await mentions(c)).single, allOf(containsPair('person_id', 'P'), containsPair('role', 'participant'), containsPair('source', 'user')));
     final o = (await overrides(c)).single;
     expect([o['target_kind'], o['target_signature'], o['operation'], o['anchor_start'], o['anchor_end']], ['mention_add', 'person:P', 'add', 0, 4]);
-    expect(await s.q('SELECT * FROM mention_spans'), isEmpty);
+    expect(await s.q('SELECT * FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j)'), isEmpty);
     await UndoCommands(s).undo(id);
     expect(await mentions(c), isEmpty);
   });
@@ -406,7 +406,7 @@ void main() {
     expect(await mentions(c), hasLength(1));
     expect((await mentions(c)).single['role'], 'participant');
     expect((await mentions(c)).single['source'], 'user');
-    expect(await s.q('SELECT span_start, span_end FROM mention_spans'), [{'span_start': 0, 'span_end': 2}]);
+    expect(await s.q('SELECT span_start, span_end FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j)'), [{'span_start': 0, 'span_end': 2}]);
     await UndoCommands(s).undo(id);
     expect(await mentions(c), before);
   });

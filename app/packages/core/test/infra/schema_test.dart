@@ -39,7 +39,9 @@ void main() {
       .replaceFirst(
         "'day_summary','embed','suggest_threads'",
         "'day_summary','suggest_threads'",
-      );
+      )
+      // v9：mentions / mention_spans 删除（人物出现改读 card_people）
+      .replaceFirst(RegExp(r'CREATE TABLE mentions \([\s\S]*?CREATE TABLE mention_spans \([\s\S]*?\);\s*'), '');
   final v2Sql = File('lib/legacy/threads/src/db/thread_resolution.drift')
       .readAsStringSync()
       .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
@@ -75,7 +77,7 @@ void main() {
     final raw = sqlite3.openInMemory()..execute(currentSql);
     expect(
       _byName(raw.select(_master)).keys.where((k) => k.startsWith('table:')),
-      hasLength(37),
+      hasLength(35),
     );
     raw.execute(v2Sql);
     raw.execute(v3Sql);
@@ -87,7 +89,7 @@ void main() {
     raw.execute(cardPeopleSql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(59)); // v7：card_person_overrides；v8：card_people
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(57)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)

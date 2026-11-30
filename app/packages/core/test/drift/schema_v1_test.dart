@@ -41,6 +41,9 @@ void main() {
         final current = await _schema(currentDb),
             frozen = await _schema(frozenDb);
         frozen.remove('table:embeddings');
+        for (final name in ['table:mentions', 'index:mentions_event_person', 'index:mentions_event_pending', 'index:mentions_person', 'table:mention_spans']) {
+          expect(frozen.remove(name), isNotNull, reason: name); // v9：人物出现改读 card_people
+        }
         frozen['table:thread_suggestions'] = frozen['table:thread_suggestions']!
             .replaceFirst(
               RegExp(r'"?centroid"? BLOB,\s*', caseSensitive: false),

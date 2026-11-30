@@ -112,8 +112,8 @@ Future<SearchResults> searchAll(Store s, String query) => s.tx(() async {
       score: hit.score,
     ));
     for (final row in await s.q(
-      'SELECT DISTINCT e.card_id FROM mentions m '
-      'JOIN events e ON e.event_key=m.event_key JOIN cards c ON c.id=e.card_id '
+      'SELECT DISTINCT e.card_id FROM card_people m '
+      'JOIN events e ON e.event_key=m.evidence_key JOIN cards c ON c.id=e.card_id '
       'WHERE m.person_id=? AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision '
       'AND e.source_run_id=c.current_run_id',
       [hit.id],

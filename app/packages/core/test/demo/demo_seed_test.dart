@@ -77,7 +77,7 @@ void main() {
       expect(open.map((pending) => (jsonDecode(pending['payload_json'] as String) as Map)['alias']), unorderedEquals(['王姐']));
     }
     await expectPending();
-    expect(await s.q("SELECT * FROM mentions WHERE surface='同事'"), isEmpty);
+    expect(await s.q("SELECT * FROM card_people WHERE surface='同事'"), isEmpty);
     expect(await s.q("SELECT * FROM person_aliases WHERE alias='同事'"), isEmpty);
     expect(await s.q('SELECT event_key FROM events'), hasLength(53), reason: '一张双事件卡、一张三事件卡，其余单事件');
     expect(await s.q("SELECT event_key FROM events WHERE tense='planned' AND planned_for_date IS NOT NULL"), hasLength(2));
@@ -85,7 +85,7 @@ void main() {
     final mentionCard = cards.singleWhere((card) => (card['content'] as String).startsWith('食堂又换菜单了'));
     final timeCard = cards.singleWhere((card) => (card['content'] as String).startsWith('昨天晚上和小张'));
     Future<void> expectCorrections() async {
-      expect(await s.q('SELECT m.role, m.source FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=?', [mentionCard['id']]), [
+      expect(await s.q('SELECT m.role, m.source FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?', [mentionCard['id']]), [
         {'role': 'mentioned', 'source': 'user'},
       ]);
       expect(await s.q('SELECT occurrence_date, occurs_source, occurs_precision, occurs_start_utc_ms FROM events WHERE card_id=?', [timeCard['id']]), [
@@ -185,7 +185,7 @@ void main() {
     expect((await s.q('SELECT p.display_name FROM person_group_members m JOIN people p ON p.id=m.person_id WHERE m.group_id=? AND m.revoked_utc_ms IS NULL',[groups.single.id])).map((p)=>p['display_name']),unorderedEquals(['爸爸','妈妈','姐姐']));
     final roommate=(await readGroupSuggestions(s)).single;expect(roommate.name,'室友');
     expect((await s.q('SELECT display_name FROM people WHERE id IN (?,?,?)',roommate.personIds)).map((p)=>p['display_name']),unorderedEquals(['阿杰','大刘','小吴']));
-    expect(await s.q('SELECT e.event_key FROM mentions m JOIN events e ON e.event_key=m.event_key JOIN cards c ON c.id=e.card_id '
+    expect(await s.q('SELECT e.event_key FROM card_people m JOIN events e ON e.event_key=m.evidence_key JOIN cards c ON c.id=e.card_id '
       'WHERE m.person_id IN (?,?,?) AND c.input_utc_ms>=? GROUP BY e.event_key HAVING COUNT(DISTINCT m.person_id)=3',
       [...roommate.personIds,s.now-const Duration(days:14).inMilliseconds]),hasLength(2));
     final fields=await s.q("SELECT p.display_name,f.label,f.value,c.content,f.quote FROM person_field_suggestions f JOIN people p ON p.id=f.person_id JOIN cards c ON c.id=f.card_id WHERE f.state='open'");
@@ -195,7 +195,7 @@ void main() {
     final multi=(await s.q("SELECT id FROM cards WHERE content LIKE '现在大三上学期了%'")).single['id'];
     final events=await s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal',[multi]);expect(events,hasLength(3));
     expect(events.map((e)=>e['tense']),['ongoing','ongoing','past']);
-    expect((await s.q('SELECT e.ordinal,m.surface,m.role FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=?',[multi])),[{'ordinal':2,'surface':'大刘','role':'participant'}]);
+    expect((await s.q('SELECT e.ordinal,m.surface,m.role FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?',[multi])),[{'ordinal':2,'surface':'大刘','role':'participant'}]);
     expect((await s.q("SELECT e.ordinal,t.title FROM events e JOIN thread_event_links l ON l.event_key=e.event_key JOIN threads t ON t.id=l.thread_id WHERE e.card_id=? AND l.state='linked' ORDER BY e.ordinal",[multi])),[{'ordinal':0,'title':'课题实验'},{'ordinal':1,'title':'找实习'}]);
     expect(await s.q("SELECT event_key FROM events WHERE occurs_status='ambiguous'"),hasLength(1));
     expect(jsonDecode((await s.q("SELECT candidates_json FROM temporal_resolutions WHERE status='ambiguous'")).single['candidates_json'] as String),hasLength(2));

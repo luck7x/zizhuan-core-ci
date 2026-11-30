@@ -82,16 +82,16 @@ void main() {
   Future<void> rebuild(String card) => s.tx(() => rebuildProjection(s, card));
   Future<Map> projectionRows(String card) async => {
     'events': await s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal', [card]),
-    'mentions': await s.q('SELECT m.* FROM mentions m JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY m.id', [card]),
-    'mention_spans': await s.q('SELECT a.* FROM mention_spans a JOIN mentions m ON m.id=a.mention_id JOIN events e ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY a.mention_id, a.span_start', [card]),
+    'mentions': await s.q('SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY m.id', [card]),
+    'mention_spans': await s.q('SELECT a.* FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j) a JOIN card_people m ON m.id=a.mention_id JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY a.mention_id, a.span_start', [card]),
     'pending': await s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY id', [card]),
     'current_run': await s.q('SELECT current_run_id, projection_revision FROM cards WHERE id=?', [card]),
   };
   Future<List<Row>> pending() => s.q('SELECT * FROM pending_confirmations ORDER BY rowid');
-  Future<List<Row>> mentions() => s.q('SELECT e.ordinal, m.person_id, m.pending_person_key, m.role, m.surface, m.descriptor, m.source '
-      'FROM mentions m JOIN events e ON e.event_key=m.event_key ORDER BY e.ordinal, m.surface, m.descriptor');
-  Future<List<Row>> spans() => s.q('SELECT e.ordinal, a.span_start, a.span_end FROM mention_spans a JOIN mentions m ON m.id=a.mention_id '
-      'JOIN events e ON e.event_key=m.event_key ORDER BY e.ordinal, a.span_start');
+  Future<List<Row>> mentions() => s.q('SELECT e.ordinal, m.person_id, m.pending_key AS pending_person_key, m.role, m.surface, m.descriptor, m.source '
+      'FROM card_people m JOIN events e ON e.event_key=m.evidence_key ORDER BY e.ordinal, m.surface, m.descriptor');
+  Future<List<Row>> spans() => s.q('SELECT e.ordinal, a.span_start, a.span_end FROM (SELECT m0.id AS mention_id, j.value ->> 0 AS span_start, j.value ->> 1 AS span_end FROM card_people m0, json_each(m0.spans_json) j) a JOIN card_people m ON m.id=a.mention_id '
+      'JOIN events e ON e.event_key=m.evidence_key ORDER BY e.ordinal, a.span_start');
   Future<Map> savedExtract() async => jsonDecode((await s.q("SELECT payload_json FROM run_outputs WHERE stage='extract' ORDER BY rowid DESC LIMIT 1")).single['payload_json'] as String) as Map;
   Future<List> dropped() async => jsonDecode((await s.q("SELECT dropped_items_json FROM run_outputs WHERE stage='extract' ORDER BY rowid DESC LIMIT 1")).single['dropped_items_json'] as String) as List;
   Future<void> addPerson(String id, {String? into}) => s.x(
@@ -339,7 +339,7 @@ void main() {
       expect((await mentions()).single['person_id'], isNull);
       const together = '老师来了。小张来了。';
       final c2 = await publish(together, extraction(together, [person('t', '老师'), person('x', '小张')], [[mention('t')], [mention('x')]]));
-      expect(await s.q('SELECT ordinal, person_id FROM events e JOIN mentions m ON e.event_key=m.event_key WHERE e.card_id=? ORDER BY ordinal', [c2]), [
+      expect(await s.q('SELECT ordinal, person_id FROM events e JOIN card_people m ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY ordinal', [c2]), [
         {'ordinal': 0, 'person_id': 'T'}, {'ordinal': 1, 'person_id': 'X'},
       ]);
       expect((await pending()).single['card_id'], c1, reason: '别的卡出现 X 不会替本卡提供上下文');

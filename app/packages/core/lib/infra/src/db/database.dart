@@ -30,7 +30,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 8;
+  static const currentSchemaVersion = 9;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -108,6 +108,11 @@ class AppDb extends _$AppDb {
           await m.createIndex(i);
         }
         await backfillCardPeopleV8(m.database);
+      },
+      from8To9: (m, schema) async {
+        // 人物出现改读 card_people（docs/day-layer-plan.md D1）：mentions 只剩适配器派生，删表（先删引用它的 mention_spans）
+        await m.deleteTable('mention_spans');
+        await m.deleteTable('mentions');
       },
     ),
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）

@@ -190,7 +190,7 @@ Future<int> seedDemo(
     ids[mentionIndex],
   ])).single;
   final mention = (await demo.q(
-    'SELECT e.event_key, m.selectors FROM events e JOIN mentions m ON m.event_key=e.event_key WHERE e.card_id=?',
+    'SELECT e.event_key, m.selectors FROM events e JOIN card_people m ON m.evidence_key=e.event_key WHERE e.card_id=?',
     [mentionCard['id']],
   )).single;
   final corrections = CorrectionCommands(demo);

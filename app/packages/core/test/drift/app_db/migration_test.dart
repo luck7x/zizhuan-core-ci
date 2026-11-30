@@ -166,6 +166,81 @@ void main() {
     } finally { await db.close(); }
   });
 
+  // 人物出现改读 card_people（docs/day-layer-plan.md D1）：v9 删 mentions / mention_spans
+  const mentionRows = [
+    "INSERT INTO analysis_runs (id,card_id,card_revision,generation,config_hash,content_sha256,stages_json,started_utc_ms) VALUES ('r1','c1',1,1,'','','{}',1)",
+    'INSERT INTO event_identities (event_key,card_id,anchor_revision,anchor_start,anchor_end,anchor_text,anchor_before,anchor_after,state,created_utc_ms) '
+        "VALUES ('e1','c1',1,0,7,'晚上跟小张吃饭','','','active',1)",
+    'INSERT INTO events (event_key,card_id,source_revision,source_run_id,ordinal,span_start,span_end,summary,tense,occurs_precision,occurs_status,occurs_source,sort_utc_ms) '
+        "VALUES ('e1','c1',1,'r1',0,0,7,'吃饭','past','unknown','none','default_input',1)",
+    'INSERT INTO mentions (id,event_key,person_id,pending_person_key,role,surface,descriptor,source,selectors) VALUES '
+        "('m1','e1','p1',NULL,'participant','小张','','user','[\"alias:小张\"]'), ('m2','e1',NULL,'k-wang','mentioned','小王','同事','ai','[\"alias:小王\"]')",
+    "INSERT INTO mention_spans (mention_id,span_start,span_end) VALUES ('m1',5,7), ('m1',3,5)",
+  ];
+  Future<List<Map<String, Object?>>> tableRows(GeneratedDatabase db, String table) async => [
+        for (final r in await db.customSelect(table == 'settings' ? "SELECT * FROM settings WHERE name<>'search_index_version' ORDER BY rowid" : 'SELECT * FROM "$table" ORDER BY rowid').get()) r.data,
+      ];
+  Future<List<String>> keptTables(GeneratedDatabase db) async => [
+        for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB 'search_index*' "
+            "AND name<>'search_dirty' AND name NOT IN ('mentions','mention_spans') ORDER BY name").get())
+          r.data['name'] as String,
+      ];
+  Future<List<Object?>> droppedObjects(GeneratedDatabase db) async =>
+      [for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE name IN ('mentions','mention_spans') OR name GLOB 'mentions_*'").get()) r.data['name']];
+
+  test('v8 升级 v9：删 mentions / mention_spans（含已有行与索引），card_people 与其余表逐行保留', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(8);
+    final old = v8.DatabaseAtV8(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    for (final statement in mentionRows) { await old.customStatement(statement); }
+    await old.customStatement('INSERT INTO card_people (id,card_id,card_revision,run_id,segment,segment_start,segment_end,evidence_key,person_id,pending_key,role,surface,descriptor,source,selectors,spans_json) '
+        "VALUES ('m1','c1',1,'r1',0,0,7,'e1','p1',NULL,'participant','小张','','user','[\"alias:小张\"]','[[3,5],[5,7]]')");
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)};
+    expect(before['card_people'], hasLength(1));
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 9);
+      expect(await droppedObjects(db), isEmpty);
+      expect(await keptTables(db), tables);
+      for (final t in tables) { expect(await tableRows(db, t), before[t], reason: t); }
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v7 升级到当前版本：mentions 先经 v8 原样回填进 card_people，再在 v9 删除', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(7);
+    final old = v7.DatabaseAtV7(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    for (final statement in mentionRows) { await old.customStatement(statement); }
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, AppDb.currentSchemaVersion);
+      expect(await droppedObjects(db), isEmpty);
+      expect([for (final r in await db.customSelect('SELECT id, evidence_key, person_id, pending_key, role, surface, spans_json FROM card_people ORDER BY rowid').get()) r.data], [
+        {'id': 'm1', 'evidence_key': 'e1', 'person_id': 'p1', 'pending_key': null, 'role': 'participant', 'surface': '小张', 'spans_json': '[[3,5],[5,7]]'},
+        {'id': 'm2', 'evidence_key': 'e1', 'person_id': null, 'pending_key': 'k-wang', 'role': 'mentioned', 'surface': '小王', 'spans_json': '[]'},
+      ]);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v1 升级到当前版本：整条升级链通过校验，样例数据逐行保留，旧表不复活', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(1);
+    final old = v1.DatabaseAtV1(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    final tables = [for (final t in await keptTables(old)) if (t != 'embeddings') t], before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, AppDb.currentSchemaVersion);
+      expect(await droppedObjects(db), isEmpty);
+      for (final t in tables) { expect(await tableRows(db, t), before[t], reason: t); }
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
   // 时间块（docs/time-blocks-plan §2.1）：预设分类只在建库和升级到 v5 时写一次
   Future<List<String>> presets(AppDb db) async =>
       [for (final r in await db.customSelect('SELECT preset_key FROM time_categories WHERE deleted_utc_ms IS NULL ORDER BY sort_order').get()) r.data['preset_key'] as String];
