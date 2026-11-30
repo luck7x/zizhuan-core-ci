@@ -1,9 +1,9 @@
 // 全天整理的执行者（docs/m3-day-summary-plan §5.5）：领取 → 指纹核对 → 快照 → 调整理器 → 发布守卫。照 PersonInfoRunner。
 import 'dart:async';
-import 'dart:convert';
 
 import '../../infra/src/ai/envelope.dart';
 import 'day_summary_context.dart';
+import 'scenes/scene_publish.dart';
 import '../../cards/src/day_cards.dart';
 import 'day_summary_jobs.dart';
 import '../../infra/src/db/store.dart';
@@ -79,13 +79,15 @@ class DaySummaryRunner {
       }
       return await s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
-        await s.x(
-          'INSERT INTO day_summaries(logical_date,items_json,source_hash,run_model,generated_utc_ms) VALUES (?,?,?,?,?) '
-          'ON CONFLICT(logical_date) DO UPDATE SET items_json=excluded.items_json,source_hash=excluded.source_hash,'
-          'run_model=excluded.run_model,generated_utc_ms=excluded.generated_utc_ms',
-          [date, jsonEncode(out.items), input.hash, out.model, s.now], // 写快照的指纹：期间又改了的话，这一天仍是"待整理"
-        );
-        if (dayHashOf(await dayCards(s, date)) == input.hash) await s.x('DELETE FROM settings WHERE name=?', ['$dayDirtyPrefix$date']);
+        // 发布重核（docs/day-layer-plan.md §4.6）：快照指纹与出处版本都还是当前的才发布 v2；
+        // 请求途中又改了 → 不写，任务按"内容已变"结束（不算失败、不退避），这一天仍待整理，只留最新一次需求
+        if (dayHashOf(await dayCards(s, date)) != input.hash || !await daySnapshotCurrent(s, out.items!)) {
+          await queue.settle(job, 'cancelled', error: 'content_changed');
+          return JobRunResult.superseded;
+        }
+        await publishDayScenes(s, date, out.items!, sourceHash: input.hash, model: out.model, jobId: job['id'] as String,
+            refreshOthers: out.items!['others'] is List);
+        await s.x('DELETE FROM settings WHERE name=?', ['$dayDirtyPrefix$date']);
         await queue.settle(job, 'done');
         return JobRunResult.done;
       });

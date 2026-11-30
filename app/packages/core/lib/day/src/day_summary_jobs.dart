@@ -38,7 +38,8 @@ Future<int> dayCardsRecognizing(Store s, List<Row> cards) async {
 
 /// 扫描待整理日期，到期的排一个 day_summary 任务；返回新排的个数。
 /// [manual]：用户在当天页点"现在整理"/"重试"——跳过等待与识别等待，并绕过同一指纹的 dead（§5.6）。
-Future<int> enqueueDaySummaries(Store s, {String? manual}) => s.tx(() async {
+/// [manual]：当天页"现在整理 / 重试"；再加 [force]："重新整理"（v1 升级、v2 有 warning），绕过"同指纹已整理过"（docs/day-layer-plan.md §4.7）。
+Future<int> enqueueDaySummaries(Store s, {String? manual, bool force = false}) => s.tx(() async {
   final marks = await s.q(
     "SELECT name, value_json FROM settings WHERE substr(name, 1, ${dayDirtyPrefix.length})=? ${manual == null ? '' : 'AND name=?'}",
     [dayDirtyPrefix, if (manual != null) '$dayDirtyPrefix$manual'],
@@ -54,7 +55,7 @@ Future<int> enqueueDaySummaries(Store s, {String? manual}) => s.tx(() async {
     }
     final hash = dayHashOf(cards);
     final stored = await s.q('SELECT source_hash FROM day_summaries WHERE logical_date=?', [date]);
-    if (stored.isNotEmpty && stored.single['source_hash'] == hash) {
+    if (!force && stored.isNotEmpty && stored.single['source_hash'] == hash) {
       await s.x('DELETE FROM settings WHERE name=?', [m['name']]);
       continue;
     }
@@ -79,3 +80,9 @@ Future<int> enqueueDaySummaries(Store s, {String? manual}) => s.tx(() async {
   }
   return n;
 });
+
+/// 当天页"重新整理"：没有待整理标记也排一次（标记设为现在，走正常额度与队列）；升级时不批量调用。
+Future<int> forceDaySummary(Store s, String date) => s.tx(() async {
+      await markDayDirty(s, date);
+      return enqueueDaySummaries(s, manual: date, force: true);
+    });
