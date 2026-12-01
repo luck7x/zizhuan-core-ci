@@ -5,7 +5,7 @@ import 'model_extractor.dart';
 
 import '../corrections/card_edits.dart' show CardEditContext;
 import '../../../../infra/src/ai/clients.dart';
-import 'edit_v1_assets.dart';
+import 'edit_v2_assets.dart';
 import '../../../../infra/src/ai/envelope.dart';
 
 class CardEditOutcome {
@@ -47,9 +47,9 @@ class CardEditPlanner {
             http,
             ModelConfig(baseUrl: base, format: format, model: model),
             key: key,
-            systemPrompt: editV1Prompt,
-            jsonSchema: editV1Schema,
-            schemaName: editV1PromptVersion,
+            systemPrompt: editV2Prompt,
+            jsonSchema: editV2Schema,
+            schemaName: editV2PromptVersion,
           ).extract(
             jsonEncode({'context': ctx.toJson(), 'instruction': instruction}),
             ctx.inputTime,

@@ -3,7 +3,6 @@ import 'dart:convert';
 import '../../../../base/src/text/spans.dart';
 import '../domain/event_time_value.dart';
 import 'card_edits.dart';
-import '../../../threads/src/commands/threads.dart';
 
 export 'card_edits.dart';
 import '../../../../base/src/text/text_mapping.dart';
@@ -30,6 +29,8 @@ class CorrectionCommands {
     if (proposal.ops.isEmpty) throw CommandRejected('empty');
     final checked = <({CardEditOp op, Row event, List<PersonTarget> mentions})>[];
     CardPeopleSource? people;
+    // 事件线已退役（docs/milestones-plan.md §7.4）：旧方案里含事件线操作的，执行前整份拒绝、零写入
+    if (proposal.ops.any((op) => const {'link_thread', 'unlink_thread', 'create_thread'}.contains(op.op))) throw CommandRejected('retired');
     for (final op in proposal.ops) {
       Row event;
       try {event = await _event(proposal.cardId,op.eventKey,proposal.expectedRevision,proposal.expectedRunId);} catch (_) {throw CommandRejected('stale');}
@@ -48,10 +49,6 @@ class CorrectionCommands {
         if(rows.isEmpty)throw CommandRejected('stale');
         final selectors={for(final row in rows)...(jsonDecode(row['selectors'] as String) as List).cast<String>()};
         try {people??=await _people.source(s,card);targets.addAll(await resolvePersonTargets(s,people,card,[for(final selector in selectors)(eventKey:op.eventKey,selector:selector)]));} catch(_){throw CommandRejected('stale');}
-      }
-      if(fields['threadId'] is String) {
-        if((await s.q('SELECT 1 FROM threads WHERE id=? AND archived_utc_ms IS NULL',[fields['threadId']])).isEmpty)throw CommandRejected('stale');
-        if(op.op=='unlink_thread'&&(await s.q("SELECT 1 FROM thread_event_links WHERE event_key=? AND thread_id=? AND state='linked'",[op.eventKey,fields['threadId']])).isEmpty)throw CommandRejected('stale');
       }
       if(op.op=='split') {
         final parts=(fields['fragments'] as List).cast<String>(), text=(card['content'] as String).substring(event['span_start'] as int,event['span_end'] as int);
@@ -97,7 +94,7 @@ class CorrectionCommands {
       await _writeSegmentation(card,'applyCardEdit',events,commandId:command);
     }
     for(final item in checked.where((i)=>!i.op.structural)) {
-      final op=item.op,fields=op.fields,event={...item.event,'content':card['content'],'revision':card['revision']};
+      final op=item.op,fields=op.fields;
       switch(op.op) {
         case 'summary': case 'tense': case 'time':
           final kind=op.op=='summary'?'event_summary':op.op=='tense'?'event_tense':'event_time';
@@ -113,8 +110,6 @@ class CorrectionCommands {
         case 'mention_add':
           await insertTargetOverride(s,command,proposal.cardId,(eventKey:op.eventKey,selector:'person:${fields['personId']}'),proposal.expectedRevision,'mention_add',
             TextAnchor.at(card['content'] as String,item.event['span_start'] as int,item.event['span_end'] as int),'add',{'person_id':fields['personId'],'role':fields['role']});
-        case 'link_thread': case 'unlink_thread': case 'create_thread':
-          await ThreadCommands(s).applyCardEditLink(command,event,threadId:fields['threadId'] as String?,createTitle:fields['title'] as String?,unlink:op.op=='unlink_thread');
         default: throw CommandRejected('stale');
       }
     }

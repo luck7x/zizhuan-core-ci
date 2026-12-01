@@ -16,12 +16,11 @@ class CardEditContext {
     required this.inputTime,
     required this.events,
     required this.people,
-    required this.threads,
   });
   final String cardId, runId, content, inputTime;
   final int revision;
   // 后端 key/id 只留在本地上下文；toJson 显式挑选模型可见字段。
-  final List<Row> events, people, threads;
+  final List<Row> events, people;
   Map<String, Object?> toJson() => {
     'content': content,
     'input_time': inputTime,
@@ -35,7 +34,6 @@ class CardEditContext {
             'tense',
             'time',
             'mentions',
-            'threads',
           ])
             k: e[k],
         },
@@ -45,9 +43,6 @@ class CardEditContext {
         {
           for (final k in ['ref', 'name', 'descriptor', 'confirmed']) k: p[k],
         },
-    ],
-    'threads': [
-      for (final t in threads) {'ref': t['ref'], 'title': t['title']},
     ],
   };
 }
@@ -142,19 +137,6 @@ Future<CardEditContext> readCardEditContext(Store s, String cardId) => s.tx(
         'confirmed': true,
       });
     }
-    final threads = [
-      for (final t in await s.q(
-        'SELECT t.id,t.title FROM threads t WHERE t.archived_utc_ms IS NULL '
-        "ORDER BY EXISTS(SELECT 1 FROM thread_event_links l JOIN events e ON e.event_key=l.event_key WHERE l.thread_id=t.id AND e.card_id=? AND l.state='linked') DESC,t.created_utc_ms,t.id LIMIT 100",
-        [cardId],
-      ))
-        {...t},
-    ];
-    final threadRefs = <String, String>{};
-    for (var i = 0; i < threads.length; i++) {
-      threads[i]['ref'] = 'T${i + 1}';
-      threadRefs[threads[i]['id'] as String] = 'T${i + 1}';
-    }
     for (var i = 0; i < events.length; i++) {
       final event = events[i], key = event['event_key'] as String;
       final times = await s.q(
@@ -174,13 +156,6 @@ Future<CardEditContext> readCardEditContext(Store s, String cardId) => s.tx(
                 case final String ref)
               {'person': ref, 'role': m['role']},
         ],
-        'threads': [
-          for (final l in await s.q(
-            "SELECT thread_id FROM thread_event_links WHERE event_key=? AND state='linked'",
-            [key],
-          ))
-            if (threadRefs[l['thread_id']] != null) threadRefs[l['thread_id']],
-        ],
       });
     }
     final wall = utcMsToWall(
@@ -197,7 +172,6 @@ Future<CardEditContext> readCardEditContext(Store s, String cardId) => s.tx(
       inputTime: '${wall.toIso8601String().substring(0,19)}$offsetText (${card['input_tz']})',
       events: events,
       people: people,
-      threads: threads,
     );
   },
 );
@@ -276,8 +250,7 @@ Future<CardEditProposal> proposeCardEdit(
   }
   final ops = <CardEditOp>[], lines = <String>[], problems = <String>[];
   final eventRefs = {for (final e in ctx.events) e['ref']: e},
-      peopleRefs = {for (final p in ctx.people) p['ref']: p},
-      threadRefs = {for (final t in ctx.threads) t['ref']: t};
+      peopleRefs = {for (final p in ctx.people) p['ref']: p};
   for (var index = 0; index < (raw['ops'] as List).length; index++) {
     final item = (raw['ops'] as List)[index];
     try {
@@ -395,19 +368,6 @@ Future<CardEditProposal> proposeCardEdit(
               : op == 'mention_add'
               ? '「$title」里补入${person['name']}'
               : '「$title」中${person['name']}改为${fields['role'] == 'participant' ? '参与' : '提及'}';
-        case 'link_thread':
-          final thread = threadRefs[item['thread']];
-          if (thread == null) throw const FormatException('事件线编号不存在');
-          fields['threadId'] = thread['id'];
-          line = '「$title」归到事件线「${thread['title']}」';
-        case 'unlink_thread':
-          final current = (event['threads'] as List);
-          if (current.isEmpty) throw const FormatException('该事件当前没有归属的事件线');
-          fields['threadId'] = threadRefs[current.single]!['id'];
-          line = '「$title」移出事件线「${threadRefs[current.single]!['title']}」';
-        case 'create_thread':
-          fields['title'] = string('title');
-          line = '新建事件线「${fields['title']}」，把「$title」归进去';
         default:
           throw const FormatException('不支持的修改操作');
       }

@@ -6,7 +6,6 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
@@ -25,7 +24,6 @@ void main() {
   late Store s;
   late CardCommands cards;
   late CorrectionCommands corrections;
-  late ThreadCommands threads;
   late UndoCommands undo;
   late FakeExtractor fx;
   late Runner runner;
@@ -38,7 +36,6 @@ void main() {
     );
     cards = cardCommands(s);
     corrections = CorrectionCommands(s);
-    threads = ThreadCommands(s);
     undo = UndoCommands(s);
     fx = FakeExtractor();
     runner = Runner(s, fx, extractV3Schema);
@@ -89,9 +86,6 @@ void main() {
       (await events(card)).first['source_run_id'] as String;
   Future<String> key(String card) async =>
       (await events(card)).first['event_key'] as String;
-  Future<List<Row>> links() => s.q(
-    "SELECT event_key,thread_id,via FROM thread_event_links WHERE state='linked' ORDER BY event_key",
-  );
   Future<List<Row>> states(String command) => s.q(
     'SELECT target_kind,remap_state FROM user_overrides WHERE origin_command_id=? ORDER BY rowid',
     [command],
@@ -128,9 +122,7 @@ void main() {
     }
 
     final card = await publish(text, extraction: extraction),
-        original = await key(card),
-        thread = await threads.createThread('课题');
-    await threads.linkThread(original, thread);
+        original = await key(card);
     final checkpoints = await s.q(
       'SELECT * FROM run_outputs WHERE run_id=? ORDER BY stage',
       [await run(card)],
@@ -162,9 +154,6 @@ void main() {
     expect(result.map((e) => e['occurrence_date']), [
       '2026-11-18',
       '2026-11-19',
-    ]);
-    expect(await links(), [
-      {'event_key': original, 'thread_id': thread, 'via': 'manual'},
     ]);
     expect(
       await s.q('SELECT event_key,span_start FROM temporal_mentions ORDER BY span_start'),
@@ -209,13 +198,11 @@ void main() {
     );
   });
 
-  test('拆分再改右半摘要，新run保持段与摘要；依次撤销恢复原身份、覆盖、链接，即使模型已改变切分', () async {
+  test('拆分再改右半摘要，新run保持段与摘要；依次撤销恢复原身份与覆盖，即使模型已改变切分', () async {
     const text = '昨天准备开题，找实习。';
     final card = await publish(text),
-        original = await key(card),
-        thread = await threads.createThread('课题');
-    final linked = await threads.linkThread(original, thread),
-        before = (await events(card)).single;
+        original = await key(card);
+    final before = (await events(card)).single;
     final split = await corrections.splitEvent(
       card,
       original,
@@ -267,13 +254,9 @@ void main() {
       ])).single['state'],
       'retired',
     );
-    expect((await states(linked)).single['remap_state'], 'ok');
-    expect(await links(), [
-      {'event_key': original, 'thread_id': thread, 'via': 'manual'},
-    ]);
   });
 
-  test('合并只保留前一key，后一件整事件覆盖待复核并移除链接；撤销复活身份、恢复覆盖状态与链接', () async {
+  test('合并只保留前一key，后一件整事件覆盖待复核；撤销复活身份、恢复覆盖状态', () async {
     final card = await publish(
       '昨天开题。今天找实习。',
       extraction: (text) => fakeV3(text, times: {0: '昨天', 1: '今天'}),
@@ -282,7 +265,6 @@ void main() {
         left = before.first['event_key'] as String,
         right = before.last['event_key'] as String,
         source = await run(card);
-    final thread = await threads.createThread('找实习');
     final time = await corrections.overrideEventTime(
       card,
       right,
@@ -298,8 +280,7 @@ void main() {
       expectedRunId: source,
     );
     final summary = await corrections.overrideSummary(card, right, '秋招准备');
-    final link = await threads.linkThread(right, thread),
-        expected = (await events(card)).last;
+    final expected = (await events(card)).last;
     final merge = await corrections.mergeWithNext(card, left);
     expect((await events(card)).single['event_key'], left);
     expect(
@@ -308,10 +289,9 @@ void main() {
       ])).single['state'],
       'retired',
     );
-    for (final command in [time, tense, summary, link]) {
+    for (final command in [time, tense, summary]) {
       expect((await states(command)).single['remap_state'], 'needs_review');
     }
-    expect(await links(), isEmpty);
     await undo.undo(merge);
     expect((await events(card)).last, expected);
     expect(
@@ -320,10 +300,9 @@ void main() {
       ])).single['state'],
       'active',
     );
-    for (final command in [time, tense, summary, link]) {
+    for (final command in [time, tense, summary]) {
       expect((await states(command)).single['remap_state'], 'ok');
     }
-    expect((await links()).single['event_key'], right);
   });
 
   test('拆分拒绝非标点/区间外边界，末事件无法合并；空摘要及过期版本拒绝且没有部分写入', () async {

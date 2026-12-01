@@ -1,15 +1,33 @@
 // 06 §3.1：逆向人工层改动、重开被处理的待确认，最后统一重建；任何失败整笔回滚。
+// 事件线已退役（docs/milestones-plan.md §7.3）：纯事件线命令拒绝撤销（retired）；混合命令只逆仍有效的部分——
+// 事件线的人工覆盖、事件线种类的拒绝规则与校准样例不再恢复 / 作废，也不进依赖图。
 import 'dart:convert';
 
 import '../../../../infra/src/db/store.dart';
-import '../../../threads/src/pipeline/thread_jobs.dart';
 import '../../../../base/src/text/spans.dart';
 import 'affected_cards.dart';
-import '../../../threads/src/commands/thread_calibration.dart';
 import '../../../../infra/src/commands/command_log.dart';
-import '../../../threads/src/commands/threads.dart';
 import '../../../../infra/src/calibration/calibration.dart';
 import '../../../../people/src/commands/person_overrides.dart';
+
+/// 退役的纯事件线命令（日志里保留历史，不再执行撤销）。
+const retiredThreadCommands = {
+  'createThread', 'editThread', 'archiveThread', 'linkThread', 'unlinkThread', 'linkThreadMany', 'setThreadStatus', 'markKey',
+  'answerCheckin', 'confirmPossible', 'rejectPossible', 'answerStatusChange', 'acceptSuggestion', 'rejectSuggestion',
+  'acceptInstantHint', 'dismissInstantHint',
+};
+
+/// 退役的副作用行：撤销时不再恢复 / 作废，也不进依赖图。
+bool _retiredRow(String table, Row row) =>
+    (table == 'user_overrides' && row['target_kind'] == 'thread_link') ||
+    (table == 'rejection_rules' && const {'new_thread', 'thread_link'}.contains(row['kind']));
+
+/// 同一条件写成 SQL（恢复 / 作废那一步用）。
+String _liveRows(String table) => switch (table) {
+      'user_overrides' => " AND target_kind<>'thread_link'",
+      'rejection_rules' => " AND kind NOT IN ('new_thread','thread_link')",
+      _ => '',
+    };
 
 class UndoCommands {
   UndoCommands(this.s);
@@ -22,6 +40,7 @@ class UndoCommands {
     if (root == null) throw CommandRejected('stale');
     // 待定：undo 本身的撤销（redo）没有协议；本轮拒绝，避免只还原人工行却不还原命令状态。
     if (root['kind'] == 'undo') throw CommandRejected('stale');
+    if (retiredThreadCommands.contains(root['kind'])) throw CommandRejected('retired');
     final edges = await _dependencies(active);
     final ids = <String>{commandId}, todo = <String>[commandId];
     while (todo.isNotEmpty) {
@@ -32,9 +51,9 @@ class UndoCommands {
     if (ids.length > 1 && !includeLater) throw CommandRejected('later_changes');
     final plan = [for (final id in ids) active[id]!]..sort((a, b) => (b['command_order'] as int).compareTo(a['command_order'] as int));
     final affected = AffectedCards(), newPeople = <({String id, String origin})>[];
-    final revertedCalibration = <Row>[];
     for (final command in plan) {
       if (command['kind'] == 'undo') throw CommandRejected('stale');
+      if (retiredThreadCommands.contains(command['kind'])) throw CommandRejected('retired');
       final cardId = command['card_id'] as String?;
       if (cardId != null) {
         final cards = await s.q('SELECT revision, deleted_utc_ms FROM cards WHERE id=?', [cardId]);
@@ -61,28 +80,18 @@ class UndoCommands {
         if(!const {'person_field_suggestions','group_suggestions'}.contains(table))throw CommandRejected('stale');
         if((await s.q('SELECT 1 FROM $table WHERE id=? AND revoked_by_command_id=? AND revoked_utc_ms IS NULL',[args['suggestionId'],command['id']])).isEmpty)throw CommandRejected('stale');
       }
-      if(const {'acceptSuggestion','rejectSuggestion'}.contains(command['kind'])) {
-        final suggestion=await s.q('SELECT state FROM thread_suggestions WHERE id=?',[args['suggestionId']]);
-        if(suggestion.isEmpty||suggestion.single['state']!=(command['kind']=='acceptSuggestion'?'accepted':'rejected')||
-            (await s.q("SELECT 1 FROM thread_suggestions WHERE state='open' AND id<>?",[args['suggestionId']])).isNotEmpty) {
-          throw CommandRejected('stale');
-        }
-      }
-      await validateThreadUndo(s, command);
-      if (threadMetadataCommands.contains(command['kind'])) affected.threadIds.add(args['threadId'] as String);
       if (command['kind'] == 'editPerson' && (await s.q('SELECT 1 FROM people WHERE id=?', [args['personId']])).isEmpty) {
         throw CommandRejected('stale');
       }
       if (command['kind'] == 'confirmPerson' && args['newPersonId'] is String) newPeople.add((id: args['newPersonId'] as String, origin: command['id'] as String));
       for (final table in commandOwnedTables) {
         for (final row in await s.q('SELECT * FROM $table WHERE origin_command_id=? OR revoked_by_command_id=?', [command['id'], command['id']])) {
-          if(table=='user_overrides')revertedCalibration.addAll(calibrationScopesForOverrides([row]));
+          if (_retiredRow(table, row)) continue;
           // C16 的资料/别名编辑及其撤销均不重建卡片。
           if (command['kind'] != 'editPerson') affected.collect(table, row);
         }
       }
     }
-    await affected.captureThreadProgress(s);
     final undoId = await CommandJournal(s).record('undo', cardId: root['card_id'] as String?, expectedRevision: root['expected_revision'] as int?, args: {
       'commandId': commandId, 'includeLater': includeLater, 'commandIds': [for (final command in plan) command['id']],
     });
@@ -91,9 +100,9 @@ class UndoCommands {
       for (final table in commandOwnedTables) {
         final revoke = table == 'user_relations' ? "state='revoked', revoked_by_command_id=?" : 'revoked_utc_ms=?, revoked_by_command_id=?';
         // 包括同一命令内新建后又作废的行；先改为由 undo 作废，第二步就不会错误地重新启用它们。
-        await s.x('UPDATE $table SET $revoke WHERE origin_command_id=?', [if (table != 'user_relations') s.now, undoId, id]);
+        await s.x('UPDATE $table SET $revoke WHERE origin_command_id=?${_liveRows(table)}', [if (table != 'user_relations') s.now, undoId, id]);
         final restore = table == 'user_relations' ? "state='active', revoked_by_command_id=NULL" : 'revoked_utc_ms=NULL, revoked_by_command_id=NULL';
-        await s.x('UPDATE $table SET $restore WHERE revoked_by_command_id=?', [id]);
+        await s.x('UPDATE $table SET $restore WHERE revoked_by_command_id=?${_liveRows(table)}', [id]);
       }
       if (command['kind'] == 'confirmPerson') {
         for (final pending in (args['handledPendingIds'] as List? ?? const [])) {
@@ -139,25 +148,18 @@ class UndoCommands {
           }
         }
       }
-      await undoThreadCommand(s, command);
       if(const {'acceptFieldSuggestion','dismissFieldSuggestion','acceptGroupSuggestion','dismissGroupSuggestion'}.contains(command['kind'])) {
         final table=args['suggestionTable'] as String;
         await s.x("UPDATE $table SET state='open',decided_utc_ms=NULL,revoked_by_command_id=NULL WHERE id=?",[args['suggestionId']]);
       }
-      if(const {'acceptSuggestion','rejectSuggestion'}.contains(command['kind'])) {
-        await s.x("UPDATE thread_suggestions SET state='open' WHERE id=?",[args['suggestionId']]);
-      }
       for (final calibration in args['calibrationIds'] as List? ?? const []) {
-        revertedCalibration.addAll(await s.q("SELECT * FROM calibration_examples WHERE id=? AND sample_kind='correction'",[calibration]));
+        // 事件线判断的校准样例已退役：不再撤回
+        if ((await s.q("SELECT 1 FROM calibration_examples WHERE id=? AND task IN ('thread_link','thread_kind')", [calibration])).isNotEmpty) continue;
         await deleteCalibrationExample(s, calibration as String);
       }
       await CommandJournal(s).markUndone(id, undoId);
     }
-    await refreshCalibrationAuditLabels(s,revertedCalibration);
     await affected.rebuild(s);
-    for (final command in plan) {
-      if (command['kind'] == 'rejectPossible') await enqueueThreadResolution(s, command['card_id'] as String);
-    }
     for (final person in newPeople) {
       await _cleanPerson(person.id, person.origin);
     }
@@ -180,11 +182,13 @@ class UndoCommands {
       if (args['segmentationUndo'] is! Map) continue;
       // 段的后续纠正必须先撤销，避免撤销拆分把新摘要/人物改动悄悄挂到别的事件。
       for (final later in active.values) {
-        if (later['kind'] != 'undo' && later['card_id'] == origin['card_id']) edge(origin['id'], later['id']);
+        if (later['kind'] != 'undo' && !retiredThreadCommands.contains(later['kind']) && later['card_id'] == origin['card_id']) {
+          edge(origin['id'], later['id']);
+        }
       }
     }
     for (final table in commandOwnedTables) {
-      final rows = await s.q('SELECT * FROM $table');
+      final rows = [for (final r in await s.q('SELECT * FROM $table')) if (!_retiredRow(table, r)) r];
       final groups = <String, List<Row>>{};
       for (final row in rows) {
         edge(row['origin_command_id'], row['revoked_by_command_id']);

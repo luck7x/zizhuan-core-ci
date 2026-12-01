@@ -91,3 +91,14 @@ Future<String?> rememberedBigEvent(Store s, String title) async {
       'ORDER BY b.start_utc_ms DESC, b.id DESC LIMIT 1', [t]);
   return r.firstOrNull?['big_event_id'] as String?;
 }
+
+/// 搜索大事（§7.5）：名字或说明含查询文字（不分大小写），未删；进行中在前。条数少，直接查表、不进索引。
+Future<List<({String id, String name, String status})>> searchBigEvents(Store s, String query) async {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return const [];
+  return [
+    for (final r in await s.q('SELECT id, name, status FROM big_events WHERE deleted_utc_ms IS NULL '
+        "AND (instr(lower(name), ?) > 0 OR instr(lower(note), ?) > 0) ORDER BY status = 'ended', sort_order, id LIMIT 20", [q, q]))
+      (id: r['id'] as String, name: r['name'] as String, status: r['status'] as String),
+  ];
+}

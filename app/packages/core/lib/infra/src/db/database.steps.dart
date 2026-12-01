@@ -19668,6 +19668,1857 @@ i1.GeneratedColumn<String> _column_364(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'REFERENCES big_events(id)ON DELETE SET NULL',
     );
+
+final class Schema12 extends i0.VersionedSchema {
+  Schema12({required super.database}) : super(version: 12);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    dayPublishes,
+    dayPublishesDate,
+    dayScenes,
+    dayScenesDate,
+    dayScenesPublish,
+    analysisRuns,
+    cards,
+    daySceneSources,
+    daySceneSourcesCard,
+    dayScenePeople,
+    commandLog,
+    daySceneOverrides,
+    daySceneOverridesScene,
+    daySceneOverridesDate,
+    daySceneOverridesOrigin,
+    daySceneOverridesSameDayInsert,
+    daySceneOverridesSameDayUpdate,
+    dayScenesDateFixed,
+    dayScenesPublishSameDayInsert,
+    dayScenesPublishSameDayUpdate,
+    cardPersonOverrides,
+    cardPersonOverridesCard,
+    cardPersonOverridesOrigin,
+    people,
+    cardPeople,
+    cardPeoplePerson,
+    cardPeoplePending,
+    cardPeoplePersonCards,
+    cardPeopleEvidence,
+    thoughtDays,
+    thoughtCandidates,
+    thoughtCandidatesOpenSpan,
+    thoughtCandidatesInbox,
+    thoughtCandidatesCard,
+    thoughtCandidatesDate,
+    thoughts,
+    thoughtsTimeline,
+    thoughtsOrigin,
+    thoughtsPurge,
+    thoughtRejections,
+    thoughtRejectionsActive,
+    timeCategories,
+    timeCategoriesName,
+    timeCategoriesPreset,
+    timeCategoriesTrash,
+    bigEvents,
+    bigEventsName,
+    cardEventLinks,
+    cardEventLinksEvent,
+    timeBlocks,
+    timeBlocksRange,
+    timeBlocksCategory,
+    timeBlocksTrash,
+    timeBlocksBigEvent,
+    personResolutionSuggestions,
+    personResolutionLookup,
+    searchIndex,
+    searchDirty,
+    eventIdentities,
+    events,
+    threads,
+    threadEventLinks,
+    searchDirtyCardsInsert,
+    searchDirtyCardsUpdate,
+    searchDirtyCardsDelete,
+    searchDirtyEventsInsert,
+    searchDirtyEventsUpdate,
+    searchDirtyEventsDelete,
+    searchDirtyEventIdentitiesInsert,
+    searchDirtyEventIdentitiesUpdate,
+    searchDirtyEventIdentitiesDelete,
+    searchDirtyThreadsInsert,
+    searchDirtyThreadsUpdate,
+    searchDirtyThreadsDelete,
+    threadAliases,
+    searchDirtyThreadAliasesInsert,
+    searchDirtyThreadAliasesUpdate,
+    searchDirtyThreadAliasesDelete,
+    searchDirtyThreadEventLinksInsert,
+    searchDirtyThreadEventLinksUpdate,
+    searchDirtyThreadEventLinksDelete,
+    searchDirtyPeopleInsert,
+    searchDirtyPeopleUpdate,
+    searchDirtyPeopleDelete,
+    personAliases,
+    searchDirtyPersonAliasesInsert,
+    searchDirtyPersonAliasesUpdate,
+    searchDirtyPersonAliasesDelete,
+    personFieldSuggestions,
+    personFieldSuggestionsPerson,
+    groupSuggestions,
+    groupSuggestionsState,
+    personFields,
+    personFieldsPerson,
+    personGroups,
+    personGroupsName,
+    personGroupMembers,
+    personGroupMembersActive,
+    personGroupMembersPerson,
+    threadResolutionOutputs,
+    cardsRecordDate,
+    cardsPurge,
+    cardRevisions,
+    drafts,
+    eventIdentitiesCard,
+    factIdentities,
+    analysisRunsCard,
+    runOutputs,
+    peopleSingleSelf,
+    personAliasesNorm,
+    personAliasesUnique,
+    userRelations,
+    userRelationsA,
+    userRelationsB,
+    userOverrides,
+    userOverridesCard,
+    rejectionRules,
+    rejectionRulesActive,
+    threadAliasesNorm,
+    threadStatusHistory,
+    threadStatusHistoryT,
+    settings,
+    calibrationExamples,
+    eventsCard,
+    eventsOccurrence,
+    eventsPlanned,
+    temporalMentions,
+    temporalMentionsEvent,
+    temporalResolutions,
+    milestones,
+    milestonePeople,
+    milestonePeoplePerson,
+    milestonePeopleUnique,
+    relations,
+    relationsA,
+    relationsB,
+    candidateRelations,
+    occasionGroups,
+    occasionMembers,
+    occasionMembersCard,
+    threadEventLinksEvent,
+    oneLinkedThread,
+    pendingConfirmations,
+    pendingOpen,
+    daySummaries,
+    threadSuggestions,
+    processingJobs,
+    jobsActiveKey,
+    jobsOneRun,
+    processingJobsDue,
+    quotaReservations,
+    quotaDay,
+    apiCalls,
+    apiCallsService,
+    mergeLog,
+    effectiveRelations,
+  ];
+  late final Shape57 dayPublishes = Shape57(
+    source: i0.VersionedTable(
+      entityName: 'day_publishes',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_333,
+        _column_210,
+        _column_122,
+        _column_237,
+        _column_334,
+        _column_335,
+        _column_336,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index dayPublishesDate = i1.Index(
+    'day_publishes_date',
+    'CREATE INDEX day_publishes_date ON day_publishes (logical_date, published_utc_ms)',
+  );
+  late final Shape58 dayScenes = Shape58(
+    source: i0.VersionedTable(
+      entityName: 'day_scenes',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((state = \'gone\')=(gone_since_utc_ms IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_337,
+        _column_338,
+        _column_339,
+        _column_340,
+        _column_22,
+        _column_341,
+        _column_342,
+        _column_343,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index dayScenesDate = i1.Index(
+    'day_scenes_date',
+    'CREATE INDEX day_scenes_date ON day_scenes (logical_date, state, kind, ordinal)',
+  );
+  final i1.Index dayScenesPublish = i1.Index(
+    'day_scenes_publish',
+    'CREATE INDEX day_scenes_publish ON day_scenes (publish_id)',
+  );
+  late final Shape0 analysisRuns = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'analysis_runs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_6,
+        _column_7,
+        _column_8,
+        _column_9,
+        _column_10,
+        _column_11,
+        _column_12,
+        _column_13,
+        _column_14,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape1 cards = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'cards',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((deleted_utc_ms IS NULL)=(purge_after_utc_ms IS NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_16,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_23,
+        _column_24,
+        _column_25,
+        _column_26,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape59 daySceneSources = Shape59(
+    source: i0.VersionedTable(
+      entityName: 'day_scene_sources',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(span_end > span_start)',
+        'PRIMARY KEY(scene_id, card_id, span_start)',
+      ],
+      columns: [
+        _column_344,
+        _column_1,
+        _column_303,
+        _column_304,
+        _column_133,
+        _column_345,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index daySceneSourcesCard = i1.Index(
+    'day_scene_sources_card',
+    'CREATE INDEX day_scene_sources_card ON day_scene_sources (card_id)',
+  );
+  late final Shape60 dayScenePeople = Shape60(
+    source: i0.VersionedTable(
+      entityName: 'day_scene_people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(scene_id, ordinal)'],
+      columns: [_column_344, _column_338, _column_346, _column_347],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape9 commandLog = Shape9(
+    source: i0.VersionedTable(
+      entityName: 'command_log',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_64,
+        _column_65,
+        _column_66,
+        _column_67,
+        _column_27,
+        _column_68,
+        _column_69,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape61 daySceneOverrides = Shape61(
+    source: i0.VersionedTable(
+      entityName: 'day_scene_overrides',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((operation = \'hide\')=(value_json IS NULL))',
+        'CHECK(revoked_by_command_id IS NULL OR revoked_utc_ms IS NOT NULL)',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_348,
+        _column_349,
+        _column_350,
+        _column_351,
+        _column_352,
+        _column_353,
+        _column_76,
+        _column_77,
+        _column_78,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index daySceneOverridesScene = i1.Index(
+    'day_scene_overrides_scene',
+    'CREATE INDEX day_scene_overrides_scene ON day_scene_overrides (scene_id) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index daySceneOverridesDate = i1.Index(
+    'day_scene_overrides_date',
+    'CREATE INDEX day_scene_overrides_date ON day_scene_overrides (logical_date)',
+  );
+  final i1.Index daySceneOverridesOrigin = i1.Index(
+    'day_scene_overrides_origin',
+    'CREATE INDEX day_scene_overrides_origin ON day_scene_overrides (origin_command_id)',
+  );
+  final i1.Trigger daySceneOverridesSameDayInsert = i1.Trigger(
+    'CREATE TRIGGER day_scene_overrides_same_day_insert BEFORE INSERT ON day_scene_overrides WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_scenes WHERE id = NEW.scene_id) BEGIN SELECT RAISE (ABORT, \'day_scene_override_date\');END',
+    'day_scene_overrides_same_day_insert',
+  );
+  final i1.Trigger daySceneOverridesSameDayUpdate = i1.Trigger(
+    'CREATE TRIGGER day_scene_overrides_same_day_update BEFORE UPDATE OF logical_date, scene_id ON day_scene_overrides WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_scenes WHERE id = NEW.scene_id) BEGIN SELECT RAISE (ABORT, \'day_scene_override_date\');END',
+    'day_scene_overrides_same_day_update',
+  );
+  final i1.Trigger dayScenesDateFixed = i1.Trigger(
+    'CREATE TRIGGER day_scenes_date_fixed BEFORE UPDATE OF logical_date ON day_scenes WHEN NEW.logical_date IS NOT OLD.logical_date BEGIN SELECT RAISE (ABORT, \'day_scene_date_fixed\');END',
+    'day_scenes_date_fixed',
+  );
+  final i1.Trigger dayScenesPublishSameDayInsert = i1.Trigger(
+    'CREATE TRIGGER day_scenes_publish_same_day_insert BEFORE INSERT ON day_scenes WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = NEW.publish_id) BEGIN SELECT RAISE (ABORT, \'day_scene_publish_date\');END',
+    'day_scenes_publish_same_day_insert',
+  );
+  final i1.Trigger dayScenesPublishSameDayUpdate = i1.Trigger(
+    'CREATE TRIGGER day_scenes_publish_same_day_update BEFORE UPDATE OF publish_id ON day_scenes WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = NEW.publish_id) BEGIN SELECT RAISE (ABORT, \'day_scene_publish_date\');END',
+    'day_scenes_publish_same_day_update',
+  );
+  late final Shape55 cardPersonOverrides = Shape55(
+    source: i0.VersionedTable(
+      entityName: 'card_person_overrides',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((operation IN (\'set\', \'add\'))=(value_json IS NOT NULL))',
+        'CHECK((revoked_utc_ms IS NULL)=(revoked_by_command_id IS NULL)OR revoked_by_command_id IS NULL)',
+        'CHECK(remap_state = \'orphaned\' OR(anchor_start IS NOT NULL AND anchor_end IS NOT NULL AND anchor_end >= anchor_start AND anchor_text IS NOT NULL AND anchor_before IS NOT NULL AND anchor_after IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_94,
+        _column_324,
+        _column_325,
+        _column_99,
+        _column_100,
+        _column_101,
+        _column_102,
+        _column_103,
+        _column_326,
+        _column_105,
+        _column_106,
+        _column_107,
+        _column_27,
+        _column_78,
+        _column_76,
+        _column_77,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardPersonOverridesCard = i1.Index(
+    'card_person_overrides_card',
+    'CREATE INDEX card_person_overrides_card ON card_person_overrides (card_id, created_utc_ms) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index cardPersonOverridesOrigin = i1.Index(
+    'card_person_overrides_origin',
+    'CREATE INDEX card_person_overrides_origin ON card_person_overrides (origin_command_id)',
+  );
+  late final Shape8 people = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_54,
+        _column_55,
+        _column_56,
+        _column_57,
+        _column_58,
+        _column_59,
+        _column_60,
+        _column_61,
+        _column_62,
+        _column_63,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape56 cardPeople = Shape56(
+    source: i0.VersionedTable(
+      entityName: 'card_people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((person_id IS NULL)<>(pending_key IS NULL))',
+        'CHECK((segment_start IS NULL)=(segment_end IS NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_225,
+        _column_327,
+        _column_328,
+        _column_329,
+        _column_330,
+        _column_162,
+        _column_331,
+        _column_164,
+        _column_145,
+        _column_165,
+        _column_166,
+        _column_167,
+        _column_332,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardPeoplePerson = i1.Index(
+    'card_people_person',
+    'CREATE UNIQUE INDEX card_people_person ON card_people (card_id, IFNULL(segment, -1), person_id) WHERE person_id IS NOT NULL',
+  );
+  final i1.Index cardPeoplePending = i1.Index(
+    'card_people_pending',
+    'CREATE UNIQUE INDEX card_people_pending ON card_people (card_id, IFNULL(segment, -1), pending_key) WHERE pending_key IS NOT NULL',
+  );
+  final i1.Index cardPeoplePersonCards = i1.Index(
+    'card_people_person_cards',
+    'CREATE INDEX card_people_person_cards ON card_people (person_id, card_id)',
+  );
+  final i1.Index cardPeopleEvidence = i1.Index(
+    'card_people_evidence',
+    'CREATE INDEX card_people_evidence ON card_people (evidence_key)',
+  );
+  late final Shape51 thoughtDays = Shape51(
+    source: i0.VersionedTable(
+      entityName: 'thought_days',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['CHECK((done_hash IS NULL)=(done_utc_ms IS NULL))'],
+      columns: [
+        _column_208,
+        _column_298,
+        _column_299,
+        _column_300,
+        _column_301,
+        _column_6,
+        _column_122,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape52 thoughtCandidates = Shape52(
+    source: i0.VersionedTable(
+      entityName: 'thought_candidates',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(span_end > span_start)',
+        'CHECK((state = \'open\')=(resolved_utc_ms IS NULL))',
+        'CHECK((state = \'invalidated\')=(invalid_reason IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_1,
+        _column_303,
+        _column_304,
+        _column_133,
+        _column_305,
+        _column_306,
+        _column_307,
+        _column_308,
+        _column_22,
+        _column_309,
+        _column_202,
+        _column_310,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index thoughtCandidatesOpenSpan = i1.Index(
+    'thought_candidates_open_span',
+    'CREATE UNIQUE INDEX thought_candidates_open_span ON thought_candidates (card_id, span_start, span_end) WHERE state = \'open\'',
+  );
+  final i1.Index thoughtCandidatesInbox = i1.Index(
+    'thought_candidates_inbox',
+    'CREATE INDEX thought_candidates_inbox ON thought_candidates (state, first_seen_utc_ms)',
+  );
+  final i1.Index thoughtCandidatesCard = i1.Index(
+    'thought_candidates_card',
+    'CREATE INDEX thought_candidates_card ON thought_candidates (card_id)',
+  );
+  final i1.Index thoughtCandidatesDate = i1.Index(
+    'thought_candidates_date',
+    'CREATE INDEX thought_candidates_date ON thought_candidates (logical_date)',
+  );
+  late final Shape53 thoughts = Shape53(
+    source: i0.VersionedTable(
+      entityName: 'thoughts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(CASE WHEN source = \'direct\' THEN card_id IS NULL AND origin_card_id IS NULL AND card_revision IS NULL AND span_start IS NULL AND span_end IS NULL AND origin_text IS NULL AND candidate_id IS NULL ELSE origin_card_id IS NOT NULL AND card_revision IS NOT NULL AND card_revision >= 1 AND span_start IS NOT NULL AND span_start >= 0 AND span_end IS NOT NULL AND span_end > span_start AND origin_text IS NOT NULL END)',
+        'CHECK(source = \'ai\' OR candidate_id IS NULL)',
+        'CHECK((deleted_utc_ms IS NULL)=(purge_after_utc_ms IS NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_143,
+        _column_311,
+        _column_312,
+        _column_313,
+        _column_199,
+        _column_314,
+        _column_315,
+        _column_316,
+        _column_317,
+        _column_318,
+        _column_319,
+        _column_320,
+        _column_321,
+        _column_322,
+        _column_22,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index thoughtsTimeline = i1.Index(
+    'thoughts_timeline',
+    'CREATE INDEX thoughts_timeline ON thoughts (deleted_utc_ms, logical_date DESC, sort_utc_ms DESC, id)',
+  );
+  final i1.Index thoughtsOrigin = i1.Index(
+    'thoughts_origin',
+    'CREATE INDEX thoughts_origin ON thoughts (origin_card_id)',
+  );
+  final i1.Index thoughtsPurge = i1.Index(
+    'thoughts_purge',
+    'CREATE INDEX thoughts_purge ON thoughts (purge_after_utc_ms) WHERE purge_after_utc_ms IS NOT NULL',
+  );
+  late final Shape54 thoughtRejections = Shape54(
+    source: i0.VersionedTable(
+      entityName: 'thought_rejections',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_1, _column_305, _column_27, _column_78],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index thoughtRejectionsActive = i1.Index(
+    'thought_rejections_active',
+    'CREATE UNIQUE INDEX thought_rejections_active ON thought_rejections (card_id, text_hash) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape49 timeCategories = Shape49(
+    source: i0.VersionedTable(
+      entityName: 'time_categories',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_287,
+        _column_288,
+        _column_289,
+        _column_290,
+        _column_291,
+        _column_27,
+        _column_28,
+        _column_29,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index timeCategoriesName = i1.Index(
+    'time_categories_name',
+    'CREATE UNIQUE INDEX time_categories_name ON time_categories (name) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index timeCategoriesPreset = i1.Index(
+    'time_categories_preset',
+    'CREATE UNIQUE INDEX time_categories_preset ON time_categories (preset_key) WHERE preset_key IS NOT NULL',
+  );
+  final i1.Index timeCategoriesTrash = i1.Index(
+    'time_categories_trash',
+    'CREATE INDEX time_categories_trash ON time_categories (deleted_utc_ms) WHERE deleted_utc_ms IS NOT NULL',
+  );
+  late final Shape62 bigEvents = Shape62(
+    source: i0.VersionedTable(
+      entityName: 'big_events',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((status = \'ended\')=(ended_date IS NOT NULL))',
+        'CHECK(ended_date IS NULL OR ended_date >= started_date)',
+      ],
+      columns: [
+        _column_0,
+        _column_354,
+        _column_355,
+        _column_356,
+        _column_357,
+        _column_358,
+        _column_288,
+        _column_289,
+        _column_359,
+        _column_22,
+        _column_27,
+        _column_28,
+        _column_29,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index bigEventsName = i1.Index(
+    'big_events_name',
+    'CREATE UNIQUE INDEX big_events_name ON big_events (name) WHERE deleted_utc_ms IS NULL',
+  );
+  late final Shape63 cardEventLinks = Shape63(
+    source: i0.VersionedTable(
+      entityName: 'card_event_links',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, big_event_id)'],
+      columns: [
+        _column_1,
+        _column_360,
+        _column_361,
+        _column_362,
+        _column_363,
+        _column_22,
+        _column_27,
+        _column_28,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardEventLinksEvent = i1.Index(
+    'card_event_links_event',
+    'CREATE INDEX card_event_links_event ON card_event_links (big_event_id) WHERE state = \'linked\'',
+  );
+  late final Shape64 timeBlocks = Shape64(
+    source: i0.VersionedTable(
+      entityName: 'time_blocks',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(end_utc_ms - start_utc_ms BETWEEN 300000 AND 86400000)',
+      ],
+      columns: [
+        _column_0,
+        _column_292,
+        _column_293,
+        _column_294,
+        _column_295,
+        _column_296,
+        _column_297,
+        _column_291,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_364,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index timeBlocksRange = i1.Index(
+    'time_blocks_range',
+    'CREATE INDEX time_blocks_range ON time_blocks (start_utc_ms, end_utc_ms) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index timeBlocksCategory = i1.Index(
+    'time_blocks_category',
+    'CREATE INDEX time_blocks_category ON time_blocks (category_id) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index timeBlocksTrash = i1.Index(
+    'time_blocks_trash',
+    'CREATE INDEX time_blocks_trash ON time_blocks (deleted_utc_ms) WHERE deleted_utc_ms IS NOT NULL',
+  );
+  final i1.Index timeBlocksBigEvent = i1.Index(
+    'time_blocks_big_event',
+    'CREATE INDEX time_blocks_big_event ON time_blocks (big_event_id) WHERE deleted_utc_ms IS NULL',
+  );
+  late final Shape45 personResolutionSuggestions = Shape45(
+    source: i0.VersionedTable(
+      entityName: 'person_resolution_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((kind = \'preselect\')=(person_id IS NOT NULL))',
+        'UNIQUE(pending_key, source_run_id, context_hash)',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_273,
+        _column_31,
+        _column_32,
+        _column_274,
+        _column_275,
+        _column_276,
+        _column_277,
+        _column_278,
+        _column_205,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personResolutionLookup = i1.Index(
+    'person_resolution_lookup',
+    'CREATE INDEX person_resolution_lookup ON person_resolution_suggestions (pending_key, context_hash, created_utc_ms)',
+  );
+  late final Shape46 searchIndex = Shape46(
+    source: i0.VersionedVirtualTable(
+      entityName: 'search_index',
+      moduleAndArgs: 'fts5(kind UNINDEXED, owner_id UNINDEXED, title, body, title_raw UNINDEXED, body_raw UNINDEXED, doc_key, tokenize = \'unicode61\')',
+      columns: [
+        _column_279,
+        _column_280,
+        _column_213,
+        _column_281,
+        _column_282,
+        _column_283,
+        _column_284,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape47 searchDirty = Shape47(
+    source: i0.VersionedTable(
+      entityName: 'search_dirty',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(kind, owner_id)'],
+      columns: [_column_285, _column_204],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape5 eventIdentities = Shape5(
+    source: i0.VersionedTable(
+      entityName: 'event_identities',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['CHECK(anchor_end > anchor_start)'],
+      columns: [
+        _column_39,
+        _column_1,
+        _column_40,
+        _column_41,
+        _column_42,
+        _column_43,
+        _column_44,
+        _column_45,
+        _column_46,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape19 events = Shape19(
+    source: i0.VersionedTable(
+      entityName: 'events',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(card_id, ordinal)',
+        'CHECK(span_end > span_start)',
+        'CHECK(occurs_end_utc_ms IS NULL OR occurs_start_utc_ms IS NULL OR occurs_end_utc_ms >= occurs_start_utc_ms)',
+      ],
+      columns: [
+        _column_128,
+        _column_1,
+        _column_129,
+        _column_130,
+        _column_131,
+        _column_132,
+        _column_133,
+        _column_90,
+        _column_134,
+        _column_135,
+        _column_136,
+        _column_137,
+        _column_138,
+        _column_139,
+        _column_140,
+        _column_141,
+        _column_142,
+        _column_143,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape12 threads = Shape12(
+    source: i0.VersionedTable(
+      entityName: 'threads',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_89,
+        _column_90,
+        _column_91,
+        _column_92,
+        _column_93,
+        _column_27,
+        _column_63,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape30 threadEventLinks = Shape30(
+    source: i0.VersionedTable(
+      entityName: 'thread_event_links',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['UNIQUE(thread_id, event_key)'],
+      columns: [
+        _column_0,
+        _column_112,
+        _column_144,
+        _column_188,
+        _column_189,
+        _column_190,
+        _column_125,
+        _column_191,
+        _column_192,
+        _column_193,
+        _column_194,
+        _column_195,
+        _column_196,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger searchDirtyCardsInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_cards_insert AFTER INSERT ON cards BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', NEW.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'event\', event_key FROM events WHERE card_id = NEW.id;INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', l.thread_id FROM thread_event_links AS l JOIN events AS e ON e.event_key = l.event_key WHERE e.card_id = NEW.id;END',
+    'search_dirty_cards_insert',
+  );
+  final i1.Trigger searchDirtyCardsUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_cards_update AFTER UPDATE OF id, content, revision, current_run_id, deleted_utc_ms, input_utc_ms ON cards BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', OLD.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'event\', event_key FROM events WHERE card_id = OLD.id;INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', l.thread_id FROM thread_event_links AS l JOIN events AS e ON e.event_key = l.event_key WHERE e.card_id = OLD.id;INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', NEW.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'event\', event_key FROM events WHERE card_id = NEW.id;INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', l.thread_id FROM thread_event_links AS l JOIN events AS e ON e.event_key = l.event_key WHERE e.card_id = NEW.id;END',
+    'search_dirty_cards_update',
+  );
+  final i1.Trigger searchDirtyCardsDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_cards_delete AFTER DELETE ON cards BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', OLD.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'event\', event_key FROM events WHERE card_id = OLD.id;INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', l.thread_id FROM thread_event_links AS l JOIN events AS e ON e.event_key = l.event_key WHERE e.card_id = OLD.id;END',
+    'search_dirty_cards_delete',
+  );
+  final i1.Trigger searchDirtyEventsInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_events_insert AFTER INSERT ON events BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', NEW.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = NEW.event_key;END',
+    'search_dirty_events_insert',
+  );
+  final i1.Trigger searchDirtyEventsUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_events_update AFTER UPDATE OF event_key, card_id, source_revision, source_run_id, summary, ordinal ON events BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', OLD.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = OLD.event_key;INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', NEW.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = NEW.event_key;END',
+    'search_dirty_events_update',
+  );
+  final i1.Trigger searchDirtyEventsDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_events_delete AFTER DELETE ON events BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', OLD.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = OLD.event_key;END',
+    'search_dirty_events_delete',
+  );
+  final i1.Trigger searchDirtyEventIdentitiesInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_event_identities_insert AFTER INSERT ON event_identities BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', NEW.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = NEW.event_key;END',
+    'search_dirty_event_identities_insert',
+  );
+  final i1.Trigger searchDirtyEventIdentitiesUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_event_identities_update AFTER UPDATE OF event_key, state ON event_identities BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', OLD.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = OLD.event_key;INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', NEW.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = NEW.event_key;END',
+    'search_dirty_event_identities_update',
+  );
+  final i1.Trigger searchDirtyEventIdentitiesDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_event_identities_delete AFTER DELETE ON event_identities BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'event\', OLD.event_key);INSERT OR IGNORE INTO search_dirty (kind, owner_id) SELECT \'thread\', thread_id FROM thread_event_links WHERE event_key = OLD.event_key;END',
+    'search_dirty_event_identities_delete',
+  );
+  final i1.Trigger searchDirtyThreadsInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_threads_insert AFTER INSERT ON threads BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', NEW.id);END',
+    'search_dirty_threads_insert',
+  );
+  final i1.Trigger searchDirtyThreadsUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_threads_update AFTER UPDATE OF id, title, archived_utc_ms ON threads BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', OLD.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', NEW.id);END',
+    'search_dirty_threads_update',
+  );
+  final i1.Trigger searchDirtyThreadsDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_threads_delete AFTER DELETE ON threads BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', OLD.id);END',
+    'search_dirty_threads_delete',
+  );
+  late final Shape15 threadAliases = Shape15(
+    source: i0.VersionedTable(
+      entityName: 'thread_aliases',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_112, _column_71, _column_72, _column_27],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger searchDirtyThreadAliasesInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_thread_aliases_insert AFTER INSERT ON thread_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', NEW.thread_id);END',
+    'search_dirty_thread_aliases_insert',
+  );
+  final i1.Trigger searchDirtyThreadAliasesUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_thread_aliases_update AFTER UPDATE OF thread_id, alias ON thread_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', OLD.thread_id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', NEW.thread_id);END',
+    'search_dirty_thread_aliases_update',
+  );
+  final i1.Trigger searchDirtyThreadAliasesDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_thread_aliases_delete AFTER DELETE ON thread_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', OLD.thread_id);END',
+    'search_dirty_thread_aliases_delete',
+  );
+  final i1.Trigger searchDirtyThreadEventLinksInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_thread_event_links_insert AFTER INSERT ON thread_event_links BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', NEW.thread_id);END',
+    'search_dirty_thread_event_links_insert',
+  );
+  final i1.Trigger searchDirtyThreadEventLinksUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_thread_event_links_update AFTER UPDATE OF thread_id, event_key, state ON thread_event_links BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', OLD.thread_id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', NEW.thread_id);END',
+    'search_dirty_thread_event_links_update',
+  );
+  final i1.Trigger searchDirtyThreadEventLinksDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_thread_event_links_delete AFTER DELETE ON thread_event_links BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'thread\', OLD.thread_id);END',
+    'search_dirty_thread_event_links_delete',
+  );
+  final i1.Trigger searchDirtyPeopleInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_people_insert AFTER INSERT ON people BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.id);END',
+    'search_dirty_people_insert',
+  );
+  final i1.Trigger searchDirtyPeopleUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_people_update AFTER UPDATE OF id, display_name, is_self, archived_utc_ms, merged_into ON people BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.id);END',
+    'search_dirty_people_update',
+  );
+  final i1.Trigger searchDirtyPeopleDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_people_delete AFTER DELETE ON people BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.id);END',
+    'search_dirty_people_delete',
+  );
+  late final Shape10 personAliases = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'person_aliases',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((scope = \'with_context\')=(context_person_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_70,
+        _column_71,
+        _column_72,
+        _column_73,
+        _column_74,
+        _column_75,
+        _column_76,
+        _column_77,
+        _column_78,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger searchDirtyPersonAliasesInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_person_aliases_insert AFTER INSERT ON person_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.person_id);END',
+    'search_dirty_person_aliases_insert',
+  );
+  final i1.Trigger searchDirtyPersonAliasesUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_person_aliases_update AFTER UPDATE OF person_id, alias, revoked_utc_ms ON person_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.person_id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.person_id);END',
+    'search_dirty_person_aliases_update',
+  );
+  final i1.Trigger searchDirtyPersonAliasesDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_person_aliases_delete AFTER DELETE ON person_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.person_id);END',
+    'search_dirty_person_aliases_delete',
+  );
+  late final Shape40 personFieldSuggestions = Shape40(
+    source: i0.VersionedTable(
+      entityName: 'person_field_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_262,
+        _column_263,
+        _column_264,
+        _column_1,
+        _column_265,
+        _column_266,
+        _column_27,
+        _column_267,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personFieldSuggestionsPerson = i1.Index(
+    'person_field_suggestions_person',
+    'CREATE INDEX person_field_suggestions_person ON person_field_suggestions (person_id, state) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape41 groupSuggestions = Shape41(
+    source: i0.VersionedTable(
+      entityName: 'group_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_268,
+        _column_269,
+        _column_266,
+        _column_27,
+        _column_267,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index groupSuggestionsState = i1.Index(
+    'group_suggestions_state',
+    'CREATE INDEX group_suggestions_state ON group_suggestions (state, created_utc_ms) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape42 personFields = Shape42(
+    source: i0.VersionedTable(
+      entityName: 'person_fields',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_262,
+        _column_263,
+        _column_264,
+        _column_270,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personFieldsPerson = i1.Index(
+    'person_fields_person',
+    'CREATE INDEX person_fields_person ON person_fields (person_id, position) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape43 personGroups = Shape43(
+    source: i0.VersionedTable(
+      entityName: 'person_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_269,
+        _column_270,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personGroupsName = i1.Index(
+    'person_groups_name',
+    'CREATE UNIQUE INDEX person_groups_name ON person_groups (name) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape44 personGroupMembers = Shape44(
+    source: i0.VersionedTable(
+      entityName: 'person_group_members',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_271,
+        _column_262,
+        _column_270,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personGroupMembersActive = i1.Index(
+    'person_group_members_active',
+    'CREATE UNIQUE INDEX person_group_members_active ON person_group_members (group_id, person_id) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index personGroupMembersPerson = i1.Index(
+    'person_group_members_person',
+    'CREATE INDEX person_group_members_person ON person_group_members (person_id) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape2 threadResolutionOutputs = Shape2(
+    source: i0.VersionedTable(
+      entityName: 'thread_resolution_outputs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_31,
+        _column_32,
+        _column_33,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardsRecordDate = i1.Index(
+    'cards_record_date',
+    'CREATE INDEX cards_record_date ON cards (record_date) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index cardsPurge = i1.Index(
+    'cards_purge',
+    'CREATE INDEX cards_purge ON cards (purge_after_utc_ms) WHERE purge_after_utc_ms IS NOT NULL',
+  );
+  late final Shape3 cardRevisions = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'card_revisions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, revision)'],
+      columns: [
+        _column_1,
+        _column_34,
+        _column_35,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_36,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 drafts = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'drafts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_37, _column_35, _column_38, _column_3, _column_28],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index eventIdentitiesCard = i1.Index(
+    'event_identities_card',
+    'CREATE INDEX event_identities_card ON event_identities (card_id, state)',
+  );
+  late final Shape6 factIdentities = Shape6(
+    source: i0.VersionedTable(
+      entityName: 'fact_identities',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['UNIQUE(kind, card_id, signature)'],
+      columns: [
+        _column_47,
+        _column_48,
+        _column_1,
+        _column_49,
+        _column_50,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index analysisRunsCard = i1.Index(
+    'analysis_runs_card',
+    'CREATE INDEX analysis_runs_card ON analysis_runs (card_id, card_revision)',
+  );
+  late final Shape7 runOutputs = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'run_outputs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(run_id, stage)'],
+      columns: [_column_51, _column_52, _column_33, _column_53],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index peopleSingleSelf = i1.Index(
+    'people_single_self',
+    'CREATE UNIQUE INDEX people_single_self ON people (is_self) WHERE is_self = 1',
+  );
+  final i1.Index personAliasesNorm = i1.Index(
+    'person_aliases_norm',
+    'CREATE INDEX person_aliases_norm ON person_aliases (alias_norm)',
+  );
+  final i1.Index personAliasesUnique = i1.Index(
+    'person_aliases_unique',
+    'CREATE UNIQUE INDEX person_aliases_unique ON person_aliases (person_id, alias_norm, scope, IFNULL(context_person_id, \'\')) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape11 userRelations = Shape11(
+    source: i0.VersionedTable(
+      entityName: 'user_relations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(a_person_id <> b_person_id)',
+        'CHECK(directed = 1 OR a_person_id < b_person_id)',
+        'CHECK((state = \'revoked\')=(revoked_by_command_id IS NOT NULL)OR revoked_by_command_id IS NULL)',
+      ],
+      columns: [
+        _column_79,
+        _column_80,
+        _column_81,
+        _column_64,
+        _column_82,
+        _column_83,
+        _column_84,
+        _column_85,
+        _column_86,
+        _column_87,
+        _column_76,
+        _column_77,
+        _column_88,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index userRelationsA = i1.Index(
+    'user_relations_a',
+    'CREATE INDEX user_relations_a ON user_relations (a_person_id, state)',
+  );
+  final i1.Index userRelationsB = i1.Index(
+    'user_relations_b',
+    'CREATE INDEX user_relations_b ON user_relations (b_person_id, state)',
+  );
+  late final Shape13 userOverrides = Shape13(
+    source: i0.VersionedTable(
+      entityName: 'user_overrides',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((operation IN (\'set\', \'add\'))=(value_json IS NOT NULL))',
+        'CHECK(target_kind NOT IN (\'mention\', \'mention_add\', \'person_binding\') OR target_signature IS NOT NULL)',
+        'CHECK((revoked_utc_ms IS NULL)=(revoked_by_command_id IS NULL)OR revoked_by_command_id IS NULL)',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_94,
+        _column_95,
+        _column_96,
+        _column_97,
+        _column_98,
+        _column_99,
+        _column_100,
+        _column_101,
+        _column_102,
+        _column_103,
+        _column_104,
+        _column_105,
+        _column_106,
+        _column_107,
+        _column_27,
+        _column_78,
+        _column_76,
+        _column_77,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index userOverridesCard = i1.Index(
+    'user_overrides_card',
+    'CREATE INDEX user_overrides_card ON user_overrides (card_id, created_utc_ms) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape14 rejectionRules = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'rejection_rules',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_108,
+        _column_109,
+        _column_110,
+        _column_111,
+        _column_78,
+        _column_76,
+        _column_77,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index rejectionRulesActive = i1.Index(
+    'rejection_rules_active',
+    'CREATE UNIQUE INDEX rejection_rules_active ON rejection_rules (kind, rule_key) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index threadAliasesNorm = i1.Index(
+    'thread_aliases_norm',
+    'CREATE INDEX thread_aliases_norm ON thread_aliases (alias_norm)',
+  );
+  late final Shape16 threadStatusHistory = Shape16(
+    source: i0.VersionedTable(
+      entityName: 'thread_status_history',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_112,
+        _column_91,
+        _column_113,
+        _column_114,
+        _column_115,
+        _column_116,
+        _column_117,
+        _column_59,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index threadStatusHistoryT = i1.Index(
+    'thread_status_history_t',
+    'CREATE INDEX thread_status_history_t ON thread_status_history (thread_id, effective_utc_ms, recorded_utc_ms)',
+  );
+  late final Shape17 settings = Shape17(
+    source: i0.VersionedTable(
+      entityName: 'settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_118, _column_119],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape18 calibrationExamples = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'calibration_examples',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_120,
+        _column_121,
+        _column_65,
+        _column_4,
+        _column_122,
+        _column_123,
+        _column_124,
+        _column_125,
+        _column_126,
+        _column_127,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index eventsCard = i1.Index(
+    'events_card',
+    'CREATE INDEX events_card ON events (card_id)',
+  );
+  final i1.Index eventsOccurrence = i1.Index(
+    'events_occurrence',
+    'CREATE INDEX events_occurrence ON events (occurrence_date, sort_utc_ms)',
+  );
+  final i1.Index eventsPlanned = i1.Index(
+    'events_planned',
+    'CREATE INDEX events_planned ON events (planned_for_date) WHERE planned_for_date IS NOT NULL',
+  );
+  late final Shape20 temporalMentions = Shape20(
+    source: i0.VersionedTable(
+      entityName: 'temporal_mentions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(span_end > span_start)',
+        'CHECK((target = \'milestone\')=(milestone_fact_key IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_144,
+        _column_132,
+        _column_133,
+        _column_145,
+        _column_146,
+        _column_147,
+        _column_148,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index temporalMentionsEvent = i1.Index(
+    'temporal_mentions_event',
+    'CREATE INDEX temporal_mentions_event ON temporal_mentions (event_key)',
+  );
+  late final Shape21 temporalResolutions = Shape21(
+    source: i0.VersionedTable(
+      entityName: 'temporal_resolutions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(status <> \'ambiguous\' OR candidates_json IS NOT NULL)',
+        'CHECK(status <> \'resolved\' OR(start_utc_ms IS NOT NULL AND precision IS NOT NULL))',
+      ],
+      columns: [
+        _column_149,
+        _column_150,
+        _column_151,
+        _column_152,
+        _column_153,
+        _column_154,
+        _column_155,
+        _column_156,
+        _column_157,
+        _column_158,
+        _column_159,
+        _column_160,
+        _column_161,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape24 milestones = Shape24(
+    source: i0.VersionedTable(
+      entityName: 'milestones',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_169,
+        _column_89,
+        _column_170,
+        _column_171,
+        _column_172,
+        _column_173,
+        _column_174,
+        _column_175,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape25 milestonePeople = Shape25(
+    source: i0.VersionedTable(
+      entityName: 'milestone_people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((person_id IS NULL)<>(pending_person_key IS NULL))',
+      ],
+      columns: [_column_176, _column_162, _column_163],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index milestonePeoplePerson = i1.Index(
+    'milestone_people_person',
+    'CREATE INDEX milestone_people_person ON milestone_people (person_id)',
+  );
+  final i1.Index milestonePeopleUnique = i1.Index(
+    'milestone_people_unique',
+    'CREATE UNIQUE INDEX milestone_people_unique ON milestone_people (fact_key, IFNULL(person_id, pending_person_key))',
+  );
+  late final Shape26 relations = Shape26(
+    source: i0.VersionedTable(
+      entityName: 'relations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(a_person_id <> b_person_id)',
+        'CHECK(directed = 1 OR a_person_id < b_person_id)',
+      ],
+      columns: [
+        _column_169,
+        _column_80,
+        _column_81,
+        _column_64,
+        _column_82,
+        _column_177,
+        _column_178,
+        _column_179,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index relationsA = i1.Index(
+    'relations_a',
+    'CREATE INDEX relations_a ON relations (a_person_id)',
+  );
+  final i1.Index relationsB = i1.Index(
+    'relations_b',
+    'CREATE INDEX relations_b ON relations (b_person_id)',
+  );
+  late final Shape27 candidateRelations = Shape27(
+    source: i0.VersionedTable(
+      entityName: 'candidate_relations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['CHECK(a_ref <> b_ref)'],
+      columns: [
+        _column_0,
+        _column_180,
+        _column_179,
+        _column_181,
+        _column_182,
+        _column_64,
+        _column_82,
+        _column_183,
+        _column_184,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape28 occasionGroups = Shape28(
+    source: i0.VersionedTable(
+      entityName: 'occasion_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_185, _column_20, _column_124, _column_186],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape29 occasionMembers = Shape29(
+    source: i0.VersionedTable(
+      entityName: 'occasion_members',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(group_id, card_id)'],
+      columns: [_column_187, _column_1],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index occasionMembersCard = i1.Index(
+    'occasion_members_card',
+    'CREATE INDEX occasion_members_card ON occasion_members (card_id)',
+  );
+  final i1.Index threadEventLinksEvent = i1.Index(
+    'thread_event_links_event',
+    'CREATE INDEX thread_event_links_event ON thread_event_links (event_key)',
+  );
+  final i1.Index oneLinkedThread = i1.Index(
+    'one_linked_thread',
+    'CREATE UNIQUE INDEX one_linked_thread ON thread_event_links (event_key) WHERE state = \'linked\'',
+  );
+  late final Shape31 pendingConfirmations = Shape31(
+    source: i0.VersionedTable(
+      entityName: 'pending_confirmations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['CHECK((state = \'open\')=(resolved_utc_ms IS NULL))'],
+      columns: [
+        _column_0,
+        _column_197,
+        _column_198,
+        _column_65,
+        _column_199,
+        _column_200,
+        _column_98,
+        _column_33,
+        _column_201,
+        _column_27,
+        _column_202,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index pendingOpen = i1.Index(
+    'pending_open',
+    'CREATE INDEX pending_open ON pending_confirmations (state, created_utc_ms) WHERE state = \'open\'',
+  );
+  late final Shape33 daySummaries = Shape33(
+    source: i0.VersionedTable(
+      entityName: 'day_summaries',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_208,
+        _column_209,
+        _column_210,
+        _column_211,
+        _column_212,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape48 threadSuggestions = Shape48(
+    source: i0.VersionedTable(
+      entityName: 'thread_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_49,
+        _column_213,
+        _column_214,
+        _column_215,
+        _column_217,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape35 processingJobs = Shape35(
+    source: i0.VersionedTable(
+      entityName: 'processing_jobs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((state = \'running\')=(lease_token IS NOT NULL))',
+        'CHECK((state = \'running\')=(lease_until_utc_ms IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_323,
+        _column_219,
+        _column_220,
+        _column_200,
+        _column_221,
+        _column_222,
+        _column_223,
+        _column_224,
+        _column_225,
+        _column_226,
+        _column_227,
+        _column_228,
+        _column_229,
+        _column_230,
+        _column_231,
+        _column_27,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index jobsActiveKey = i1.Index(
+    'jobs_active_key',
+    'CREATE UNIQUE INDEX jobs_active_key ON processing_jobs (idempotency_key) WHERE state IN (\'queued\', \'running\', \'retry_wait\', \'waiting_dependency\')',
+  );
+  final i1.Index jobsOneRun = i1.Index(
+    'jobs_one_run',
+    'CREATE UNIQUE INDEX jobs_one_run ON processing_jobs (run_id) WHERE run_id IS NOT NULL',
+  );
+  final i1.Index processingJobsDue = i1.Index(
+    'processing_jobs_due',
+    'CREATE INDEX processing_jobs_due ON processing_jobs (state, next_attempt_utc_ms, created_utc_ms)',
+  );
+  late final Shape36 quotaReservations = Shape36(
+    source: i0.VersionedTable(
+      entityName: 'quota_reservations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_232,
+        _column_233,
+        _column_234,
+        _column_235,
+        _column_236,
+        _column_237,
+        _column_27,
+        _column_238,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index quotaDay = i1.Index(
+    'quota_day',
+    'CREATE INDEX quota_day ON quota_reservations (billing_day, service, state)',
+  );
+  late final Shape37 apiCalls = Shape37(
+    source: i0.VersionedTable(
+      entityName: 'api_calls',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_239,
+        _column_225,
+        _column_237,
+        _column_240,
+        _column_122,
+        _column_241,
+        _column_242,
+        _column_243,
+        _column_244,
+        _column_245,
+        _column_246,
+        _column_127,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index apiCallsService = i1.Index(
+    'api_calls_service',
+    'CREATE INDEX api_calls_service ON api_calls (service, at_utc_ms)',
+  );
+  late final Shape38 mergeLog = Shape38(
+    source: i0.VersionedTable(
+      entityName: 'merge_log',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_247,
+        _column_248,
+        _column_249,
+        _column_250,
+        _column_68,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape39 effectiveRelations = Shape39(
+    source: i0.VersionedView(
+      entityName: 'effective_relations',
+      createViewStmt: 'CREATE VIEW effective_relations AS SELECT ur.relation_key AS relation_key, ur.a_person_id, ur.b_person_id, ur.kind, ur.directed, ur.period, ur.valid_from, ur.valid_to, ur.label, \'user\' AS basis, NULL AS source_event_key FROM user_relations AS ur WHERE ur.state = \'active\' UNION ALL SELECT r.fact_key, r.a_person_id, r.b_person_id, r.kind, r.directed, r.period, NULL, NULL, NULL, r.basis, r.source_event_key FROM relations AS r JOIN events AS e ON e.event_key = r.source_event_key JOIN cards AS c ON c.id = e.card_id AND c.deleted_utc_ms IS NULL WHERE NOT EXISTS (SELECT 1 FROM user_relations AS u WHERE u.replaces_fact_key = r.fact_key AND u.state = \'active\');',
+      columns: [
+        _column_251,
+        _column_252,
+        _column_253,
+        _column_254,
+        _column_255,
+        _column_256,
+        _column_257,
+        _column_258,
+        _column_259,
+        _column_260,
+        _column_261,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+}
+
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
@@ -19679,6 +21530,7 @@ i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema9 schema) from8To9,
   required Future<void> Function(i1.Migrator m, Schema10 schema) from9To10,
   required Future<void> Function(i1.Migrator m, Schema11 schema) from10To11,
+  required Future<void> Function(i1.Migrator m, Schema12 schema) from11To12,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -19732,6 +21584,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from10To11(migrator, schema);
         return 11;
+      case 11:
+        final schema = Schema12(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from11To12(migrator, schema);
+        return 12;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -19749,6 +21606,7 @@ i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema9 schema) from8To9,
   required Future<void> Function(i1.Migrator m, Schema10 schema) from9To10,
   required Future<void> Function(i1.Migrator m, Schema11 schema) from10To11,
+  required Future<void> Function(i1.Migrator m, Schema12 schema) from11To12,
 }) => i0.VersionedSchema.stepByStepHelper(
   step: migrationSteps(
     from1To2: from1To2,
@@ -19761,5 +21619,6 @@ i1.OnUpgrade stepByStep({
     from8To9: from8To9,
     from9To10: from9To10,
     from10To11: from10To11,
+    from11To12: from11To12,
   ),
 );

@@ -7,6 +7,13 @@ import 'receipt.dart';
 const maxBigEventName = 20, maxBigEventNote = 200; // 按码点计（与表上的 length() 约束一致）
 final _date = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
+/// 写一条"卡片属于大事"（linked，依据卡片当前版本）。界面没有手动挂卡，目前只有示例数据用；
+/// 第 6 步 AI 挂卡的更新规则另见 docs/milestones-plan.md §3。
+Future<void> insertCardLink(Store s, String cardId, String bigEventId, {required String source}) => s.x(
+    'INSERT INTO card_event_links (card_id, big_event_id, source, state, basis_card_revision, created_utc_ms, updated_utc_ms) '
+    "SELECT id, ?, ?, 'linked', revision, ?, ? FROM cards WHERE id = ?",
+    [bigEventId, source, s.now, s.now, cardId]);
+
 class BigEventCommands {
   BigEventCommands(this.s);
   final Store s;

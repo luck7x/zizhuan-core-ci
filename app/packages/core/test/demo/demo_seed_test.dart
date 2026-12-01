@@ -6,17 +6,15 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/validate_v3.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/demo/demo_data.dart';
 import 'package:zizhuan_core/demo/demo_seed.dart';
-import 'package:zizhuan_core/legacy/threads/src/domain/progress.dart';
+import 'package:zizhuan_core/people/src/read/person_cards.dart';
+import 'package:zizhuan_core/time/src/read/big_events.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extractor.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
-import 'package:zizhuan_core/legacy/threads/src/projection/threads.dart' show readThreadProgress;
 import 'package:zizhuan_core/assembly/assembly.dart';
 
 class _FallbackExtractor implements ChatExtractor {
@@ -96,9 +94,9 @@ void main() {
     await expectCorrections();
     expect(await s.q("SELECT * FROM card_person_overrides WHERE target_kind='mention'"), hasLength(1));
     expect(await s.q("SELECT * FROM user_overrides WHERE target_kind='event_time'"), hasLength(1));
-    expect(await s.q('SELECT * FROM command_log'),hasLength(50));
+    expect(await s.q('SELECT * FROM command_log'),hasLength(28)); // 原 50 条里的 22 条事件线命令已退役
     expect(await readGroups(s),hasLength(1));
-    expect(await s.q("SELECT * FROM pending_confirmations WHERE state='open' AND kind='checkin'"), hasLength(1));
+    expect(await s.q("SELECT * FROM pending_confirmations WHERE kind IN ('thread_link','thread_alias_choice','new_thread','status_change','checkin')"), isEmpty);
 
     Future<String> dump() async {
       final tables = await s.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB 'search_index*' AND name<>'search_dirty' ORDER BY name");
@@ -166,7 +164,7 @@ void main() {
     expect(fallback.call?.repairErrors, ['missing events']);
   });
 
-  test('50张丰富演示离线载入少于3秒，人物圈子、家人组、建议和多事件归属都可直接展示',() async {
+  test('50张丰富演示离线载入少于3秒，人物圈子、家人组、建议和一张卡挂两件大事都可直接展示',() async {
     final db=assembledDb(NativeDatabase.memory());addTearDown(db.close);
     final s=assembledStore(db,FakeClock(DateTime.utc(2026,11,18,12).millisecondsSinceEpoch),newId:sequentialIds('rich-demo'));
     final watch=Stopwatch()..start();expect(await seedDemo(s,tzName:'Asia/Shanghai'),50);watch.stop();
@@ -191,12 +189,11 @@ void main() {
     final fields=await s.q("SELECT p.display_name,f.label,f.value,c.content,f.quote FROM person_field_suggestions f JOIN people p ON p.id=f.person_id JOIN cards c ON c.id=f.card_id WHERE f.state='open'");
     expect(fields,hasLength(2));expect(fields.map((f)=>'${f['display_name']}|${f['label']}|${f['value']}'),unorderedEquals(['小周|专业|计算机','林晓|职业|设计师']));
     expect(fields.every((f)=>(f['content'] as String).contains(f['quote'] as String)),isTrue);
-    final hints=await readInstantThreadHints(s);expect(hints.any((h)=>h.title=='开始学吉他'),isTrue);
     final multi=(await s.q("SELECT id FROM cards WHERE content LIKE '现在大三上学期了%'")).single['id'];
     final events=await s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal',[multi]);expect(events,hasLength(3));
     expect(events.map((e)=>e['tense']),['ongoing','ongoing','past']);
     expect((await s.q('SELECT e.ordinal,m.surface,m.role FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?',[multi])),[{'ordinal':2,'surface':'大刘','role':'participant'}]);
-    expect((await s.q("SELECT e.ordinal,t.title FROM events e JOIN thread_event_links l ON l.event_key=e.event_key JOIN threads t ON t.id=l.thread_id WHERE e.card_id=? AND l.state='linked' ORDER BY e.ordinal",[multi])),[{'ordinal':0,'title':'课题实验'},{'ordinal':1,'title':'找实习'}]);
+    expect([for(final e in (await bigEventsOfCards(s,[multi as String]))[multi]!) e.name],['课题实验','找实习']);
     expect(await s.q("SELECT event_key FROM events WHERE occurs_status='ambiguous'"),hasLength(1));
     expect(jsonDecode((await s.q("SELECT candidates_json FROM temporal_resolutions WHERE status='ambiguous'")).single['candidates_json'] as String),hasLength(2));
   });
@@ -223,71 +220,19 @@ void main() {
     expect(cards.every((c) => (c['input_utc_ms'] as int) <= now && (c['input_utc_ms'] as int) >= now - const Duration(days: 61).inMilliseconds), isTrue);
   });
 
-  test('示例四条事件线有两条进行中、没有下文和已结束，含顺带一提、关键节点及唯一 check-in', () async {
+  test('示例四件大事：三件进行中、雅思已结束（结束日在最后一张卡之后）；卡片按迁移方式挂上，人物页能算出相关大事', () async {
     final db = assembledDb(NativeDatabase.memory());
     addTearDown(db.close);
-    final s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch), newId: sequentialIds('threads-demo'));
+    final s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 18, 12).millisecondsSinceEpoch), newId: sequentialIds('events-demo'));
     expect(await seedDemo(s, tzName: 'Asia/Shanghai'), 50);
-    final threads = await s.q('SELECT * FROM threads');
-    expect({for (final t in threads) t['title']: t['status']}, {'课题实验': 'active', '找实习':'active','找房子': 'no_followup', '雅思': 'ended'});
-    final experiment = threads.singleWhere((t) => t['title'] == '课题实验');
-    final links = await s.q('SELECT * FROM thread_event_links WHERE thread_id=?', [experiment['id']]);
-    expect(links.where((l) => l['kind_effective'] == 'progress'), hasLength(4));
-    expect(links.where((l) => l['kind_effective'] == 'mention'), hasLength(1));
-    expect(links.where((l) => l['is_key'] == 1), hasLength(1));
-    final housing = threads.singleWhere((t) => t['title'] == '找房子');
-    final progress = cardProgress(await readThreadProgress(s, housing['id'] as String));
-    expect(progress, hasLength(3));
-    expect(progressIntervals(progress), everyElement(allOf(greaterThanOrEqualTo(3), lessThanOrEqualTo(5))));
-    expect(medianInterval(progress), 3.5);
-    expect(staleAfterDays(progress), 14);
-    final age = (s.now - progress.last.utcMs) / const Duration(days: 1).inMilliseconds;
-    expect(age, greaterThan(3 * medianInterval(progress)!));
-    expect(age, greaterThan(staleAfterDays(progress)));
-    expect(progress.every((p) => p.utcMs >= s.now - const Duration(days: 61).inMilliseconds &&
-        p.utcMs <= s.now - const Duration(days: 16).inMilliseconds), isTrue);
-    final driving = threads.singleWhere((t) => t['title'] == '雅思');
-    final drivingProgress = cardProgress(await readThreadProgress(s, driving['id'] as String));
-    expect(drivingProgress, hasLength(3));
-    expect(drivingProgress.every((p) => p.utcMs >= s.now - const Duration(days: 56).inMilliseconds &&
-        p.utcMs <= s.now - const Duration(days: 41).inMilliseconds), isTrue);
-    expect(driving['started_utc_ms'], drivingProgress.first.utcMs);
-    final drivingHistory = await s.q('SELECT * FROM thread_status_history WHERE thread_id=? ORDER BY effective_utc_ms, recorded_utc_ms, rowid', [driving['id']]);
-    expect(drivingHistory.first, allOf(containsPair('reason', 'start'), containsPair('effective_utc_ms', drivingProgress.first.utcMs)));
-    expect(drivingHistory.last, allOf(containsPair('status', 'ended'), containsPair('source', 'user'),
-        containsPair('effective_utc_ms', drivingProgress.last.utcMs + const Duration(days: 1).inMilliseconds)));
-    expect(s.now - (drivingHistory.last['effective_utc_ms'] as int), greaterThanOrEqualTo(const Duration(days: 10).inMilliseconds));
-    final pending = await s.q("SELECT * FROM pending_confirmations WHERE kind='checkin' AND state='open'");
-    expect(pending, hasLength(1));
-    expect(pending.single['thread_id'], housing['id']);
-    expect(jsonDecode(pending.single['payload_json'] as String), allOf(containsPair('progress_count', 3), containsPair('median_interval_days', 3.5)));
-    final history = await s.q('SELECT * FROM thread_status_history ORDER BY rowid');
-    await evaluateThreads(s);
-    expect(await s.q("SELECT * FROM pending_confirmations WHERE kind='checkin' AND state='open'"), pending);
-    expect(await s.q('SELECT * FROM thread_status_history ORDER BY rowid'), history);
+    final events = await s.q('SELECT * FROM big_events WHERE deleted_utc_ms IS NULL ORDER BY sort_order');
+    expect([for (final e in events) '${e['name']}|${e['status']}'], ['课题实验|active', '找房子|active', '找实习|active', '雅思|ended']);
+    final ielts = events.last;
+    expect((ielts['ended_date'] as String).compareTo(ielts['started_date'] as String), greaterThan(0));
+    expect([for (final e in events) (await readBigEventCards(s, e['id'] as String)).length], [5, 3, 5, 3]);
+    expect(await s.q("SELECT 1 FROM card_event_links WHERE source<>'migrated' OR state<>'linked'"), isEmpty);
+    final teacher = (await s.q("SELECT id FROM people WHERE display_name='陈老师'")).single['id'] as String;
+    expect([for (final x in await bigEventsAmongCards(s, await personCardIds(s, teacher))) x.name], contains('课题实验'));
   });
 
-  test('示例预置三卡跨两日的离线健身建议，建/不用都能点击并一次撤销',() async {
-    final db=assembledDb(NativeDatabase.memory());addTearDown(db.close);
-    final s=assembledStore(db,FakeClock(DateTime.utc(2026,11,18,12).millisecondsSinceEpoch),newId:sequentialIds('suggest-demo'));
-    expect(await seedDemo(s,tzName:'Asia/Shanghai'),50);
-    final suggestion=(await readOpenSuggestion(s))!;
-    expect(suggestion.title,'健身');expect(suggestion.cards,3);expect(suggestion.days,2);
-    expect(await s.q("SELECT name FROM sqlite_master WHERE name='embeddings'"),isEmpty);
-    final reject=await ThreadCommands(s).rejectSuggestion(suggestion.id);
-    expect(await readOpenSuggestion(s),isNull);
-    await UndoCommands(s).undo(reject);
-    final reopened=(await readOpenSuggestion(s))!;
-    expect([reopened.id,reopened.title,reopened.cards,reopened.days,reopened.dates],
-      [suggestion.id,suggestion.title,suggestion.cards,suggestion.days,suggestion.dates]);
-    final accepted=await ThreadCommands(s).acceptSuggestion(suggestion.id);
-    expect(await readOpenSuggestion(s),isNull);
-    final thread=(await s.q("SELECT * FROM threads WHERE title='健身'")).single;
-    expect(await s.q("SELECT * FROM thread_event_links WHERE thread_id=? AND state='linked' AND via='manual'",[thread['id']]),hasLength(3));
-    await UndoCommands(s).undo(accepted);
-    final restored=(await readOpenSuggestion(s))!;
-    expect([restored.id,restored.title,restored.cards,restored.days,restored.dates],
-      [suggestion.id,suggestion.title,suggestion.cards,suggestion.days,suggestion.dates]);
-    expect((await s.q('SELECT archived_utc_ms FROM threads WHERE id=?',[thread['id']])).single['archived_utc_ms'],isNotNull);
-  });
 }

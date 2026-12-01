@@ -1,5 +1,6 @@
 import 'tokenizer.dart';
 import '../../infra/src/db/store.dart';
+import '../../time/src/read/big_events.dart' show searchBigEvents;
 import 'search_index_store.dart' show searchKinds, refreshSearchIndex;
 
 export 'tokenizer.dart' show normalizeSearchText, searchTokens;
@@ -14,7 +15,7 @@ typedef SearchPerson = ({
   int? colorDarkArgb,
   double score,
 });
-typedef SearchThread = ({String id, String title, String status, double score});
+typedef SearchBigEvent = ({String id, String name, String status});
 typedef SearchCard = ({
   String id,
   String text,
@@ -29,11 +30,11 @@ typedef SearchCard = ({
 class SearchResults {
   const SearchResults({
     required this.people,
-    required this.threads,
+    required this.bigEvents,
     required this.cards,
   });
   final List<SearchPerson> people;
-  final List<SearchThread> threads;
+  final List<SearchBigEvent> bigEvents; // 大事按名字和说明匹配（不进索引，docs/milestones-plan.md §7.5）
   final List<SearchCard> cards;
 }
 
@@ -84,17 +85,16 @@ Future<List<SearchHit>> searchIndex(
   ];
 });
 
-/// 面向搜索页；人物 / 事件线别名与名字享有相同的检索入口。
+/// 面向搜索页；人物别名与名字享有相同的检索入口；大事直接查表。
 Future<SearchResults> searchAll(Store s, String query) => s.tx(() async {
   final peopleHits = await searchIndex(s, query, kinds: {'person'}, limit: 200);
-  final threadHits = await searchIndex(s, query, kinds: {'thread'}, limit: 200);
   final cardScores = <String, double>{};
   void scoreCard(String id, double score) {
     final old = cardScores[id];
     if (old == null || score < old) cardScores[id] = score;
   }
 
-  final people = <SearchPerson>[], threads = <SearchThread>[];
+  final people = <SearchPerson>[];
   for (final hit in peopleHits) {
     final rows = await s.q(
       'SELECT * FROM people WHERE id=? AND is_self=0 '
@@ -119,20 +119,6 @@ Future<SearchResults> searchAll(Store s, String query) => s.tx(() async {
       [hit.id],
     )) {
       scoreCard(row['card_id'] as String, hit.score);
-    }
-  }
-  for (final hit in threadHits) {
-    final rows = await s.q(
-      'SELECT title,status FROM threads WHERE id=? AND archived_utc_ms IS NULL',
-      [hit.id],
-    );
-    if (rows.isNotEmpty) {
-      threads.add((
-        id: hit.id,
-        title: rows.single['title'] as String,
-        status: rows.single['status'] as String,
-        score: hit.score,
-      ));
     }
   }
   for (final hit in await searchIndex(s, query, kinds: {'card'}, limit: 200)) {
@@ -167,5 +153,5 @@ Future<SearchResults> searchAll(Store s, String query) => s.tx(() async {
       score: cardScores[id]!,
     ));
   }
-  return SearchResults(people: people, threads: threads, cards: cards);
+  return SearchResults(people: people, bigEvents: await searchBigEvents(s, query), cards: cards);
 });

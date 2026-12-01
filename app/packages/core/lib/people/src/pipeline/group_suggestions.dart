@@ -7,8 +7,12 @@ import '../../../base/src/logical_day.dart';
 import '../../../infra/src/db/store.dart';
 
 abstract interface class GroupNamePlanner {
+  /// [threadTitles]：这组人共同出现的卡片所属的"事"（现在是大事名，由 [CardTitles] 给出）。
   Future<String?> name(List<String> summaries, List<String> threadTitles);
 }
+
+/// 给一组卡片返回它们所属的事的名字（分组起名的候选名，docs/milestones-plan.md §8）；由装配注入 time 的实现，people 不直接依赖 time。
+typedef CardTitles = Future<List<String>> Function(Store s, Set<String> cardIds);
 
 class _GroupEvidence {
   _GroupEvidence(this.members, this.summaries, this.titles);
@@ -16,15 +20,14 @@ class _GroupEvidence {
   String get key => jsonEncode(members);
 }
 
-Future<List<_GroupEvidence>> _groupCandidates(Store s, String day) async {
+Future<List<_GroupEvidence>> _groupCandidates(Store s, String day, CardTitles? titlesOf) async {
   final from = plusDays(
     DateTime.parse('${day}T00:00:00Z'),
     -179,
   ).toIso8601String().substring(0, 10);
   final rows = await s.q(
-    'SELECT DISTINCT e.event_key,e.summary,m.person_id,t.title FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
-    'JOIN cards c ON c.id=e.card_id JOIN people p ON p.id=m.person_id LEFT JOIN thread_event_links l ON l.event_key=e.event_key AND l.state=\'linked\' '
-    'LEFT JOIN threads t ON t.id=l.thread_id AND t.archived_utc_ms IS NULL WHERE p.is_self=0 AND p.archived_utc_ms IS NULL AND p.merged_into IS NULL '
+    'SELECT DISTINCT e.event_key,e.summary,e.card_id,m.person_id FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
+    'JOIN cards c ON c.id=e.card_id JOIN people p ON p.id=m.person_id WHERE p.is_self=0 AND p.archived_utc_ms IS NULL AND p.merged_into IS NULL '
     'AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id AND c.record_date>=? AND c.record_date<=? ORDER BY e.event_key,m.person_id',
     [from, day],
   );
@@ -74,11 +77,9 @@ Future<List<_GroupEvidence>> _groupCandidates(Store s, String day) async {
             if (common.contains(row['event_key']) && row['summary'] is String)
               row['summary'] as String,
         }.toList(),
-        {
-          for (final row in rows)
-            if (common.contains(row['event_key']) && row['title'] is String)
-              row['title'] as String,
-        }.toList(),
+        titlesOf == null
+            ? const []
+            : await titlesOf(s, {for (final row in rows) if (common.contains(row['event_key'])) row['card_id'] as String}),
       ),
     );
   }
@@ -90,6 +91,7 @@ Future<int> enqueueGroupSuggestions(
   Store s, {
   GroupNamePlanner? planner,
   String tzName = 'Asia/Shanghai',
+  CardTitles? titlesOf,
 }) async {
   final claim = await s.tx(() async {
     final settings = await s.q(
@@ -110,7 +112,7 @@ Future<int> enqueueGroupSuggestions(
       key,
       'true',
     ]);
-    return (day: day, candidates: await _groupCandidates(s, day));
+    return (day: day, candidates: await _groupCandidates(s, day, titlesOf));
   });
   if (claim == null) return 0;
   final proposals = <({String members, String name})>[];
@@ -130,7 +132,7 @@ Future<int> enqueueGroupSuggestions(
   }
   return s.tx(() async {
     final current = {
-      for (final candidate in await _groupCandidates(s, claim.day))
+      for (final candidate in await _groupCandidates(s, claim.day, titlesOf))
         candidate.key,
     };
     final open =

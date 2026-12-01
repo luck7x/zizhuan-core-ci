@@ -6,7 +6,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
+import 'package:zizhuan_core/time/src/commands/big_events.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
@@ -23,7 +23,6 @@ void main() {
   late AppDb db;
   late Store s;
   late CardCommands cards;
-  late ThreadCommands threads;
   late CorrectionCommands corrections;
   late UndoCommands undo;
   late FakeExtractor extractor;
@@ -36,7 +35,6 @@ void main() {
       newId: sequentialIds('search'),
     );
     cards = cardCommands(s);
-    threads = ThreadCommands(s);
     corrections = CorrectionCommands(s);
     undo = UndoCommands(s);
     extractor = FakeExtractor();
@@ -75,12 +73,6 @@ void main() {
           as String;
   Future<List<SearchHit>> find(String query, String kind) =>
       searchIndex(s, query, kinds: {kind});
-  Future<String> threadBody(String thread) async =>
-      (await s.q(
-            "SELECT body_raw FROM search_index WHERE kind='thread' AND owner_id=?",
-            [thread],
-          )).single['body_raw']
-          as String;
 
   test('写卡即搜；二字、单字、拉丁、全角与特殊字符均按字面安全查询', () async {
     final id = await cards.writeCard(
@@ -158,11 +150,10 @@ void main() {
     );
   });
 
-  test('拆合、改摘要与每次撤销都同步事件及所归事件线文档', () async {
+  test('拆合、改摘要与每次撤销都同步事件文档', () async {
     const text = '准备开题，寻找实习。';
     final card = await publish(text, summary: '准备开题和找工作', one: true);
-    final event = await key(card), thread = await threads.createThread('长期事项');
-    await threads.linkThread(event, thread);
+    final event = await key(card);
     final split = await corrections.splitEvent(card, event, text.indexOf('寻找'));
     expect(await find('寻找', 'event'), hasLength(1));
     final rows = await s.q(
@@ -181,12 +172,10 @@ void main() {
     expect(await find('寻找', 'event'), hasLength(1));
     await undo.undo(split);
     expect(await find('寻找', 'event'), isEmpty);
-    expect(await threadBody(thread), contains('准备开题和找工作'));
     final change = await corrections.overrideSummary(card, event, '科研申请');
-    expect(await threadBody(thread), contains('科研申请'));
-    expect(await threadBody(thread), isNot(contains('准备开题和找工作')));
+    expect(await find('科研', 'event'), hasLength(1));
     await undo.undo(change);
-    expect(await threadBody(thread), contains('准备开题和找工作'));
+    expect(await find('科研', 'event'), isEmpty);
   });
 
   test('人物名字 / 别名、撤销、归档与合并状态；别名命中也带出提到本人的卡片', () async {
@@ -221,66 +210,16 @@ void main() {
     expect(await find('乔宁', 'person'), isEmpty);
   });
 
-  test('事件线别名、归入 / 移出、归档及撤销同步', () async {
-    final thread = await threads.createThread('课题研究', aliases: ['实验项目']);
-    expect((await searchAll(s, '实验项目')).threads.single.id, thread);
-    final edit = await threads.editThread(
-      thread,
-      name: '科研项目',
-      addAliases: ['量子工程'],
-    );
-    expect(await find('研究', 'thread'), isEmpty);
-    expect(await find('量子', 'thread'), hasLength(1));
-    await undo.undo(edit);
-    expect(await find('量子', 'thread'), isEmpty);
-    final card = await publish('整理仪器。', summary: '光谱测量');
-    final link = await threads.linkThread(await key(card), thread);
-    expect(await threadBody(thread), contains('光谱测量'));
-    final unlink = await threads.unlinkThread(await key(card), thread);
-    expect(await threadBody(thread), isNot(contains('光谱测量')));
-    await undo.undo(unlink);
-    expect(await threadBody(thread), contains('光谱测量'));
-    await cards.deleteCard(card);
-    expect(await threadBody(thread), isNot(contains('光谱测量')));
-    await cards.restoreCard(card);
-    expect(await threadBody(thread), contains('光谱测量'));
-    await undo.undo(link);
-    final archive = await threads.archiveThread(thread);
-    expect(await find('实验项目', 'thread'), isEmpty);
-    await undo.undo(archive);
-    expect(await find('实验项目', 'thread'), hasLength(1));
-  });
-
-  test('事件线文档恰好保留最近20件有效归入事件的摘要', () async {
-    final thread = await threads.createThread('连续记录');
-    for (var chunk = 0; chunk < 2; chunk++) {
-      final start = chunk == 0 ? 0 : 11, count = chunk == 0 ? 11 : 10;
-      final text = List.generate(count, (i) => '记录第${start + i}件。').join();
-      final card = await cards.writeCard(
-        text,
-        inputUtcMs: s.now - (chunk == 0 ? 1000 : 0),
-      );
-      extractor.script.add((content) {
-        final raw = fakeV3(content);
-        final events = (raw['events'] as List).cast<Map>();
-        for (var i = 0; i < events.length; i++) {
-          events[i]['summary'] = start + i == 0
-              ? '最早的特殊内容'
-              : '近期事项${start + i}';
-        }
-        return (error: null, raw: raw);
-      });
-      expect(await runner.runNext(), RunResult.done);
-      final keys = (await s.q(
-        'SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal',
-        [card],
-      )).map((e) => e['event_key'] as String).toList();
-      await threads.linkThreadMany(keys, thread, expectedRevision: 1);
-    }
-    final body = await threadBody(thread);
-    expect(body.split('\n'), hasLength(20));
-    expect(body, isNot(contains('最早的特殊内容')));
-    expect(body, contains('近期事项20'));
+  test('大事：按名字和说明搜索（不进索引），软删的不出现；触发器登记的事件线脏项刷新时直接丢弃', () async {
+    final events = BigEventCommands(s);
+    final (id, _) = await events.create('课题研究', note: '实验项目', color: 0xFF0F83DE, startedDate: '2026-11-19');
+    expect([for (final x in (await searchAll(s, '实验')).bigEvents) x.id], [id]);
+    expect([for (final x in (await searchAll(s, '课题')).bigEvents) '${x.name}|${x.status}'], ['课题研究|active']);
+    expect((await searchAll(s, '  ')).bigEvents, isEmpty);
+    await events.delete(id, expectedRevision: 1);
+    expect((await searchAll(s, '课题')).bigEvents, isEmpty);
+    await s.x("INSERT INTO search_dirty(kind, owner_id) VALUES ('thread', 'old')");
+    expect([await s.q('SELECT * FROM search_dirty'), await s.q("SELECT 1 FROM search_index WHERE kind='thread'")], [isEmpty, isEmpty]);
   });
 
   test('嵌套事务失败不污染索引；外层失败同时回滚源数据与 FTS 文档', () async {

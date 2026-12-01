@@ -307,7 +307,7 @@ void main() {
     expect(await offline.runPeopleNext(), JobRunResult.waiting);
     final http = PersonHttp();
     addTearDown(http.close);
-    expect(await runner.wakeThreads(), 1);
+    expect(await runner.wakePeople(), 1);
     final empty = Runner(
       s,
       fx,
@@ -318,7 +318,7 @@ void main() {
     );
     expect(await empty.runPeopleNext(), JobRunResult.waiting);
     expect(http.calls, 0);
-    expect(await runner.wakeThreads(), 1);
+    expect(await runner.wakePeople(), 1);
     decider.error = ProviderErrorKind.unavailable;
     expect(await runner.runPeopleNext(), JobRunResult.retry);
     expect(await readPersonResolutionHints(s), isEmpty);
