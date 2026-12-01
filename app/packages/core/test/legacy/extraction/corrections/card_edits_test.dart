@@ -5,11 +5,10 @@ import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/edit_v1_assets.dart';
+import 'package:zizhuan_core/legacy/extraction/src/ai/edit_v2_assets.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
@@ -146,9 +145,6 @@ void main() {
       'SELECT e.ordinal,m.surface,m.role,m.person_id,m.pending_key AS pending_person_key FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY e.ordinal,m.surface',
       [card],
     ),
-    ...await s.q(
-      "SELECT event_key,thread_id,state,via FROM thread_event_links WHERE state='linked' ORDER BY event_key,thread_id",
-    ),
   ];
   Future<void> oneCommand(String command) async {
     expect(
@@ -256,59 +252,18 @@ void main() {
     expect(await projection(card), before);
   });
 
-  test('AI归属方案：移出与归入共用人工覆盖，一次撤销原归属回来', () async {
-    final card = await seedEditCard(s, '写开题。找实习。'), threads = ThreadCommands(s);
-    final a = await threads.createThread('课题'),
-        b = await threads.createThread('找工作');
-    await threads.linkThread(
-      (await events(card)).first['event_key'] as String,
-      a,
-    );
-    final before = await projection(card),
-        ctx = await readCardEditContext(s, card),
-        ref = ctx.threads.singleWhere((t) => t['id'] == b)['ref'];
+  test('事件线已退役：解析时三种事件线操作不采用并说明；旧方案里含事件线操作的整份拒绝、零写入', () async {
+    final card = await seedEditCard(s, '写开题。找实习。'), before = await projection(card);
     final p = await propose(card, [
-      {'op': 'unlink_thread', 'event': 'E1'},
-      {'op': 'link_thread', 'event': 'E2', 'thread': ref},
+      {'op': 'link_thread', 'event': 'E1', 'thread': 'T1'},
+      {'op': 'summary', 'event': 'E2', 'text': '求职准备'},
     ]);
-    final command = await corrections.applyCardEdit(p);
-    await oneCommand(command);
-    expect(
-      (await s.q(
-        "SELECT thread_id FROM thread_event_links WHERE state='linked'",
-      )).single['thread_id'],
-      b,
-    );
-    await UndoCommands(s).undo(command);
-    expect(await projection(card), before);
-  });
-
-  test('AI建线方案：两条线一起创建和手动归入，一次撤销均归档且撤回链接', () async {
-    final card = await seedEditCard(s, '写开题。找实习。'),
-        before = await projection(card);
-    final p = await propose(card, [
-      {'op': 'create_thread', 'event': 'E1', 'title': '准备开题'},
-      {'op': 'create_thread', 'event': 'E2', 'title': '找工作'},
-    ]);
-    final command = await corrections.applyCardEdit(p);
-    await oneCommand(command);
-    expect(await s.q('SELECT * FROM command_log'), hasLength(1));
-    expect(
-      await s.q(
-        "SELECT * FROM thread_event_links WHERE state='linked' AND via='manual'",
-      ),
-      hasLength(2),
-    );
-    await UndoCommands(s).undo(command);
-    expect(await projection(card), before);
-    expect(
-      await s.q('SELECT * FROM threads WHERE archived_utc_ms IS NULL'),
-      isEmpty,
-    );
-    expect(
-      await s.q('SELECT * FROM threads WHERE archived_utc_ms IS NOT NULL'),
-      hasLength(2),
-    );
+    expect([for (final op in p.ops) op.op], ['summary']);
+    expect(p.problems.single, contains('不支持'));
+    final stale = CardEditProposal(cardId: p.cardId, expectedRevision: p.expectedRevision, expectedRunId: p.expectedRunId, reply: p.reply,
+        ops: [CardEditOp('link_thread', p.ops.single.eventKey, {'threadId': 'gone'}), ...p.ops], lines: [...p.lines, ''], problems: const []);
+    await expectLater(corrections.applyCardEdit(stale), throwsA(isA<CommandRejected>().having((e) => e.reason, 'reason', 'retired')));
+    expect([await projection(card), await s.q('SELECT * FROM command_log')], [before, isEmpty]);
   });
 
   test('片段拼不回原文只丢弃该项，保留其它有效修改并给中文原因', () async {
@@ -371,8 +326,8 @@ void main() {
     );
   });
 
-  test('局部上下文与edit_v1正式资产一致，strict请求不带真实id/key，无密钥不发请求', () async {
-    expect(editV1PromptVersion,'edit_v1_proposal2');
+  test('局部上下文与edit_v2正式资产一致，strict请求不带真实id/key，无密钥不发请求', () async {
+    expect(editV2PromptVersion,'edit_v2');
     final card = await seedEditCard(s, '林晓陪我去医院。');
     final event = (await events(card)).single;
     await corrections.overrideEventTime(
@@ -387,13 +342,13 @@ void main() {
     expect(ctx.inputTime,'2026-11-19T20:00:00+08:00 (Asia/Shanghai)');
     addTearDown(http.close);
     expect(
-      editV1Prompt,
-      File('../../../lab/model-contract/edit_v1.prompt.md').readAsStringSync(),
+      editV2Prompt,
+      File('../../../lab/model-contract/edit_v2.prompt.md').readAsStringSync(),
     );
     expect(
-      editV1Schema,
+      editV2Schema,
       jsonDecode(
-        File('../../../lab/model-contract/edit_v1.schema.json')
+        File('../../../lab/model-contract/edit_v2.schema.json')
             .readAsStringSync(),
       ),
     );
@@ -409,7 +364,7 @@ void main() {
     expect(sent, isNot(contains(ctx.events.first['event_key'] as String)));
     expect(
       ((http.body!['response_format'] as Map)['json_schema'] as Map)['name'],
-      editV1PromptVersion,
+      editV2PromptVersion,
     );
     expect(http.body!['temperature'], 0);
     final empty = await proposeCardEdit(
@@ -461,7 +416,6 @@ void main() {
             _ => '找实习。',
           };
           final card = await seedEditCard(s, text, combine: scenario == 1);
-          if (scenario == 5) await ThreadCommands(s).createThread('找工作');
           final instruction = switch (scenario) {
             1 => '开题和找实习是两件事',
             2 => '找实习是正在进行的',
@@ -486,6 +440,10 @@ void main() {
             })}',
           );
           expect(p.problems, isEmpty);
+          if (scenario == 5) {
+            expect(p.ops, isEmpty, reason: '事件线已退役：不提出操作，在 reply 里说明');
+            return;
+          }
           expect(p.ops, hasLength(1));
           expect(
             p.ops.single.op,
@@ -494,7 +452,6 @@ void main() {
               2: 'tense',
               3: 'mention_remove',
               4: 'merge',
-              5: 'link_thread',
             }[scenario],
           );
           if (scenario == 2) expect(p.ops.single.fields['tense'], 'ongoing');

@@ -1,10 +1,48 @@
-// 旧事件线 → 大事的冻结转换器（docs/milestones-plan.md §6）：只读旧表，返回要写的大事与卡片关联，不写库。
-// 迁移专用、冻结：自己实现折叠，不调用事件线模块的业务函数（那些会在 M3 删掉，且排除归档线）。M2 在 v11 → v12 里运行。
+// 旧事件线 → 大事（docs/milestones-plan.md §6、§7.2）：冻结转换器只读旧表、算出要写的大事与卡片关联；
+// [migrateThreadsToBigEvents] 在 v11 → v12 里写入并收尾（作业、待确认、设置键、搜索项）。
+// 迁移专用、冻结：自己实现折叠，不调用事件线模块的业务函数（那些会在 M3 删掉，且排除归档线）。
 import 'dart:convert';
 
+import '../../../base/src/clock.dart';
+import '../../../base/src/ids.dart';
 import '../../../base/src/logical_day.dart' show logicalDate, utcMsToWall;
+import '../../../infra/src/db/database.dart';
 import '../../../infra/src/db/store.dart';
 import '../domain/presets.dart';
+
+/// v11 → v12：迁入大事与卡片关联，再收尾事件线的残留（§7.2）。在升级事务里直接写库（不开嵌套事务）。
+Future<void> migrateThreadsToBigEvents(AppDb db, {required int nowUtcMs, IdGen newId = uuidV7}) async {
+  final c = await convertThreads(Store(db, FakeClock(nowUtcMs)));
+  final ids = {for (final e in c.events) e.legacyId: newId()};
+  for (final e in c.events) {
+    await db.customStatement(
+      'INSERT INTO big_events (id, name, note, status, started_date, ended_date, color_argb, sort_order, legacy_thread_id, '
+      'created_utc_ms, updated_utc_ms, deleted_utc_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [ids[e.legacyId], e.name, e.note, e.status, e.startedDate, e.endedDate, e.color, e.sortOrder, e.legacyId, e.createdUtcMs, nowUtcMs, e.deletedUtcMs],
+    );
+  }
+  for (final l in c.links) {
+    await db.customStatement(
+      'INSERT INTO card_event_links (card_id, big_event_id, source, state, basis_card_revision, created_utc_ms, updated_utc_ms) '
+      "VALUES (?, ?, 'migrated', ?, ?, ?, ?)",
+      [l.cardId, ids[l.legacyThreadId], l.state, l.basisCardRevision, nowUtcMs, nowUtcMs],
+    );
+  }
+  // 收尾：作业取消（running 的租约一并清空）、待确认过期、设置键与搜索项删除；共享的 clef 额度与人物设置不动
+  await db.customStatement(
+      "UPDATE processing_jobs SET state='cancelled', lease_token=NULL, lease_until_utc_ms=NULL, last_error_class='threads_retired', "
+      'finished_utc_ms=? '
+      "WHERE kind IN ('resolve_threads','evaluate_status','suggest_threads') AND state NOT IN ('done','dead','cancelled')",
+      [nowUtcMs]);
+  await db.customStatement(
+      "UPDATE pending_confirmations SET state='expired', resolved_utc_ms=? "
+      "WHERE kind IN ('thread_link','thread_alias_choice','new_thread','status_change','checkin') AND state='open'",
+      [nowUtcMs]);
+  await db.customStatement("DELETE FROM settings WHERE name IN ('threads_evaluated_day','thread_checkin','thread_prelinks') "
+      "OR name GLOB 'thread_cooldown_matches:*' OR name GLOB 'suggestion_keywords:*'");
+  await db.customStatement("DELETE FROM search_index WHERE kind='thread'");
+  await db.customStatement("DELETE FROM search_dirty WHERE kind='thread'");
+}
 
 const legacyDefaultTz = 'Asia/Shanghai'; // 与 App 的 defaultTz、事件线当时用的时区一致
 const _maxName = 20, _maxNote = 200, _unnamed = '未命名大事';

@@ -10,7 +10,6 @@ import '../../../../infra/src/db/store.dart';
 import 'facts.dart';
 import '../../../../people/src/projection/people.dart';
 import 'temporal.dart';
-import '../../../threads/src/projection/threads.dart';
 import 'person_input_from_extract.dart';
 import 'segmentation.dart';
 
@@ -22,7 +21,6 @@ Future<bool> rebuildProjection(
   Store s,
   String cardId, {
   bool allowPartial = false,
-  bool threadCorrection = true,
 }) async {
   final c = (await s.q('SELECT * FROM cards WHERE id=?', [cardId])).single;
   if (c['deleted_utc_ms'] != null) return true; // 删除保留旧投影，不能重新打开其待确认
@@ -32,7 +30,6 @@ Future<bool> rebuildProjection(
     runId,
   ])).single;
   if (run['card_revision'] != c['revision']) return true;
-  final affectedThreads = await threadIdsForCard(s, cardId);
   final text = c['content'] as String, rev = c['revision'] as int;
   Future<Map> stage(String name) async => jsonDecode(
     (await s.q(
@@ -258,7 +255,5 @@ Future<bool> rebuildProjection(
     complete = false;
   }
   await s.x('UPDATE cards SET projection_revision=? WHERE id=?', [rev, cardId]);
-  affectedThreads.addAll(await rebuildThreadLinks(s, cardId));
-  await recomputeThreads(s, affectedThreads, correction: threadCorrection);
-  return complete;
+  return complete; // 事件线已退役（docs/milestones-plan.md §7.1）：不再重建链接、不再重算事件线
 }

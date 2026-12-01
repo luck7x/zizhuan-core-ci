@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
+import 'package:zizhuan_core/base/src/tz.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 
@@ -19,9 +20,13 @@ import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
 import 'generated/schema_v9.dart' as v9;
 import 'generated/schema_v10.dart' as v10;
+import 'generated/schema_v11.dart' as v11;
 
 void main() {
-  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+  setUpAll(() {
+    initTimeZones(); // v11 → v12 把旧时刻换成当天日期，正式启动时先于开库初始化（main.dart）
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
   tearDownAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false);
   test('v1 经 v2…v7 升级 v8，所有旧表逐行保留，S8 输出表两条级联外键生效', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(1);
@@ -282,6 +287,55 @@ void main() {
       expect([for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type='index' AND name IN "
           "('big_events_name','card_event_links_event','time_blocks_big_event') ORDER BY name").get()) r.data['name']],
           ['big_events_name', 'card_event_links_event', 'time_blocks_big_event']);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v11 升级 v12：事件线迁成大事与卡片关联；三种事件线任务取消（运行中的清租约）、五种待确认过期、设置键与搜索项删除；其余逐行保留', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(11);
+    final old = v11.DatabaseAtV11(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    for (final sql in [
+      "INSERT INTO analysis_runs(id,card_id,card_revision,generation,config_hash,content_sha256,outcome,stages_json,started_utc_ms) VALUES ('r','c1',1,1,'h','h','done','{}',1)",
+      "UPDATE cards SET current_run_id='r' WHERE id='c1'",
+      "INSERT INTO event_identities VALUES ('e','c1',1,0,7,'晚上跟小张吃饭','','','active',1)",
+      "INSERT INTO events(event_key,card_id,source_revision,source_run_id,ordinal,span_start,span_end,summary,tense,occurs_precision,occurs_status,occurs_source,sort_utc_ms) "
+          "VALUES ('e','c1',1,'r',0,0,7,'朋友聚餐','past','unknown','none','default_input',1)",
+      "INSERT INTO threads(id,title,status,started_utc_ms,created_utc_ms) VALUES ('t','朋友聚餐','ended',1763150000000,1),('u','旧事','active',NULL,2)",
+      "UPDATE threads SET archived_utc_ms=5 WHERE id='u'",
+      "INSERT INTO thread_status_history(id,thread_id,status,effective_utc_ms,recorded_utc_ms,source) VALUES ('h','t','ended',1763200000000,1763200000000,'user')",
+      "INSERT INTO thread_event_links(id,thread_id,event_key,state,via) VALUES ('l','t','e','linked','manual')",
+      "INSERT INTO processing_jobs(id,kind,subject_id,idempotency_key,state,lease_token,lease_until_utc_ms,created_utc_ms) VALUES ('jt','resolve_threads','c1','threads:c1','running','tok',9,3)",
+      "INSERT INTO processing_jobs(id,kind,subject_id,idempotency_key,state,created_utc_ms) VALUES ('js','suggest_threads','day','suggest:day','queued',3),('jd','evaluate_status','t','eval:t','done',3)",
+      "INSERT INTO pending_confirmations(id,kind,dedupe_key,card_id,thread_id,payload_json,state,created_utc_ms) VALUES ('p1','checkin','checkin:t',NULL,'t','{}','open',4)",
+      "INSERT INTO settings VALUES ('threads_evaluated_day','\"2026-11-14\"'),('thread_cooldown_matches:x','{}'),('suggestion_keywords:y','[]'),('day_boundary_min','240')",
+    ]) {
+      await old.customStatement(sql);
+    }
+    // 写旧事件线时触发器已登记 thread 脏项
+    expect(await old.customSelect("SELECT 1 FROM search_dirty WHERE kind='thread' AND owner_id='t'").get(), hasLength(1));
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 12);
+      const changed = {'processing_jobs', 'pending_confirmations', 'settings', 'big_events', 'card_event_links'};
+      for (final t in tables.where((t) => !changed.contains(t))) { expect(await tableRows(db, t), before[t], reason: t); }
+      final events = await db.customSelect('SELECT legacy_thread_id,name,status,started_date,ended_date,deleted_utc_ms FROM big_events ORDER BY sort_order').get();
+      expect([for (final r in events) '${r.data['legacy_thread_id']}|${r.data['name']}|${r.data['status']}|${r.data['started_date']}|${r.data['ended_date']}|${r.data['deleted_utc_ms']}'],
+          ['t|朋友聚餐|ended|2025-11-14|2025-11-15|null', 'u|旧事|active|1970-01-01|null|5']);
+      expect([for (final r in await db.customSelect('SELECT card_id,source,state,basis_card_revision FROM card_event_links').get()) r.data],
+          [{'card_id': 'c1', 'source': 'migrated', 'state': 'linked', 'basis_card_revision': 1}]);
+      expect([for (final r in await db.customSelect("SELECT id,state,lease_token,lease_until_utc_ms,last_error_class FROM processing_jobs WHERE id IN ('jt','js','jd','j1') ORDER BY id").get()) r.data], [
+        {'id': 'j1', 'state': 'running', 'lease_token': 'tok', 'lease_until_utc_ms': 9, 'last_error_class': null},
+        {'id': 'jd', 'state': 'done', 'lease_token': null, 'lease_until_utc_ms': null, 'last_error_class': null},
+        {'id': 'js', 'state': 'cancelled', 'lease_token': null, 'lease_until_utc_ms': null, 'last_error_class': 'threads_retired'},
+        {'id': 'jt', 'state': 'cancelled', 'lease_token': null, 'lease_until_utc_ms': null, 'last_error_class': 'threads_retired'},
+      ]);
+      expect((await db.customSelect("SELECT state FROM pending_confirmations WHERE id='p1'").getSingle()).data['state'], 'expired');
+      expect([for (final r in await db.customSelect('SELECT name FROM settings ORDER BY name').get()) r.data['name']], contains('day_boundary_min'));
+      expect(await db.customSelect("SELECT 1 FROM settings WHERE name IN ('threads_evaluated_day') OR name GLOB 'thread_cooldown_matches:*' OR name GLOB 'suggestion_keywords:*'").get(), isEmpty);
+      expect(await db.customSelect("SELECT 1 FROM search_dirty WHERE kind='thread'").get(), isEmpty);
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });

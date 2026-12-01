@@ -5,7 +5,6 @@ import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
@@ -28,7 +27,7 @@ void main() {
   setUpAll(tzdata.initializeTimeZones);
   late AppDb db;
   late Store s;
-  late String card, thread;
+  late String card;
   late CorrectionCommands corrections;
   late List<Row> original;
   setUp(() async {
@@ -55,17 +54,14 @@ void main() {
     card = await cardCommands(s).writeCard(_parts.join());
     expect(await Runner(s,fx,extractV3Schema).runNext(),RunResult.done);
     original = await s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal',[card]);
-    thread = await ThreadCommands(s).createThread('准备开题报告');
-    await ThreadCommands(s).linkThread(original.first['event_key'] as String,thread);
   });
   tearDown(() => db.close());
   Future<List<Row>> events() => s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal',[card]);
   Row withoutSource(Row event) => {...event}..removeWhere((key,_) => key.startsWith('source_'));
 
   for (final sequence in ['split_undo','split_reset','merge_split_reset']) {
-    test('0a $sequence 后 thread_link/event_summary 无待复核残留且原链接仍在', () async {
+    test('0a $sequence 后 event_summary 无待复核残留', () async {
       final target=original[1]['event_key'] as String, previous=original.first['event_key'] as String;
-      await ThreadCommands(s).linkThread(target,thread);
       await corrections.overrideSummary(card,target,'求职准备');
       if(sequence=='merge_split_reset') {
         await corrections.mergeWithNext(card,previous);
@@ -77,7 +73,6 @@ void main() {
       }
       expect(await s.q("SELECT id,target_kind FROM user_overrides WHERE card_id=? AND remap_state IN ('needs_review','orphaned')",[card]),isEmpty);
       expect((await s.q('SELECT summary FROM events WHERE event_key=?',[target])).single['summary'],'求职准备');
-      expect((await s.q("SELECT thread_id FROM thread_event_links WHERE event_key=? AND state='linked'",[target])).single['thread_id'],thread);
     });
   }
 
@@ -99,7 +94,6 @@ void main() {
     await corrections.splitEvent(card,a,at);
     final split = await events(), right = split[1]['event_key'] as String;
     expect(split.take(2).map((e) => e['summary']),['现在大三上学期了','月底要准备开题报告']);
-    expect((await readInstantThreadHints(s,cardId:card)).singleWhere((h) => h.eventKey == right).title,'月底要准备开题报告');
     await corrections.overrideSummary(card,right,'准备开题材料');
     await rebuildProjection(s,card);
     expect((await events())[1]['summary'],'准备开题材料');
@@ -114,7 +108,7 @@ void main() {
     expect((await events()).take(2).map((e) => e['summary']),['我的开题安排','月底要准备开题报告']);
   });
 
-  test('回归3：合并C后拆A再重置，恢复原四个模型key及A链接，新key退役，重置也可撤销', () async {
+  test('回归3：合并C后拆A再重置，恢复原四个模型key，新key退役，重置也可撤销', () async {
     final a = original.first['event_key'] as String;
     await corrections.mergeWithNext(card,original[2]['event_key'] as String);
     await corrections.splitEvent(card,a,_parts.first.indexOf('，')+1);
@@ -123,8 +117,6 @@ void main() {
     expect((await events()).map((e) => e['event_key']),original.map((e) => e['event_key']));
     expect((await s.q('SELECT state FROM event_identities WHERE event_key=?',[fresh])).single['state'],'retired');
     expect((await s.q('SELECT state FROM event_identities WHERE event_key=?',[original.last['event_key']])).single['state'],'active');
-    expect((await s.q("SELECT event_key,thread_id FROM thread_event_links WHERE state='linked'")).single,{'event_key':a,'thread_id':thread});
-    expect((await readInstantThreadHints(s,cardId:card)).any((h) => h.eventKey == a),isFalse);
     await rebuildProjection(s,card);
     expect((await events()).map((e) => e['event_key']),original.map((e) => e['event_key']));
     await UndoCommands(s).undo(reset);

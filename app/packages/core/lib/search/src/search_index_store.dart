@@ -5,7 +5,7 @@ import 'package:drift/drift.dart';
 
 import 'tokenizer.dart';
 
-const searchKinds = {'card', 'event', 'thread', 'person'};
+const searchKinds = {'card', 'event', 'person'}; // 事件线已退役（docs/milestones-plan.md §7.5）；M3 前触发器仍可能登记 thread 脏项，刷新时直接丢弃
 const searchIndexVersion = 'bigrams_nfkc_v1';
 const searchIndexVersionSetting = 'search_index_version';
 
@@ -72,34 +72,6 @@ Future<_Document?> _document(
         title: rows.single['display_name'] as String,
         body: aliases.map((r) => r['alias'] as String).join('\n'),
       );
-    case 'thread':
-      final rows = await _query(
-        db,
-        'SELECT title FROM threads WHERE id=? AND archived_utc_ms IS NULL',
-        [id],
-      );
-      if (rows.isEmpty) return null;
-      final aliases = await _query(
-        db,
-        'SELECT alias FROM thread_aliases WHERE thread_id=? ORDER BY created_utc_ms,id',
-        [id],
-      );
-      final summaries = await _query(
-        db,
-        'SELECT e.summary FROM thread_event_links l JOIN events e ON e.event_key=l.event_key '
-        'JOIN cards c ON c.id=e.card_id JOIN event_identities i ON i.event_key=e.event_key '
-        "WHERE l.thread_id=? AND l.state='linked' AND i.state='active' AND c.deleted_utc_ms IS NULL "
-        'AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id '
-        'ORDER BY c.input_utc_ms DESC,c.id DESC,e.ordinal DESC,e.event_key LIMIT 20',
-        [id],
-      );
-      return (
-        title: rows.single['title'] as String,
-        body: [
-          ...aliases.map((r) => r['alias'] as String),
-          ...summaries.map((r) => r['summary'] as String? ?? ''),
-        ].join('\n'),
-      );
     default:
       throw ArgumentError.value(kind, 'kind');
   }
@@ -126,6 +98,10 @@ Future<void> refreshSearchIndex(GeneratedDatabase db) async {
   );
   for (final row in dirty) {
     final kind = row['kind'] as String, id = row['owner_id'] as String;
+    if (!searchKinds.contains(kind)) {
+      await _write(db, 'search_dirty', 'DELETE FROM search_dirty WHERE kind=? AND owner_id=?', [kind, id]);
+      continue;
+    }
     final doc = await _document(db, kind, id);
     final key = _docKey(kind, id);
     final existing = await _query(
@@ -180,7 +156,6 @@ Future<void> rebuildSearchIndex(GeneratedDatabase db) async {
   for (final (kind, table, key) in [
     ('card', 'cards', 'id'),
     ('event', 'events', 'event_key'),
-    ('thread', 'threads', 'id'),
     ('person', 'people', 'id'),
   ]) {
     await _write(

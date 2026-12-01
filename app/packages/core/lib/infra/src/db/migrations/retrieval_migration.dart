@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
-import '../../../../legacy/threads/src/domain/keywords.dart';
+import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
 Future<List<String>> _texts(GeneratedDatabase db, List<String> keys) async {
   final result = <String>[];
@@ -39,6 +39,42 @@ Future<List<String>> _texts(GeneratedDatabase db, List<String> keys) async {
   }
   return result;
 }
+
+// 冻结自 search/src/tokenizer.dart 与原 legacy/threads/src/domain/keywords.dart（第 4 步删事件线模块时搬来）：
+// 升级链里旧版本仍要经过这一步，不跟着现役分词变。
+final _han = RegExp(
+  r'^[\u3400-\u4dbf\u4e00-\u9fff\u{20000}-\u{323af}]+$',
+  unicode: true,
+);
+final _runs = RegExp(
+  r'[\u3400-\u4dbf\u4e00-\u9fff\u{20000}-\u{323af}]+|[a-z0-9\u00c0-\u024f\u1e00-\u1eff]+',
+  unicode: true,
+);
+
+/// 汉字连续段切成重叠二字组，单字保留；拉丁字母 / 数字按词。
+/// 保留重复词，供 FTS5 计算词频；查询端另行去重。
+List<String> _searchTokens(String text) {
+  final tokens = <String>[];
+  for (final match in _runs.allMatches(unorm.nfkc(text).toLowerCase())) {
+    final word = match[0]!;
+    if (!_han.hasMatch(word)) {
+      tokens.add(word);
+      continue;
+    }
+    final chars = word.runes.map(String.fromCharCode).toList();
+    if (chars.length == 1) {
+      tokens.add(word);
+    } else {
+      for (var i = 0; i + 1 < chars.length; i++) {
+        tokens.add('${chars[i]}${chars[i + 1]}');
+      }
+    }
+  }
+  return tokens;
+}
+
+const _stop = {'今天', '昨天', '最近', '开始', '准备', '完成', '继续', '一个', '一下', '进行', '计划', '正在', '已经', '这次', '我的', '我们'};
+Set<String> matterKeywords(String text) => _searchTokens(text).where((t) => !_stop.contains(t)).toSet();
 
 Future<void> migrateThreadRetrieval(GeneratedDatabase db) async {
   for (final row

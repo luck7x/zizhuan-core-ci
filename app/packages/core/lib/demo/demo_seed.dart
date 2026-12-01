@@ -6,14 +6,14 @@ import '../infra/src/ai/envelope.dart';
 import '../legacy/extraction/src/ai/extract_v3_assets.dart';
 import '../legacy/extraction/src/corrections/corrections.dart';
 import '../people/src/commands/people.dart';
-import '../legacy/threads/src/commands/threads.dart';
 import '../infra/src/commands/command_log.dart';
 import '../base/src/clock.dart';
 import '../base/src/logical_day.dart' show logicalDate, utcMsToWall;
-import '../legacy/threads/src/domain/suggestions.dart';
 import '../legacy/extraction/src/ai/extractor.dart';
 import '../legacy/extraction/src/pipeline/runner.dart';
 import '../infra/src/db/store.dart';
+import '../time/src/commands/big_events.dart';
+import '../time/src/domain/presets.dart';
 import '../people/src/pipeline/group_suggestions.dart';
 import '../people/src/pipeline/person_info_context.dart';
 import 'demo_data.dart';
@@ -230,64 +230,31 @@ Future<int> seedDemo(
     expectedRevision: timeCard['revision'] as int,
     expectedRunId: timeCard['current_run_id'] as String,
   );
-  final threads = ThreadCommands(demo);
-  for (final thread in demoThreads) {
-    final linked = [
-      for (final link in thread.links)
-        (
-          link: link,
-          index: demoCards.indexWhere(
-            (card) => card.text.startsWith(link.cardPrefix),
-          ),
-        ),
-    ];
-    linked.sort(
-      (a, b) =>
-          inputTime(demoCards[a.index])
-              .compareTo(inputTime(demoCards[b.index])),
-    );
-    clock.ms = thread.ended
-        ? inputTime(demoCards[linked.first.index])
-        : tz.TZDateTime(
-            location,
-            anchorDate.year,
-            anchorDate.month,
-            anchorDate.day + thread.createdDayOffset,
-            8,
-          ).millisecondsSinceEpoch;
-    final id = await threads.createThread(thread.name, aliases: [thread.name]);
-    // 按实际记录顺序归入；不能先在“现在”制造 stale，再倒拨时钟写结束历史。
-    for (final item in linked) {
-      clock.ms = inputTime(demoCards[item.index]);
-      final event = (await demo.q(
-        'SELECT event_key FROM events WHERE card_id=? AND ordinal=?',
-        [ids[item.index], item.link.ordinal],
-      )).single;
-      await threads.linkThread(
-        event['event_key'] as String,
-        id,
-        kind: item.link.kind,
-      );
-      if (item.link.isKey) {
-        await threads.markKey(event['event_key'] as String, id, true);
-      }
+  // 大事（docs/milestones-plan.md §7.1）：示例里的几件事建成大事，卡片按迁移的方式挂上；已结束的在最后一张卡的第二天结束
+  final bigEvents = BigEventCommands(demo);
+  String day(int ms) {
+    final d = logicalDate(utcMsToWall(tzName, ms), dayBoundaryMin);
+    return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  for (final (i, thread) in demoThreads.indexed) {
+    final linked = [for (final link in thread.links) demoCards.indexWhere((card) => card.text.startsWith(link.cardPrefix))]
+      ..sort((a, b) => inputTime(demoCards[a]).compareTo(inputTime(demoCards[b])));
+    final started = thread.ended
+        ? inputTime(demoCards[linked.first])
+        : tz.TZDateTime(location, anchorDate.year, anchorDate.month, anchorDate.day + thread.createdDayOffset, 8).millisecondsSinceEpoch;
+    clock.ms = started;
+    final (id, _) = await bigEvents.create(thread.name, color: timeCategoryPresets[i % timeCategoryPresets.length].argb, startedDate: day(started));
+    for (final index in linked.toSet()) {
+      await insertCardLink(demo, ids[index], id, source: 'migrated');
     }
     if (thread.ended) {
-      final last = utcMsToWall(tzName, inputTime(demoCards[linked.last.index]));
-      final end = tz.TZDateTime(
-        location,
-        last.year,
-        last.month,
-        last.day + 1,
-        last.hour,
-        last.minute,
-      ).millisecondsSinceEpoch;
-      clock.ms = end > now ? now : end;
-      await threads.setThreadStatus(id, 'ended');
+      final last = inputTime(demoCards[linked.last]) + 86400000;
+      clock.ms = last > now ? now : last;
+      await bigEvents.end(id, expectedRevision: 1, date: day(clock.ms));
     }
   }
   clock.ms = now;
-  await evaluateThreads(demo, tzName: tzName);
   await _demoRelationLabel(
     demo,
     personIds['爸爸']!,
@@ -309,33 +276,11 @@ Future<int> seedDemo(
     'friend',
     '室友',
   );
-  // 离线试用版直接预置健身建议；接受 / 拒绝仍走公开命令。
-  final memberCards = <String>[], memberEvents = <String>[];
-  for (var i = 0; i < demoCards.length; i++) {
-    if (!demoCards[i].text.startsWith('健身')) continue;
-    memberCards.add(ids[i]);
-    memberEvents.addAll(
-      (await demo.q(
-        'SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal',
-        [ids[i]],
-      )).map((e) => e['event_key'] as String),
-    );
-  }
-  await demo.x(
-    "INSERT INTO thread_suggestions(id,signature,title,member_event_keys_json,member_card_ids_json,state,created_utc_ms) VALUES (?,?,?,?,?,'open',?)",
-    [
-      demo.newId(),
-      suggestionSignature(memberCards),
-      '健身',
-      jsonEncode(memberEvents),
-      jsonEncode(memberCards..sort()),
-      now,
-    ],
-  );
   await enqueueGroupSuggestions(
     demo,
     planner: _DemoGroupName(),
     tzName: tzName,
+    titlesOf: groupCardTitles,
   );
   for (final item in [
     (person: '小周', label: '专业', value: '计算机', prefix: '同门小周说自己的专业'),

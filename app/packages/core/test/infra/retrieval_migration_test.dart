@@ -1,4 +1,4 @@
-// 历史备份升级验收：旧 embed 任务与向量删除，其它历史和冷却期限保留。
+// 历史备份升级验收：旧 embed 任务与向量删除，其它历史和冷却期限保留（v4）；升到当前版本时事件线迁成大事、残留作业与冷却随退役收尾（v12，docs/milestones-plan.md §6、§7.2）。
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,10 +7,9 @@ import 'package:test/test.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/backup/backup.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
-import 'package:zizhuan_core/legacy/threads/src/pipeline/thread_hint_cooldown.dart';
 
-import '../../drift/app_db/generated/schema.dart';
-import '../../support/sample.dart';
+import '../drift/app_db/generated/schema.dart';
+import '../support/sample.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
 
 void main() {
@@ -103,11 +102,12 @@ void main() {
           ),
           isEmpty,
         );
+        // v4 把等嵌入的归属任务唤醒，v12 随事件线退役取消
         expect(
           (await s.q(
-            "SELECT state,last_error_class FROM processing_jobs WHERE id='waiting'",
+            "SELECT state,last_error_class,lease_token FROM processing_jobs WHERE id='waiting'",
           )).single,
-          {'state': 'queued', 'last_error_class': null},
+          {'state': 'cancelled', 'last_error_class': 'threads_retired', 'lease_token': null},
         );
         expect(
           (await s.q("SELECT state FROM thread_suggestions WHERE id='suggest'"))
@@ -130,11 +130,13 @@ void main() {
           )).single['expires_utc_ms'],
           2592000001,
         );
-        final cooldowns = await readThreadHintCooldowns(s);
-        expect(cooldowns, hasLength(1));
-        expect(cooldowns.single.keywords, isNotEmpty);
-        expect(cooldowns.single.expiresUtcMs, 2592000001);
-        expect(cooldowns.single.eventKeys, {'e'});
+        // v4 写下的建议冷却在 v12 随事件线退役删除
+        expect(await s.q("SELECT 1 FROM settings WHERE name GLOB 'thread_cooldown_matches:*' OR name GLOB 'suggestion_keywords:*'"), isEmpty);
+        // 事件线 → 大事：名字、状态、开始日与卡片关联
+        final event = (await s.q("SELECT * FROM big_events WHERE legacy_thread_id='t'")).single;
+        expect([event['name'], event['status'], event['deleted_utc_ms']], ['朋友聚餐', 'active', null]);
+        expect([for (final r in await s.q('SELECT card_id,source,state,basis_card_revision FROM card_event_links WHERE big_event_id=?', [event['id']])) r],
+            [{'card_id': 'c1', 'source': 'migrated', 'state': 'linked', 'basis_card_revision': 1}]);
       } finally {
         await db.close();
       }

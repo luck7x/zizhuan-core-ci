@@ -3,20 +3,15 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../../../infra/src/ai/envelope.dart';
-import '../../../threads/src/ai/thread_decider.dart';
-import '../../../threads/src/ai/suggestion_decider.dart';
 import '../../../../people/src/ai/person_info_planner.dart';
 import '../../../../people/src/ai/person_decider.dart';
 import '../../../../people/src/pipeline/person_resolver.dart';
-import '../../../threads/src/commands/thread_prelinks.dart';
 import '../projection/rebuild.dart';
 import '../ai/extractor.dart';
 import 'queue.dart';
 import '../../../../infra/src/db/store.dart';
 import 'time_stage.dart';
-import '../../../threads/src/pipeline/thread_jobs.dart';
-import '../../../threads/src/pipeline/thread_resolver.dart';
-import '../../../threads/src/pipeline/suggestion_runner.dart';
+import '../../../../infra/src/jobs/service_pause.dart' show wakeCredentialWaits;
 import 'validate.dart';
 import '../../../../people/src/pipeline/person_info_runner.dart';
 import '../../../../infra/src/jobs/job_queue.dart';
@@ -41,8 +36,6 @@ class Runner {
     this.extractor,
     this.schema, {
     this.renewEvery = const Duration(seconds: 20),
-    this.threadDecider,
-    this.suggestionDecider,
     this.personInfoPlanner,
     this.personDecider,
   }) : queue = JobQueue(s);
@@ -51,8 +44,6 @@ class Runner {
   final Map schema;
   final JobQueue queue;
   final Duration renewEvery;
-  final ThreadDecider? threadDecider;
-  final SuggestionDecider? suggestionDecider;
   final PersonInfoPlanner? personInfoPlanner;
   final PersonDecider? personDecider;
   Future<JobRunResult?> runPeopleNext() =>
@@ -60,12 +51,8 @@ class Runner {
   Future<JobRunResult?> runPersonInfoNext() =>
       PersonInfoRunner(s, personInfoPlanner, renewEvery: renewEvery).runNext();
 
-  /// 独立 S8 队列入口；App 在抽取与归属两个队列均空/等待时停止调度。
-  Future<JobRunResult?> runThreadsNext() =>
-      ThreadResolver(s, threadDecider, renewEvery: renewEvery).runNext();
-  Future<int> wakeThreads() => wakeThreadResolutions(s);
-  Future<JobRunResult?> runSuggestionsNext() =>
-      SuggestionRunner(s, suggestionDecider, renewEvery: renewEvery).runNext();
+  /// 凭据恢复后唤醒因缺凭据而等待的人物任务（事件线退役后原 wakeThreadResolutions 只剩这两类，docs/milestones-plan.md §7.1）。
+  Future<int> wakePeople() => wakeCredentialWaits(s, const ['person_info', 'resolve_people']);
 
   /// 领取并执行一个任务；队列空（或服务暂停）时返回 null。
   Future<RunResult?> runNext() async {
@@ -256,7 +243,6 @@ class Runner {
           s,
           j.cardId,
           allowPartial: true,
-          threadCorrection: false,
         );
         if (!complete) {
           outcome = 'partial';
@@ -267,7 +253,6 @@ class Runner {
         await queue.finish(j, outcome);
         if (outcome != 'fallback') {
           await enqueuePeopleResolutions(s, cardId: j.cardId);
-          await enqueueThreadResolution(s, j.cardId);
         }
         return outcome == 'done'
             ? RunResult.done
@@ -275,10 +260,6 @@ class Runner {
             ? RunResult.partial
             : RunResult.fallback;
       });
-      // 发布已提交；每条 prelink 再各自独立事务，失败保留待重试，不回滚必需阶段。
-      if (result == RunResult.done || result == RunResult.partial) {
-        await applyThreadPrelinks(s);
-      }
       return result;
     } catch (_) {
       // 发布事务已整笔回滚（current_run_id 未变）；任务按可重试错误处理，下次从检查点续跑

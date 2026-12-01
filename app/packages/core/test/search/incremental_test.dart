@@ -7,7 +7,6 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/backup/backup.dart';
@@ -95,15 +94,10 @@ void main() {
     expect(await s.q('SELECT * FROM index_writes'), isNotEmpty);
   });
 
-  test('写卡只插入自己的索引；摘要纠正只重写该事件和所归线，不碰其它卡线', () async {
-    final a = await publish('光谱测量。'), b = await publish('测量水温。');
-    final ea = await event(a),
-        eb = await event(b),
-        commands = ThreadCommands(s);
-    final ta = await commands.createThread('课题甲'),
-        tb = await commands.createThread('课题乙');
-    await commands.linkThread(ea, ta);
-    await commands.linkThread(eb, tb);
+  test('写卡只插入自己的索引；摘要纠正只重写该事件，不碰其它卡', () async {
+    final a = await publish('光谱测量。');
+    await publish('测量水温。');
+    final ea = await event(a);
     await observeWrites(db);
     final c = await cards.writeCard('单独的一张新卡', autoAnalyze: false);
     expect(await s.q('SELECT DISTINCT kind,owner_id FROM index_writes'), [
@@ -117,17 +111,14 @@ void main() {
       )),
       [
         {'kind': 'event', 'owner_id': ea},
-        {'kind': 'thread', 'owner_id': ta},
       ],
     );
     expect(await s.q('SELECT * FROM search_dirty'), isEmpty);
   });
 
-  test('原始 SQL 在事务中也记脏；查询补处理外部写入，删除级联清除事件与线文档', () async {
+  test('原始 SQL 在事务中也记脏；查询补处理外部写入，删除级联清除事件文档', () async {
     final card = await publish('完成实验。'),
-        key = await event(card),
-        thread = await ThreadCommands(s).createThread('课题');
-    await ThreadCommands(s).linkThread(key, thread);
+        key = await event(card);
     await db.customStatement(
       "UPDATE events SET summary='原始更新' WHERE event_key=?",
       [key],
@@ -136,7 +127,6 @@ void main() {
       (await s.q('SELECT kind,owner_id FROM search_dirty ORDER BY kind')),
       [
         {'kind': 'event', 'owner_id': key},
-        {'kind': 'thread', 'owner_id': thread},
       ],
     );
     expect((await searchIndex(s, '原始', kinds: {'event'})).single.id, key);

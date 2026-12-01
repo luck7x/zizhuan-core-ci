@@ -18,7 +18,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
+import 'package:zizhuan_core/time/src/commands/big_events.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/time/src/commands/time_blocks.dart';
 
@@ -39,7 +39,7 @@ void main() {
     final s = assembledStore(db, clock, newId: sequentialIds('n'));
     final fx = FakeExtractor();
     final runner = Runner(s, fx, schema);
-    final cards = cardCommands(s), people = peopleCommands(s), threads = ThreadCommands(s);
+    final cards = cardCommands(s), people = peopleCommands(s), bigEvents = BigEventCommands(s);
     final fix = CorrectionCommands(s), undo = UndoCommands(s), time = TimeCommands(s);
     final day = DaySummaryRunner(s, FakeSummarizer());
     // 识别配置写成固定的虚构值：任务与轮次的 config_hash 不随默认服务地址变（公开 CI 快照会替换地址）。
@@ -56,9 +56,10 @@ void main() {
     }
 
     Future<void> step() async => clock.advance(const Duration(minutes: 7));
-    late String a, b, thread;
+    late String a, b;
+    late TimeUndo bigBlockUndo;
     late TimeUndo blockUndo;
-    String? summaryCmd, linkCmd;
+    String? summaryCmd;
 
     const textA = '昨天晚上和小张吃火锅。他说下周五去面试。';
     const textA2 = '昨天晚上和小张吃火锅。他说下周五去北京面试。';
@@ -102,12 +103,13 @@ void main() {
       '撤销概括纠正': () async {
         await undo.undo(summaryCmd!);
       },
-      '建事件线并把 A 的第一件事归入': () async {
-        thread = await threads.createThread('找实习', aliases: ['实习']);
-        linkCmd = await threads.linkThread(await firstEvent(a), thread);
+      '建大事，补一段属于它的时间块': () async {
+        final (id, _) = await bigEvents.create('找实习', color: 0xFF0F83DE, startedDate: '2026-11-14');
+        final start = DateTime.utc(2026, 11, 14, 3).millisecondsSinceEpoch; // 上海 11:00
+        (_, bigBlockUndo) = await time.createBlock(title: '投简历', startUtcMs: start, endUtcMs: start + 3600000, tz: 'Asia/Shanghai', bigEventId: id);
       },
-      '撤销归入': () async {
-        await undo.undo(linkCmd!);
+      '撤销那段时间块': () async {
+        await time.undo(bigBlockUndo);
       },
       '补一段时间块，改它，再删掉并撤销删除': () async {
         final start = DateTime.utc(2026, 11, 14, 1).millisecondsSinceEpoch; // 上海 9:00

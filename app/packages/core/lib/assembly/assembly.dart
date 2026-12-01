@@ -1,5 +1,5 @@
 // 一个数据库实例的装配（architecture §2.5 第 4、5 条）：开库步骤、提交前钩子、卡片协作者的固定顺序。App 与测试用同一个装配，不靠全局隐式登记。
-// 顺序：逐卡识别（排 / 取消任务、重映射锚点）→ 全天整理（标记待整理）→ 想法（标记、候选跟着卡片走）→ 事件线（重算）。事件线的准备在写卡片之前执行。
+// 顺序：逐卡识别（排 / 取消任务、重映射锚点）→ 全天整理（标记待整理）→ 想法（标记、候选跟着卡片走）。事件线已退役（docs/milestones-plan.md §7.1）。
 import 'package:drift/drift.dart' show QueryExecutor;
 
 import '../base/src/clock.dart';
@@ -12,14 +12,13 @@ import '../infra/src/db/store.dart';
 import '../infra/src/jobs/service_pause.dart';
 import '../legacy/extraction/src/pipeline/card_collaborator.dart';
 import '../legacy/extraction/src/projection/card_people_host.dart';
-import '../legacy/threads/src/commands/threads.dart';
-import '../legacy/threads/src/projection/thread_card_collaborator.dart';
 import '../search/src/search_index_store.dart';
 import '../thoughts/src/thought_card_collaborator.dart';
 import '../people/src/card_people_host.dart';
 import '../people/src/commands/people.dart';
 import '../people/src/commands/person_corrections.dart';
 import '../people/src/people_card_collaborator.dart';
+import '../time/src/read/big_events.dart' show bigEventsOfCards;
 
 /// 装配好的数据库：开库时先准备搜索索引——旧库升级 / 切分规则变化才全量重建，正常开库只补处理持久化脏队列。
 AppDb assembledDb(QueryExecutor e) => AppDb(e, onOpen: [_openSearch]);
@@ -42,13 +41,14 @@ Store assembledStore(AppDb db, Clock clock, {IdGen? newId}) =>
     Store(db, clock, newId: newId, beforeCommit: [refreshSearchIndex]);
 
 List<CardCollaborator> cardCollaborators(Store s) =>
-    [PeopleCardCollaborator(s), ExtractionCardCollaborator(s), DayCardCollaborator(s), ThoughtCardCollaborator(s), ThreadsCardCollaborator(s)];
+    [PeopleCardCollaborator(s), ExtractionCardCollaborator(s), DayCardCollaborator(s), ThoughtCardCollaborator(s)];
 
 /// 装配好的卡片命令。
 CardCommands cardCommands(Store s) => CardCommands(s, collaborators: cardCollaborators(s));
 
-/// 装配好的事件线命令（为事件线写卡片时要走装配好的卡片命令）。
-ThreadCommands threadCommands(Store s) => ThreadCommands(s, cards: cardCommands(s));
+/// 分组起名的候选名：这些卡挂着的未删大事名（people 的 CardTitles，由这里接 time）。
+Future<List<String>> groupCardTitles(Store s, Set<String> cardIds) async =>
+    {for (final list in (await bigEventsOfCards(s, cardIds)).values) for (final e in list) e.name}.toList();
 
 /// 卡级人物的宿主（people-plan S4）：现在由逐卡识别提供认人输入与整卡重建。
 const CardPeopleHost cardPeopleHost = ExtractionCardPeopleHost();

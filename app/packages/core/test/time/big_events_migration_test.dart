@@ -1,5 +1,6 @@
 // 旧事件线 → 大事的冻结转换器（docs/milestones-plan.md §6）：大事的名字、说明、状态、日期；卡片关联按最终有效结果，
-// 归档线 / 回收站卡 / 改了还没重新识别的卡冻结重算，移出只认明确的用户拒绝。旧数据用真实的事件线命令造。全部虚构。
+// 归档线 / 回收站卡冻结重算、未归档线以投影为准，移出只认明确的用户拒绝。
+// 事件线模块已删（M2），旧数据按旧命令写出的真实行格式直接写表（人工覆盖、投影链接、解析输出、永久拒绝）；卡片与识别走真实流水线。全部虚构。
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -12,9 +13,7 @@ import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
-import 'package:zizhuan_core/legacy/threads/src/commands/threads.dart';
 import 'package:zizhuan_core/time/src/db/big_events_migration.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
@@ -24,7 +23,6 @@ void main() {
   late AppDb db;
   late Store s;
   late FakeClock clock;
-  late ThreadCommands threads;
   late CardCommands cards;
   late Runner runner;
   int day(int d, [int h = 12]) => DateTime.utc(2026, 11, d, h - 8).millisecondsSinceEpoch; // 上海时间
@@ -33,7 +31,6 @@ void main() {
     clock = FakeClock(day(18));
     s = assembledStore(db, clock, newId: sequentialIds('m'));
     cards = cardCommands(s);
-    threads = threadCommands(s);
     runner = Runner(s, FakeExtractor(), extractV3Schema);
   });
   tearDown(() => db.close());
@@ -52,9 +49,35 @@ void main() {
   Future<void> history(String id, String status, int at) => s.x(
       "INSERT INTO thread_status_history (id, thread_id, status, effective_utc_ms, recorded_utc_ms, source) VALUES (?, ?, ?, ?, ?, 'user')",
       [s.newId(), id, status, at, at]);
+  // 旧命令写下的人工覆盖：归入 set {state:linked}、移出 delete、改归时原线 set {state:rejected}、标关键 set {is_key}
+  Future<String> override(String card, String eventKey, String threadId, String op, [Map<String, Object?>? value]) async {
+    final id = s.newId();
+    await s.x('INSERT INTO user_overrides (id, card_id, base_revision, target_kind, event_key, thread_id, operation, value_json, created_utc_ms) '
+        "VALUES (?, ?, 1, 'thread_link', ?, ?, ?, ?, ?)", [id, card, eventKey, threadId, op, value == null ? null : jsonEncode(value), clock.ms++]);
+    return id;
+  }
+
+  // 旧投影（thread_event_links）：每个（事件, 线）一行
+  Future<void> projected(String eventKey, String threadId, String state, {String via = 'manual'}) async {
+    await s.x('DELETE FROM thread_event_links WHERE thread_id=? AND event_key=?', [threadId, eventKey]);
+    await s.x('INSERT INTO thread_event_links (id, thread_id, event_key, state, via) VALUES (?, ?, ?, ?, ?)', [s.newId(), threadId, eventKey, state, via]);
+  }
+
+  Future<void> link(String card, String threadId) async {
+    final e = await event(card);
+    await override(card, e, threadId, 'set', {'state': 'linked', 'kind': 'progress'});
+    await projected(e, threadId, 'linked');
+  }
+
   Future<void> output(String card, int at, List<Map<String, Object?>> links) async => s.x(
       'INSERT INTO thread_resolution_outputs (id, card_id, source_run_id, context_hash, payload_json, created_utc_ms) VALUES (?, ?, ?, ?, ?, ?)',
       [s.newId(), card, await runOf(card), 'h', jsonEncode({'links': links}), at]);
+  // 归档：旧投影随之重建掉这条线的链接
+  Future<void> archive(String threadId, int at) async {
+    await s.x('UPDATE threads SET archived_utc_ms=? WHERE id=?', [at, threadId]);
+    await s.x('DELETE FROM thread_event_links WHERE thread_id=?', [threadId]);
+  }
+
   Future<Map<String, String>> linksOf() async {
     final r = await convertThreads(s);
     return {for (final l in r.links) '${l.legacyThreadId}|${l.cardId}': '${l.state}@${l.basisCardRevision}'};
@@ -83,59 +106,63 @@ void main() {
   });
 
   test('卡片：投影里 linked 的迁；明确移出的迁成 removed（改归时旧命令对原线写的显式拒绝也算）；只标关键、没有链接的不产生 removed', () async {
-    final a = await threads.createThread('写论文'), b = await threads.createThread('搬家');
+    await thread('a', '写论文');
+    await thread('b', '搬家');
     final c1 = await publish('写了第三章。'), c2 = await publish('看了房子。'), c3 = await publish('又写了一点。'), c4 = await publish('和房东聊了。');
-    await threads.linkThread(await event(c1), a);
-    await threads.linkThread(await event(c2), a);
-    await threads.unlinkThread(await event(c2), a); // 明确移出
-    // 只标关键（换了来源轮次后旧投影会给它生成默认的 rejected / manual 行）：只有 is_key 的人工覆盖
-    await s.x("INSERT INTO user_overrides (id, card_id, base_revision, target_kind, event_key, thread_id, operation, value_json, created_utc_ms) "
-        "VALUES ('k1', ?, 1, 'thread_link', ?, ?, 'set', '{\"is_key\":true}', ?)", [c3, await event(c3), a, clock.nowUtcMs()]);
-    await threads.linkThread(await event(c4), a);
-    await threads.linkThread(await event(c4), b, fromThreadId: a); // 改归到别的线
-    expect(await linksOf(), {'$a|$c1': 'linked@1', '$a|$c2': 'removed@1', '$a|$c4': 'removed@1', '$b|$c4': 'linked@1'});
+    await link(c1, 'a');
+    await link(c2, 'a');
+    await override(c2, await event(c2), 'a', 'delete'); // 明确移出
+    await projected(await event(c2), 'a', 'rejected');
+    await override(c3, await event(c3), 'a', 'set', {'is_key': true}); // 只标关键：旧投影给它生成默认的 rejected / manual
+    await projected(await event(c3), 'a', 'rejected');
+    await link(c4, 'a');
+    await override(c4, await event(c4), 'a', 'set', {'state': 'rejected'}); // 改归到 b：原线写显式拒绝
+    await projected(await event(c4), 'a', 'rejected'); // 同一事件只能有一条 linked
+    await link(c4, 'b');
+    expect(await linksOf(), {'a|$c1': 'linked@1', 'a|$c2': 'removed@1', 'a|$c4': 'removed@1', 'b|$c4': 'linked@1'});
   });
 
   test('永久拒绝：没有投影行也迁成 removed；被后来的归入取代就不算', () async {
-    final a = await threads.createThread('写论文');
+    await thread('a', '写论文');
     final c1 = await publish('写了第三章。'), c2 = await publish('看了文献。');
     await s.x("INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms) VALUES ('r1', 'thread_link', ?, 1), ('r2', 'thread_link', ?, 1)",
-        ['$a|${await event(c1)}', '$a|${await event(c2)}']);
-    await threads.linkThread(await event(c2), a);
-    expect(await linksOf(), {'$a|$c1': 'removed@1', '$a|$c2': 'linked@1'});
+        ['a|${await event(c1)}', 'a|${await event(c2)}']);
+    await link(c2, 'a');
+    expect(await linksOf(), {'a|$c1': 'removed@1', 'a|$c2': 'linked@1'});
   });
 
   test('归档线：链接行已被重建删掉，按归档前的人工归属与解析输出冻结重算；归档后同一轮次的新输出不影响；没有有效人工依据的 manual 输出不复活', () async {
-    final a = await threads.createThread('旧项目'), other = await threads.createThread('别的');
+    await thread('a', '旧项目');
+    await thread('other', '别的');
     final c1 = await publish('做了旧项目。'), c2 = await publish('开了个会。'), c3 = await publish('又开了会。');
-    await threads.linkThread(await event(c1), a); // 人工归入
-    await output(c2, day(10), [{'event_key': await event(c2), 'thread_id': a, 'state': 'linked', 'via': 'decision'}]);
-    await output(c3, day(10), [{'event_key': await event(c3), 'thread_id': a, 'state': 'linked', 'via': 'manual'}]); // 人工归入已撤销
-    clock.ms = day(12);
-    await threads.archiveThread(a);
-    expect(await s.q("SELECT 1 FROM thread_event_links WHERE thread_id=? AND state='linked'", [a]), isEmpty, reason: '归档时已重建掉');
-    await output(c2, day(13), [{'event_key': await event(c2), 'thread_id': other, 'state': 'linked', 'via': 'decision'}]);
+    await link(c1, 'a'); // 人工归入
+    await output(c2, day(10), [{'event_key': await event(c2), 'thread_id': 'a', 'state': 'linked', 'via': 'decision'}]);
+    await output(c3, day(10), [{'event_key': await event(c3), 'thread_id': 'a', 'state': 'linked', 'via': 'manual'}]); // 人工归入已撤销
+    await archive('a', day(12));
+    await output(c2, day(13), [{'event_key': await event(c2), 'thread_id': 'other', 'state': 'linked', 'via': 'decision'}]);
     final l = await linksOf();
-    expect([l['$a|$c1'], l['$a|$c2'], l['$a|$c3']], ['linked@1', 'linked@1', null]);
-    expect((await convertThreads(s)).events.firstWhere((x) => x.legacyId == a).deletedUtcMs, day(12));
+    expect([l['a|$c1'], l['a|$c2'], l['a|$c3']], ['linked@1', 'linked@1', null]);
+    expect((await convertThreads(s)).events.firstWhere((x) => x.legacyId == 'a').deletedUtcMs, day(12));
   });
 
   test('手动归入 → 撤销 → 归档：不复活', () async {
-    final a = await threads.createThread('旧项目');
+    await thread('a', '旧项目');
     final c = await publish('做了旧项目。');
-    final cmd = await threads.linkThread(await event(c), a);
-    await UndoCommands(s).undo(cmd);
-    await threads.archiveThread(a);
+    final o = await override(c, await event(c), 'a', 'set', {'state': 'linked', 'kind': 'progress'});
+    await s.x('UPDATE user_overrides SET revoked_utc_ms=? WHERE id=?', [clock.ms, o]); // 撤销
+    await archive('a', day(19));
     expect(await linksOf(), isEmpty);
   });
 
-  test('回收站里的卡、改了还没重新识别的卡：按最后一次识别冻结重算（依据版本 = 那次识别的版本）', () async {
-    final a = await threads.createThread('写论文');
-    final c1 = await publish('写了第三章。'), c2 = await publish('写了第四章。');
-    await threads.linkThread(await event(c1), a);
-    await threads.linkThread(await event(c2), a);
+  test('回收站里的卡、改了还没重新识别的卡：投影照样保留以投影为准；回收站卡再冻结重算（依据版本 = 那次识别的版本）', () async {
+    await thread('a', '写论文');
+    final c1 = await publish('写了第三章。'), c2 = await publish('写了第四章。'), c3 = await publish('写了第五章。');
+    await link(c1, 'a');
+    await link(c2, 'a');
+    await override(c3, await event(c3), 'a', 'set', {'state': 'linked', 'kind': 'progress'}); // 只有人工归入，投影已被清掉
     await cards.deleteCard(c1);
+    await cards.deleteCard(c3);
     await cards.editCard(c2, '写了第四章，改了一句。', expectedRevision: 1);
-    expect(await linksOf(), {'$a|$c1': 'linked@1', '$a|$c2': 'linked@1'});
+    expect(await linksOf(), {'a|$c1': 'linked@1', 'a|$c2': 'linked@1', 'a|$c3': 'linked@1'});
   });
 }
