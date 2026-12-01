@@ -5,7 +5,7 @@ import 'package:drift/drift.dart';
 
 import 'tokenizer.dart';
 
-const searchKinds = {'card', 'event', 'person'}; // 事件线已退役（docs/milestones-plan.md §7.5）；M3 前触发器仍可能登记 thread 脏项，刷新时直接丢弃
+const searchKinds = {'card', 'event', 'person'}; // 大事不进索引，按名字和说明直接查表
 const searchIndexVersion = 'bigrams_nfkc_v1';
 const searchIndexVersionSetting = 'search_index_version';
 
@@ -98,10 +98,6 @@ Future<void> refreshSearchIndex(GeneratedDatabase db) async {
   );
   for (final row in dirty) {
     final kind = row['kind'] as String, id = row['owner_id'] as String;
-    if (!searchKinds.contains(kind)) {
-      await _write(db, 'search_dirty', 'DELETE FROM search_dirty WHERE kind=? AND owner_id=?', [kind, id]);
-      continue;
-    }
     final doc = await _document(db, kind, id);
     final key = _docKey(kind, id);
     final existing = await _query(

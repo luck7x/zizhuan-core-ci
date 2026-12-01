@@ -162,7 +162,7 @@ CREATE TABLE user_overrides (                          -- 06 §3
     'milestone','relation','thread_link','occasion')),
   event_key TEXT REFERENCES event_identities(event_key) ON DELETE CASCADE,
   fact_key TEXT REFERENCES fact_identities(fact_key) ON DELETE CASCADE,
-  thread_id TEXT REFERENCES threads(id),
+  thread_id TEXT,                                      -- 已退役的事件线，只留历史行（v13 起没有这张表）
   anchor_start INTEGER, anchor_end INTEGER, anchor_text TEXT, anchor_before TEXT, anchor_after TEXT,
   target_signature TEXT,                               -- 段内对象选择器（06 §3.2）：锚点只定位到段，这里定位到段内唯一对象；匹配不到或多于一个 → needs_review
   operation TEXT NOT NULL CHECK (operation IN ('set','add','delete','reset')),
@@ -189,37 +189,6 @@ CREATE TABLE rejection_rules (
   revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL
 );
 CREATE UNIQUE INDEX rejection_rules_active ON rejection_rules(kind, rule_key) WHERE revoked_utc_ms IS NULL;
-
-CREATE TABLE threads (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  summary TEXT,
-  status TEXT NOT NULL CHECK (status IN ('active','no_followup','paused','ended')),   -- 缓存，可由历史重算
-  started_utc_ms INTEGER,
-  remind_exempt INTEGER NOT NULL DEFAULT 0 CHECK (remind_exempt IN (0,1)),
-  created_utc_ms INTEGER NOT NULL,
-  archived_utc_ms INTEGER
-);
-CREATE TABLE thread_aliases (
-  id TEXT PRIMARY KEY,
-  thread_id TEXT NOT NULL REFERENCES threads(id),
-  alias TEXT NOT NULL,
-  alias_norm TEXT NOT NULL,
-  created_utc_ms INTEGER NOT NULL
-);
-CREATE INDEX thread_aliases_norm ON thread_aliases(alias_norm);
-CREATE TABLE thread_status_history (                   -- 只追加
-  id TEXT PRIMARY KEY,
-  thread_id TEXT NOT NULL REFERENCES threads(id),
-  status TEXT NOT NULL CHECK (status IN ('active','no_followup','paused','ended')),
-  effective_utc_ms INTEGER NOT NULL,
-  recorded_utc_ms INTEGER NOT NULL,
-  source TEXT NOT NULL CHECK (source IN ('diary_explicit','user','system')),
-  reason TEXT CHECK (reason IN ('start','stale','resume','correction','manual','checkin')),
-  evidence_event_key TEXT REFERENCES event_identities(event_key) ON DELETE SET NULL,
-  note TEXT
-);
-CREATE INDEX thread_status_history_t ON thread_status_history(thread_id, effective_utc_ms, recorded_utc_ms);
 
 CREATE TABLE settings (name TEXT PRIMARY KEY, value_json TEXT NOT NULL);
 
@@ -364,23 +333,6 @@ CREATE TABLE occasion_members (
 );
 CREATE INDEX occasion_members_card ON occasion_members(card_id);
 
-CREATE TABLE thread_event_links (
-  id TEXT PRIMARY KEY,
-  thread_id TEXT NOT NULL REFERENCES threads(id),
-  event_key TEXT NOT NULL REFERENCES events(event_key) ON DELETE CASCADE,
-  state TEXT NOT NULL CHECK (state IN ('linked','possible','rejected')),
-  via TEXT NOT NULL CHECK (via IN ('manual','alias','decision')),
-  model_choice_p REAL, model_confidence REAL,
-  kind_raw TEXT CHECK (kind_raw IN ('progress','mention','status_change','unrelated')),
-  kind_p REAL, kind_confidence REAL,
-  kind_effective TEXT NOT NULL DEFAULT 'mention' CHECK (kind_effective IN ('progress','mention')),
-  is_key INTEGER NOT NULL DEFAULT 0 CHECK (is_key IN (0,1)),   -- 来自 user_overrides(thread_link)（N5）
-  user_verified INTEGER NOT NULL DEFAULT 0 CHECK (user_verified IN (0,1)),
-  UNIQUE (thread_id, event_key)
-);
-CREATE INDEX thread_event_links_event ON thread_event_links(event_key);
-CREATE UNIQUE INDEX one_linked_thread ON thread_event_links(event_key) WHERE state = 'linked';
-
 CREATE TABLE pending_confirmations (                   -- 打开状态由投影重建；处理结果永久保留
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN
@@ -389,7 +341,7 @@ CREATE TABLE pending_confirmations (                   -- 打开状态由投影�
   card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
   card_revision INTEGER,
   generation INTEGER,
-  thread_id TEXT REFERENCES threads(id),
+  thread_id TEXT,                                      -- 已退役的事件线，只留历史行（v13 起没有这张表）
   payload_json TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('open','accepted','rejected','dismissed','expired')),
   created_utc_ms INTEGER NOT NULL,
@@ -404,16 +356,6 @@ CREATE TABLE day_summaries (
   source_hash TEXT NOT NULL,
   run_model TEXT,
   generated_utc_ms INTEGER NOT NULL
-);
-
-CREATE TABLE thread_suggestions (                      -- M2；簇与冷却细节见 06 §9
-  id TEXT PRIMARY KEY,
-  signature TEXT NOT NULL,
-  title TEXT,
-  member_event_keys_json TEXT NOT NULL,
-  member_card_ids_json TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('open','accepted','rejected')),
-  created_utc_ms INTEGER NOT NULL
 );
 
 ------------------------------------------------------------------ O 运行层

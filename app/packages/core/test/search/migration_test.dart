@@ -33,7 +33,7 @@ Future<Map<String, List<Map<String, Object?>>>> _sourceRows(
       in await db
           .customSelect(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'embeddings' "
-            "AND name NOT GLOB 'search_index*' AND name NOT IN ('mentions','mention_spans') ORDER BY name", // v9 删除，见 drift 迁移测试
+            "AND name NOT GLOB 'search_index*' AND name NOT IN ('mentions','mention_spans') AND name<>'threads' AND name NOT GLOB 'thread_*' ORDER BY name", // v9、v13 删除，见 drift 迁移测试
           )
           .get()) {
     final name = table.data['name'] as String;

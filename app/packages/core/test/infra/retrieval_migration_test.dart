@@ -1,4 +1,4 @@
-// 历史备份升级验收：旧 embed 任务与向量删除，其它历史和冷却期限保留（v4）；升到当前版本时事件线迁成大事、残留作业与冷却随退役收尾（v12，docs/milestones-plan.md §6、§7.2）。
+// 历史备份升级验收：旧 embed 任务与向量删除，其它历史和冷却期限保留（v4）；升到当前版本时事件线迁成大事、残留作业与冷却随退役收尾（v12），事件线的表删除（v13，docs/milestones-plan.md §6、§7.2、§9）。
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,7 +16,7 @@ import 'package:zizhuan_core/assembly/assembly.dart';
 void main() {
   setUpAll(initTimeZones); // v11 → v12 把旧时刻换成当天日期
   for (final version in [1, 2, 3]) {
-    test('v$version备份到v4删除旧任务/向量，唤醒旧等待，保留建议状态/人工归属/历史模型及拒绝期限', () async {
+    test('v$version备份到v4删除旧任务/向量，唤醒旧等待，保留历史模型及拒绝期限；事件线迁成大事，旧表删除', () async {
       final dir = Directory.systemTemp.createTempSync('retrieval-migration-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final source = '${dir.path}/old.db',
@@ -112,14 +112,8 @@ void main() {
           {'state': 'cancelled', 'last_error_class': 'threads_retired', 'lease_token': null},
         );
         expect(
-          (await s.q("SELECT state FROM thread_suggestions WHERE id='suggest'"))
-              .single['state'],
-          'rejected',
-        );
-        expect(
-          (await s.q("SELECT via FROM thread_event_links WHERE id='l'"))
-              .single['via'],
-          'manual',
+          await s.q("SELECT name FROM sqlite_master WHERE type='table' AND (name='threads' OR name GLOB 'thread_*')"),
+          isEmpty,
         );
         expect(
           (await s.q("SELECT embed_model FROM analysis_runs WHERE id='r'"))

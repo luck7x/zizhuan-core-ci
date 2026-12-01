@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../time/src/domain/presets.dart';
 import 'database.steps.dart';
 import 'migrations/card_people_migration.dart';
+import 'migrations/drop_threads_migration.dart';
 import 'migrations/person_overrides_migration.dart';
 import 'migrations/retrieval_migration.dart';
 import '../../../time/src/db/big_events_migration.dart';
@@ -15,7 +16,6 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
 @DriftDatabase(
   include: {
     'schema.drift',
-    '../../../legacy/threads/src/db/thread_resolution.drift',
     '../../../people/src/db/person_profiles.drift',
     '../../../people/src/db/person_suggestions.drift',
     '../../../search/src/db/search.drift',
@@ -32,7 +32,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 12;
+  static const currentSchemaVersion = 13;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -158,6 +158,18 @@ class AppDb extends _$AppDb {
     from11To12: (m, schema) async {
       // 旧事件线一对一迁成大事、卡片关联按最终有效结果迁入，并收尾作业 / 待确认 / 设置键 / 搜索项（docs/milestones-plan.md §6、§7.2）
       await migrateThreadsToBigEvents(this, nowUtcMs: DateTime.now().millisecondsSinceEpoch);
+    },
+    from12To13: (m, schema) async {
+      // 删事件线的六张表；user_overrides、pending_confirmations 只去掉指向 threads 的外键（docs/milestones-plan.md §9）
+      await beforeDropThreads(this, nowUtcMs: DateTime.now().millisecondsSinceEpoch);
+      await m.alterTable(TableMigration(schema.userOverrides));
+      await m.alterTable(TableMigration(schema.pendingConfirmations));
+      for (final t in threadTables) {
+        await m.deleteTable(t);
+      }
+      for (final t in schema.entities.whereType<Trigger>().where((t) => t.entityName.startsWith('search_dirty_'))) {
+        await m.createTrigger(t);
+      }
     },
   );
 }
