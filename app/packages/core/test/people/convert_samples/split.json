@@ -1,0 +1,846 @@
+{
+ "now_utc_ms": 1796011440000,
+ "tables": {
+  "people": [
+   {
+    "id": "n17",
+    "display_name": "小张",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1796011260000,
+    "archived_utc_ms": null
+   }
+  ],
+  "command_log": [
+   {
+    "id": "n16",
+    "kind": "confirmPerson",
+    "card_id": "n1",
+    "args_json": "{\"pendingId\":\"n10\",\"handledPendingIds\":[\"n10\"],\"choice\":{\"kind\":\"newPerson\",\"name\":null,\"remember\":true,\"contextPersonId\":null},\"generation\":1,\"aliasNorm\":\"小张\",\"newPersonId\":\"n17\"}",
+    "expected_revision": 1,
+    "created_utc_ms": 1796011260000,
+    "undone_utc_ms": null,
+    "undone_by_command_id": null
+   },
+   {
+    "id": "n24",
+    "kind": "overrideMention",
+    "card_id": "n1",
+    "args_json": "{\"targets\":[{\"eventKey\":\"n5\",\"selector\":\"alias:小张\"}],\"fields\":{\"role\":\"mentioned\"},\"delete\":false,\"expectedRunId\":\"n4\"}",
+    "expected_revision": 1,
+    "created_utc_ms": 1796011320000,
+    "undone_utc_ms": null,
+    "undone_by_command_id": null
+   },
+   {
+    "id": "n31",
+    "kind": "splitEvent",
+    "card_id": "n1",
+    "args_json": "{\"segmentationUndo\":{\"identities\":[{\"event_key\":\"n5\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":0,\"anchor_end\":27,\"anchor_text\":\"小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。\",\"anchor_before\":\"\",\"anchor_after\":\"若溪先走了。\",\"state\":\"active\",\"created_utc_ms\":1796011200000},{\"event_key\":\"n6\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":27,\"anchor_end\":33,\"anchor_text\":\"若溪先走了。\",\"anchor_before\":\"面试，若溪陪着。\",\"anchor_after\":\"\",\"state\":\"active\",\"created_utc_ms\":1796011200000}],\"overrideStates\":[],\"personOverrideStates\":[{\"id\":\"n18\",\"remap_state\":\"ok\"},{\"id\":\"n25\",\"remap_state\":\"ok\"}]}}",
+    "expected_revision": 1,
+    "created_utc_ms": 1796011380000,
+    "undone_utc_ms": null,
+    "undone_by_command_id": null
+   },
+   {
+    "id": "n39",
+    "kind": "splitEvent",
+    "card_id": "n1",
+    "args_json": "{\"segmentationUndo\":{\"identities\":[{\"event_key\":\"n5\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":0,\"anchor_end\":8,\"anchor_text\":\"小张说上午面试，\",\"anchor_before\":\"\",\"anchor_after\":\"小张妈妈和小张下\",\"state\":\"active\",\"created_utc_ms\":1796011200000},{\"event_key\":\"n6\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":27,\"anchor_end\":33,\"anchor_text\":\"若溪先走了。\",\"anchor_before\":\"面试，若溪陪着。\",\"anchor_after\":\"\",\"state\":\"active\",\"created_utc_ms\":1796011200000},{\"event_key\":\"n30\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":8,\"anchor_end\":27,\"anchor_text\":\"小张妈妈和小张下午也去面试，若溪陪着。\",\"anchor_before\":\"小张说上午面试，\",\"anchor_after\":\"若溪先走了。\",\"state\":\"active\",\"created_utc_ms\":1796011380000}],\"overrideStates\":[{\"id\":\"n32\",\"remap_state\":\"ok\"}],\"personOverrideStates\":[{\"id\":\"n18\",\"remap_state\":\"ok\"},{\"id\":\"n25\",\"remap_state\":\"ok\"}]}}",
+    "expected_revision": 1,
+    "created_utc_ms": 1796011440000,
+    "undone_utc_ms": null,
+    "undone_by_command_id": null
+   }
+  ],
+  "cards": [
+   {
+    "id": "n1",
+    "content": "小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。若溪先走了。",
+    "input_utc_ms": 1796011200000,
+    "input_tz": "Asia/Shanghai",
+    "input_offset_min": 480,
+    "record_date": "2026-11-30",
+    "day_boundary_min": 240,
+    "revision": 1,
+    "analysis_generation": 1,
+    "current_run_id": "n4",
+    "projection_revision": 1,
+    "analysis_state": "done",
+    "created_utc_ms": 1796011200000,
+    "updated_utc_ms": 1796011200000,
+    "deleted_utc_ms": null,
+    "purge_after_utc_ms": null
+   }
+  ],
+  "card_revisions": [],
+  "analysis_runs": [
+   {
+    "id": "n4",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "config_hash": "sample",
+    "content_sha256": "53de6f619b24e4da4505be672b6d9b190f42e1e7d4f14f015889ae15935525d4",
+    "prompt_version": null,
+    "schema_version": "v3",
+    "time_rules_version": "08-v1.4",
+    "chat_model": null,
+    "decision_model": null,
+    "embed_model": null,
+    "outcome": "done",
+    "stages_json": "{}",
+    "started_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   }
+  ],
+  "run_outputs": [
+   {
+    "run_id": "n4",
+    "stage": "extract",
+    "payload_json": "{\"segments\":[{\"text\":\"小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。\"},{\"text\":\"若溪先走了。\"}],\"people\":[{\"ref\":\"p\",\"surface\":\"小张\",\"descriptor\":\"\"},{\"ref\":\"m\",\"surface\":\"小张妈妈\",\"descriptor\":\"\"},{\"ref\":\"q\",\"surface\":\"若溪\",\"descriptor\":\"\"}],\"milestones\":[{\"ref\":\"m1\",\"persons\":[\"p\",\"q\"],\"title\":\"面试\",\"segment\":0}],\"relations\":[{\"a\":\"m\",\"b\":\"q\",\"kind\":\"friend\",\"basis\":\"explicit\",\"period\":\"current\",\"segment\":0}],\"events\":[{\"segment\":0,\"summary\":\"事件0\",\"tense\":\"past\",\"self_project_hint\":\"none\",\"mentions\":[{\"person\":\"p\",\"role\":\"participant\",\"spans\":[[0,2],[8,10],[13,15]]},{\"person\":\"m\",\"role\":\"mentioned\",\"spans\":[[8,12]]}],\"time_mentions\":[{\"surface\":\"上午\",\"occurrence\":1,\"role\":\"when\",\"target\":\"m1\"}]},{\"segment\":1,\"summary\":\"事件1\",\"tense\":\"past\",\"self_project_hint\":\"none\",\"mentions\":[{\"person\":\"q\",\"role\":\"mentioned\",\"spans\":[[0,2]]}],\"time_mentions\":[]}],\"_fallback\":false}",
+    "dropped_items_json": "[]"
+   },
+   {
+    "run_id": "n4",
+    "stage": "time",
+    "payload_json": "{\"rules_version\":\"08-v1.4\",\"events\":[{\"segment\":0,\"occurs_start_utc_ms\":null,\"occurs_end_utc_ms\":null,\"occurs_precision\":\"unknown\",\"occurs_status\":\"none\",\"occurs_source\":\"default_input\",\"occurrence_date\":\"2026-11-30\",\"planned_for_date\":null,\"mentions\":[{\"surface\":\"上午\",\"occurrence\":1,\"role\":\"when\",\"target\":\"m1\",\"at\":[3,5],\"status\":\"resolved\",\"anchor_policy\":\"record_date\",\"anchor_date\":\"2026-11-30\",\"local_start\":\"2026-11-30T08:00:00\",\"local_end\":\"2026-11-30T12:00:00\",\"start_utc_ms\":1795996800000,\"end_utc_ms\":1796011200000,\"precision\":\"part_of_day\",\"candidates\":null,\"reason\":null}]},{\"segment\":1,\"occurs_start_utc_ms\":null,\"occurs_end_utc_ms\":null,\"occurs_precision\":\"unknown\",\"occurs_status\":\"none\",\"occurs_source\":\"default_input\",\"occurrence_date\":\"2026-11-30\",\"planned_for_date\":null,\"mentions\":[]}]}",
+    "dropped_items_json": "[]"
+   }
+  ],
+  "event_identities": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 0,
+    "anchor_end": 8,
+    "anchor_text": "小张说上午面试，",
+    "anchor_before": "",
+    "anchor_after": "小张妈妈和小张下",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n6",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 27,
+    "anchor_end": 33,
+    "anchor_text": "若溪先走了。",
+    "anchor_before": "面试，若溪陪着。",
+    "anchor_after": "",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n30",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 8,
+    "anchor_end": 22,
+    "anchor_text": "小张妈妈和小张下午也去面试，",
+    "anchor_before": "小张说上午面试，",
+    "anchor_after": "若溪陪着。若溪先",
+    "state": "active",
+    "created_utc_ms": 1796011380000
+   },
+   {
+    "event_key": "n38",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 22,
+    "anchor_end": 27,
+    "anchor_text": "若溪陪着。",
+    "anchor_before": "张下午也去面试，",
+    "anchor_after": "若溪先走了。",
+    "state": "active",
+    "created_utc_ms": 1796011440000
+   }
+  ],
+  "fact_identities": [
+   {
+    "fact_key": "n13",
+    "kind": "milestone",
+    "card_id": "n1",
+    "signature": "n5|[\"小张\",\"若溪\"]|面试|1",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   }
+  ],
+  "person_aliases": [
+   {
+    "id": "n19",
+    "person_id": "n17",
+    "alias": "小张",
+    "alias_norm": "小张",
+    "scope": "global",
+    "context_person_id": null,
+    "source": "confirm",
+    "origin_command_id": "n16",
+    "revoked_by_command_id": null,
+    "revoked_utc_ms": null,
+    "created_utc_ms": 1796011260000
+   }
+  ],
+  "rejection_rules": [],
+  "user_relations": [],
+  "user_overrides": [
+   {
+    "id": "n32",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "segmentation",
+    "event_key": null,
+    "fact_key": null,
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "set",
+    "value_json": "{\"boundaries\":[{\"event_key\":\"n5\",\"anchor_start\":0,\"anchor_end\":8,\"anchor_text\":\"小张说上午面试，\",\"anchor_before\":\"\",\"anchor_after\":\"小张妈妈和小张下\",\"summary\":\"小张说上午面试\"},{\"event_key\":\"n30\",\"anchor_start\":8,\"anchor_end\":27,\"anchor_text\":\"小张妈妈和小张下午也去面试，若溪陪着。\",\"anchor_before\":\"小张说上午面试，\",\"anchor_after\":\"若溪先走了。\",\"summary\":\"小张妈妈和小张下午也去面试，若溪陪着\"},{\"event_key\":\"n6\",\"anchor_start\":27,\"anchor_end\":33,\"anchor_text\":\"若溪先走了。\",\"anchor_before\":\"面试，若溪陪着。\",\"anchor_after\":\"\"}]}",
+    "remap_state": "ok",
+    "created_utc_ms": 1796011380000,
+    "revoked_utc_ms": 1796011440000,
+    "origin_command_id": "n31",
+    "revoked_by_command_id": "n39"
+   },
+   {
+    "id": "n40",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "segmentation",
+    "event_key": null,
+    "fact_key": null,
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "set",
+    "value_json": "{\"boundaries\":[{\"event_key\":\"n5\",\"anchor_start\":0,\"anchor_end\":8,\"anchor_text\":\"小张说上午面试，\",\"anchor_before\":\"\",\"anchor_after\":\"小张妈妈和小张下\",\"summary\":\"小张说上午面试\"},{\"event_key\":\"n30\",\"anchor_start\":8,\"anchor_end\":22,\"anchor_text\":\"小张妈妈和小张下午也去面试，\",\"anchor_before\":\"小张说上午面试，\",\"anchor_after\":\"若溪陪着。若溪先\",\"summary\":\"小张妈妈和小张下午也去面试\"},{\"event_key\":\"n38\",\"anchor_start\":22,\"anchor_end\":27,\"anchor_text\":\"若溪陪着。\",\"anchor_before\":\"张下午也去面试，\",\"anchor_after\":\"若溪先走了。\",\"summary\":\"若溪陪着\"},{\"event_key\":\"n6\",\"anchor_start\":27,\"anchor_end\":33,\"anchor_text\":\"若溪先走了。\",\"anchor_before\":\"面试，若溪陪着。\",\"anchor_after\":\"\"}]}",
+    "remap_state": "ok",
+    "created_utc_ms": 1796011440000,
+    "revoked_utc_ms": null,
+    "origin_command_id": "n39",
+    "revoked_by_command_id": null
+   }
+  ],
+  "events": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 0,
+    "span_start": 0,
+    "span_end": 8,
+    "summary": "小张说上午面试",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n30",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 1,
+    "span_start": 8,
+    "span_end": 22,
+    "summary": "小张妈妈和小张下午也去面试",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n38",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 2,
+    "span_start": 22,
+    "span_end": 27,
+    "summary": "若溪陪着",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n6",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 3,
+    "span_start": 27,
+    "span_end": 33,
+    "summary": "事件1",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   }
+  ],
+  "milestones": [
+   {
+    "fact_key": "n13",
+    "title": "面试",
+    "at_start_utc_ms": 1795996800000,
+    "at_end_utc_ms": 1796011200000,
+    "at_precision": "part_of_day",
+    "at_status": "resolved",
+    "status": "candidate",
+    "source_event_key": "n5"
+   }
+  ],
+  "milestone_people": [
+   {
+    "fact_key": "n13",
+    "person_id": "n17",
+    "pending_person_key": null
+   },
+   {
+    "fact_key": "n13",
+    "person_id": null,
+    "pending_person_key": "ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db"
+   }
+  ],
+  "relations": [],
+  "candidate_relations": [],
+  "card_person_overrides": [
+   {
+    "id": "n18",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "person_binding",
+    "event_key": null,
+    "anchor_start": 0,
+    "anchor_end": 2,
+    "anchor_text": "小张",
+    "anchor_before": "",
+    "anchor_after": "说上午面试，小张",
+    "target_signature": "pending:f8fb52195613d9053277c28181738bea20a56998",
+    "operation": "set",
+    "value_json": "{\"person_id\":\"n17\"}",
+    "remap_state": "ok",
+    "created_utc_ms": 1796011260000,
+    "revoked_utc_ms": null,
+    "origin_command_id": "n16",
+    "revoked_by_command_id": null,
+    "segment_local": 0
+   },
+   {
+    "id": "n25",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "mention",
+    "event_key": "n5",
+    "anchor_start": 0,
+    "anchor_end": 2,
+    "anchor_text": "小张",
+    "anchor_before": "",
+    "anchor_after": "说上午面试，小张",
+    "target_signature": "alias:小张",
+    "operation": "set",
+    "value_json": "{\"role\":\"mentioned\"}",
+    "remap_state": "ok",
+    "created_utc_ms": 1796011320000,
+    "revoked_utc_ms": null,
+    "origin_command_id": "n24",
+    "revoked_by_command_id": null,
+    "segment_local": 0
+   }
+  ],
+  "card_people": [
+   {
+    "id": "n41",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 0,
+    "segment_start": 0,
+    "segment_end": 8,
+    "evidence_key": "n5",
+    "person_id": "n17",
+    "pending_key": null,
+    "role": "mentioned",
+    "surface": "小张",
+    "descriptor": "",
+    "source": "user",
+    "selectors": "[\"alias:小张\"]",
+    "spans_json": "[[0,2]]"
+   },
+   {
+    "id": "n42",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 1,
+    "segment_start": 8,
+    "segment_end": 22,
+    "evidence_key": "n30",
+    "person_id": "n17",
+    "pending_key": null,
+    "role": "participant",
+    "surface": "小张",
+    "descriptor": "",
+    "source": "user",
+    "selectors": "[\"alias:小张\"]",
+    "spans_json": "[[8,10],[13,15]]"
+   },
+   {
+    "id": "n43",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 1,
+    "segment_start": 8,
+    "segment_end": 22,
+    "evidence_key": "n30",
+    "person_id": null,
+    "pending_key": "f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+    "role": "mentioned",
+    "surface": "小张妈妈",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:小张妈妈\"]",
+    "spans_json": "[[8,12]]"
+   },
+   {
+    "id": "n44",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 3,
+    "segment_start": 27,
+    "segment_end": 33,
+    "evidence_key": "n6",
+    "person_id": null,
+    "pending_key": "ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+    "role": "mentioned",
+    "surface": "若溪",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:若溪\"]",
+    "spans_json": "[[27,29]]"
+   }
+  ],
+  "pending_confirmations": [
+   {
+    "id": "n10",
+    "kind": "new_person",
+    "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。\",\"segment_texts\":[\"小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "accepted",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": 1796011260000
+   },
+   {
+    "id": "n11",
+    "kind": "new_person",
+    "dedupe_key": "person:f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb\",\"alias\":\"小张妈妈\",\"alias_norm\":\"小张妈妈\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张妈妈和小张下午也去面试，\",\"segment_texts\":[\"小张妈妈和小张下午也去面试，\"],\"candidates\":[],\"is_generic\":true}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   },
+   {
+    "id": "n12",
+    "kind": "new_person",
+    "dedupe_key": "person:ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db\",\"alias\":\"若溪\",\"alias_norm\":\"若溪\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张说上午面试，\",\"segment_texts\":[\"小张说上午面试，\",\"若溪先走了。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   }
+  ],
+  "processing_jobs": [
+   {
+    "id": "n2",
+    "kind": "analyze_card",
+    "subject_id": "n1",
+    "target_revision": 1,
+    "generation": 1,
+    "config_hash": null,
+    "idempotency_key": "sample:n2",
+    "state": "done",
+    "stage": "publish",
+    "run_id": "n4",
+    "attempt": 0,
+    "repair_used": 0,
+    "next_attempt_utc_ms": null,
+    "lease_token": null,
+    "lease_until_utc_ms": null,
+    "last_error_class": null,
+    "created_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   },
+   {
+    "id": "n15",
+    "kind": "resolve_people",
+    "subject_id": "n1",
+    "target_revision": 1,
+    "generation": 1,
+    "config_hash": null,
+    "idempotency_key": "sample:n15",
+    "state": "queued",
+    "stage": "f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+    "run_id": null,
+    "attempt": 0,
+    "repair_used": 0,
+    "next_attempt_utc_ms": null,
+    "lease_token": null,
+    "lease_until_utc_ms": null,
+    "last_error_class": null,
+    "created_utc_ms": 1796011200000,
+    "finished_utc_ms": null
+   }
+  ]
+ },
+ "expected": {
+  "card_people_state": [
+   {
+    "card_id": "n1",
+    "card_revision": 1,
+    "failed_generation": null,
+    "failures": 0,
+    "generation": 1,
+    "last_error": null,
+    "observation_id": "n4",
+    "observed_generation": 1,
+    "observed_utc_ms": null,
+    "paused": 0,
+    "requested_utc_ms": 0,
+    "service_failed": 0,
+    "source": "legacy"
+   }
+  ],
+  "card_person_refs": [
+   {
+    "alias_norm": "小张",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 0,
+    "ref": "p",
+    "surface": "小张"
+   },
+   {
+    "alias_norm": "小张妈妈",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 1,
+    "ref": "m",
+    "surface": "小张妈妈"
+   },
+   {
+    "alias_norm": "若溪",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 2,
+    "ref": "q",
+    "surface": "若溪"
+   }
+  ],
+  "card_person_occurrences": [
+   {
+    "card_id": "n1",
+    "ordinal": 0,
+    "origin": "mention",
+    "ref": "p",
+    "role": "participant",
+    "segment": 0,
+    "spans_json": "[[0,2]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 1,
+    "origin": "mention",
+    "ref": "p",
+    "role": "participant",
+    "segment": 1,
+    "spans_json": "[[0,2],[5,7]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 2,
+    "origin": "mention",
+    "ref": "m",
+    "role": "mentioned",
+    "segment": 1,
+    "spans_json": "[[0,4]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 3,
+    "origin": "mention",
+    "ref": "q",
+    "role": "mentioned",
+    "segment": 3,
+    "spans_json": "[[0,2]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 4,
+    "origin": "fact",
+    "ref": "p",
+    "role": null,
+    "segment": 0,
+    "spans_json": "[]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 5,
+    "origin": "fact",
+    "ref": "q",
+    "role": null,
+    "segment": 0,
+    "spans_json": "[]"
+   }
+  ],
+  "card_person_segments": [
+   {
+    "card_id": "n1",
+    "evidence_key": "n5",
+    "segment": 0,
+    "segment_end": 8,
+    "segment_start": 0
+   },
+   {
+    "card_id": "n1",
+    "evidence_key": "n30",
+    "segment": 1,
+    "segment_end": 22,
+    "segment_start": 8
+   },
+   {
+    "card_id": "n1",
+    "evidence_key": "n38",
+    "segment": 2,
+    "segment_end": 27,
+    "segment_start": 22
+   },
+   {
+    "card_id": "n1",
+    "evidence_key": "n6",
+    "segment": 3,
+    "segment_end": 33,
+    "segment_start": 27
+   }
+  ],
+  "segment_local": [
+   "n25"
+  ],
+  "relations": [],
+  "rebuilt": {
+   "n1": [
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n5",
+     "pending_key": null,
+     "person_id": "n17",
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 0,
+     "segment_end": 8,
+     "segment_start": 0,
+     "selectors": "[\"alias:小张\"]",
+     "source": "user",
+     "spans_json": "[[0,2]]",
+     "surface": "小张"
+    },
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n30",
+     "pending_key": null,
+     "person_id": "n17",
+     "role": "participant",
+     "observation_id": "n4",
+     "segment": 1,
+     "segment_end": 22,
+     "segment_start": 8,
+     "selectors": "[\"alias:小张\"]",
+     "source": "user",
+     "spans_json": "[[8,10],[13,15]]",
+     "surface": "小张"
+    },
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n30",
+     "pending_key": "f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+     "person_id": null,
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 1,
+     "segment_end": 22,
+     "segment_start": 8,
+     "selectors": "[\"alias:小张妈妈\"]",
+     "source": "ai",
+     "spans_json": "[[8,12]]",
+     "surface": "小张妈妈"
+    },
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n6",
+     "pending_key": "ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+     "person_id": null,
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 3,
+     "segment_end": 33,
+     "segment_start": 27,
+     "selectors": "[\"alias:若溪\"]",
+     "source": "ai",
+     "spans_json": "[[27,29]]",
+     "surface": "若溪"
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+     "generation": 1,
+     "id": "n10",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。\",\"segment_texts\":[\"小张说上午面试，小张妈妈和小张下午也去面试，若溪陪着。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": 1796011260000,
+     "state": "accepted",
+     "thread_id": null
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+     "generation": 1,
+     "id": "n11",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb\",\"alias\":\"小张妈妈\",\"alias_norm\":\"小张妈妈\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张妈妈和小张下午也去面试，\",\"segment_texts\":[\"小张妈妈和小张下午也去面试，\"],\"candidates\":[],\"is_generic\":true}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+     "generation": 1,
+     "id": "n12",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db\",\"alias\":\"若溪\",\"alias_norm\":\"若溪\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张说上午面试，\",\"segment_texts\":[\"小张说上午面试，\",\"若溪先走了。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    },
+    {
+     "表": "card_person_overrides",
+     "anchor_after": "说上午面试，小张",
+     "anchor_before": "",
+     "anchor_end": 2,
+     "anchor_start": 0,
+     "anchor_text": "小张",
+     "base_revision": 1,
+     "card_id": "n1",
+     "created_utc_ms": 1796011260000,
+     "event_key": null,
+     "id": "n18",
+     "operation": "set",
+     "origin_command_id": "n16",
+     "remap_state": "ok",
+     "revoked_by_command_id": null,
+     "revoked_utc_ms": null,
+     "segment_local": 0,
+     "target_kind": "person_binding",
+     "target_signature": "pending:f8fb52195613d9053277c28181738bea20a56998",
+     "value_json": "{\"person_id\":\"n17\"}"
+    },
+    {
+     "表": "card_person_overrides",
+     "anchor_after": "说上午面试，小张",
+     "anchor_before": "",
+     "anchor_end": 2,
+     "anchor_start": 0,
+     "anchor_text": "小张",
+     "base_revision": 1,
+     "card_id": "n1",
+     "created_utc_ms": 1796011320000,
+     "event_key": "n5",
+     "id": "n25",
+     "operation": "set",
+     "origin_command_id": "n24",
+     "remap_state": "ok",
+     "revoked_by_command_id": null,
+     "revoked_utc_ms": null,
+     "segment_local": 1,
+     "target_kind": "mention",
+     "target_signature": "alias:小张",
+     "value_json": "{\"role\":\"mentioned\"}"
+    }
+   ]
+  }
+ }
+}

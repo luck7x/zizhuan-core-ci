@@ -13,11 +13,13 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/people/src/db/card_people_source_migration.dart';
+import 'package:zizhuan_core/people/src/domain/identity.dart';
 import 'package:zizhuan_core/people/src/pipeline/day_people_jobs.dart';
 import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
 import '../support/convert_check.dart';
+import '../support/convert_samples.dart';
 import 'people_test.dart' show extraction, person, mention;
 
 void main() {
@@ -136,6 +138,7 @@ void main() {
       final running = await cardCommands(s).writeCard('小张来了。');
       await job(running, error: 'auth');
       expect((await states({}))[running], (1, false, false), reason: '不是暂停状态的卡不看任务');
+      await checkSample(s, 'rules_paused');
     });
 
     test('代际沿用；最近 7 天里没认过的标待认，更早的等手动', () async {
@@ -148,12 +151,15 @@ void main() {
         oldDone: (3, false, false),
         today: (1, false, false),
       });
+      await s.x('UPDATE analysis_runs SET generation=3 WHERE card_id=?', [oldDone]); // 样本里让这张卡真的满足当前代际
+      await checkSample(s, 'rules_generation');
     });
 
     test('轮次的代际比卡片大（旧表不拦）：卡片代际取大的，能写进新表', () async {
       final card = await publish(1, 30);
       await s.x('UPDATE analysis_runs SET generation=5 WHERE card_id=?', [card]);
       expect(await states({card: 5}), {card: (5, false, false)});
+      await checkSample(s, 'rules_generation_larger'); // 还没写入新表
       await s.tx(() async => writeConverted(s, await convertCardPeople(s)));
       expect(await s.q('SELECT generation, observed_generation FROM card_people_state'), [{'generation': 5, 'observed_generation': 5}]);
     });
@@ -179,11 +185,17 @@ void main() {
 
   test('只标多段卡（或没有事件行、分不清的卡）上针对一段的纠正，含已作废的；绑定和补人不标', () async {
     final multi = await publish(2), single = await publish(), unknown = await cardCommands(s).writeCard('没识别过。', autoAnalyze: false);
+    await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('a', '小张', 0, 1)");
     Future<String> override(String card, String kind, {bool revoked = false}) async {
       final id = s.newId();
+      final (signature, operation, value) = switch (kind) { // 与真实写入的写法相同，样本里要能重建
+        'mention' => ('alias:小张', 'set', {'role': 'participant'}),
+        'mention_add' => ('person:a', 'add', {'person_id': 'a', 'role': 'mentioned'}),
+        _ => ('pending:${pendingPersonKey(card, '小张', '')}', 'set', {'person_id': 'a'}),
+      };
       await s.x('INSERT INTO card_person_overrides (id, card_id, base_revision, target_kind, anchor_start, anchor_end, anchor_text, anchor_before, anchor_after, '
-          "target_signature, operation, value_json, created_utc_ms, revoked_utc_ms) VALUES (?, ?, 1, ?, 0, 2, '小张', '', '', 'x', ?, ?, 1, ?)",
-          [id, card, kind, kind == 'mention' ? 'delete' : 'set', kind == 'mention' ? null : '{}', revoked ? 1 : null]);
+          "target_signature, operation, value_json, created_utc_ms, revoked_utc_ms) VALUES (?, ?, 1, ?, 0, 2, '小张', '', '', ?, ?, ?, 1, ?)",
+          [id, card, kind, signature, operation, jsonEncode(value), revoked ? 1 : null]);
       return id;
     }
 
@@ -194,6 +206,7 @@ void main() {
     await override(single, 'mention');
     await override(single, 'mention', revoked: true);
     expect((await convertSegmentLocal(s)).toSet(), marked);
+    await checkSample(s, 'rules_segment_local');
   });
 
   group('关系', () {
@@ -237,6 +250,7 @@ void main() {
         await s.x('UPDATE cards SET $change WHERE id=?', [other]);
       }
       expect(await converted(), ['a-b friend 无向 current']);
+      await checkSample(s, 'rules_relation_scope');
     });
 
     test('用户改过、删过、拒绝过的不转；这些操作作废后照常转', () async {
@@ -259,6 +273,7 @@ void main() {
         await s.x('INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms, revoked_utc_ms) VALUES (?, ?, ?, 1, ?)', [s.newId(), kind, key, revoked]);
       }
       expect(await converted(), [for (final p in ['a-c', 'a-e', 'c-e', 'c-f', 'b-d', 'b-e']) '$p friend 无向 current']);
+      await checkSample(s, 'rules_relation_undone');
     });
 
     test('两端沿合并链找到最终的人：无向的重新排序，有向的不换；同一个人、归档的人、成环的不转', () async {
@@ -270,6 +285,7 @@ void main() {
       await s.x("UPDATE people SET archived_utc_ms=1 WHERE id='f'");
       await relation('b', 'f');
       expect(await converted(), ['b-e friend 无向 current', 'e-c teacher_student 有向 current']);
+      await checkSample(s, 'rules_relation_merged');
       await s.x("UPDATE people SET merged_into='a' WHERE id='e'"); // 旧数据成环：只丢这几条，不报错也不死循环
       expect(await converted(), isEmpty);
     });
@@ -296,6 +312,7 @@ void main() {
         'a-d teacher_student 有向 current',
         'a-e friend 无向 current',
       ]);
+      await checkSample(s, 'rules_relation_dedupe');
     });
   });
 }

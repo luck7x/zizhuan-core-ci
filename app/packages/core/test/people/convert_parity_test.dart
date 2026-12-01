@@ -28,6 +28,7 @@ import 'package:zizhuan_core/people/src/domain/identity.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
 import '../support/convert_check.dart';
+import '../support/convert_samples.dart';
 
 Map ref(String id, String surface, [String descriptor = '']) => {'ref': id, 'surface': surface, 'descriptor': descriptor};
 Map at(String ref, [String role = 'mentioned']) => {'person': ref, 'role': role};
@@ -241,7 +242,7 @@ void main() {
   setUpAll(tzdata.initializeTimeZones);
 
   /// 两个库做同样的准备和操作，逐步比较。返回每一步的结果（给场景断言"真的做了什么"）。
-  Future<List<String>> parity(Future<void> Function(World w) prepare, List<Step> steps, {String name = ''}) async {
+  Future<List<String>> parity(Future<void> Function(World w) prepare, List<Step> steps, {String name = '', String? sample}) async {
     final old = World(convert: false), now = World(convert: true);
     addTearDown(old.db.close);
     addTearDown(now.db.close);
@@ -260,6 +261,7 @@ void main() {
     }
     await same('两个库的准备结果应当相同');
     expect(await checkPeopleConversion(old.s), isPositive, reason: name);
+    if (sample != null) await checkSample(old.s, sample); // 固定样本：刚对拍通过、还没转换的旧库
     for (final w in [old, now]) {
       await w.upgrade();
     }
@@ -302,7 +304,7 @@ void main() {
       (w) => w.merge('小张', '若溪'),
       (w) => w.reset(0, '若溪', 1),
       (w) => w.undo(1),
-    ]));
+    ], sample: 'roles'));
   });
 
   test('拆分把同一条提及的两个位置分到两段；大事靠时间目标落段，落不到唯一段的事实丢弃', () async {
@@ -335,7 +337,7 @@ void main() {
       (w) => w.reset(0, '小张', 0),
       (w) => w.undo(),
       (w) => w.undo(),
-    ]));
+    ], sample: 'split'));
   });
 
   test('合并两段后升级；同段多种称呼归到同一个人后一起改、一起恢复', () async {
@@ -353,7 +355,7 @@ void main() {
       (w) => w.reset(0, '若溪'),
       (w) => w.undo(),
       (w) => w.undo(2),
-    ]));
+    ], sample: 'merge_alias'));
   });
 
   test('只被大事或关系引用的人：能确认、能标"不是人"，没有提及行', () async {
@@ -368,7 +370,7 @@ void main() {
       (w) => w.undo(),
       (w) => w.confirmAs(0, '阿杰', '若溪'),
       (w) => w.undo(1),
-    ]));
+    ], sample: 'fact_only'));
   });
 
   test('旧格式没有位置：按称呼找位置（含嵌套称呼）；找不到位置的提及原样保留，拆分后没动的段也一样', () async {
@@ -388,7 +390,7 @@ void main() {
       (w) => w.notPerson(0, '小张妈妈'),
       (w) => w.undo(),
       (w) => w.reset(0, '小张', 0),
-    ]));
+    ], sample: 'old_format'));
   });
 
   test('改过还没重新识别、在回收站里的卡：结果保持不动，别的卡照常', () async {
@@ -408,7 +410,7 @@ void main() {
       (w) => w.change(2, '小张', role: 'participant'),
       (w) => w.undo(),
       (w) => w.undo(),
-    ]);
+    ], sample: 'outdated');
     expect([for (final r in results) r.contains('拒绝')], [false, false, true, true, false, false]);
   });
 
@@ -497,7 +499,7 @@ void main() {
               await randomStep(r.nextInt(1 << 30), cards: count)(w);
             }
             if (r.nextInt(4) == 0) await cardCommands(w.s).deleteCard(w.cards.last);
-          }, [for (var i = 0; i < 14; i++) randomStep(plan.nextInt(1 << 30), cards: count)], name: '种子 $seed');
+          }, [for (var i = 0; i < 14; i++) randomStep(plan.nextInt(1 << 30), cards: count)], name: '种子 $seed', sample: seed % 5 == 0 ? 'seed_${'$seed'.padLeft(2, '0')}' : null);
           done += results.where((x) => !x.contains('拒绝')).length;
         }
         expect(splits, greaterThan(5), reason: '随机场景里要有拆分');

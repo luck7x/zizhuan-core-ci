@@ -1,0 +1,375 @@
+{
+ "now_utc_ms": 1796011200000,
+ "tables": {
+  "people": [],
+  "command_log": [],
+  "cards": [
+   {
+    "id": "n1",
+    "content": "小张和若溪是同学，阿杰要结婚。",
+    "input_utc_ms": 1796011200000,
+    "input_tz": "Asia/Shanghai",
+    "input_offset_min": 480,
+    "record_date": "2026-11-30",
+    "day_boundary_min": 240,
+    "revision": 1,
+    "analysis_generation": 1,
+    "current_run_id": "n4",
+    "projection_revision": 1,
+    "analysis_state": "done",
+    "created_utc_ms": 1796011200000,
+    "updated_utc_ms": 1796011200000,
+    "deleted_utc_ms": null,
+    "purge_after_utc_ms": null
+   }
+  ],
+  "card_revisions": [],
+  "analysis_runs": [
+   {
+    "id": "n4",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "config_hash": "sample",
+    "content_sha256": "96023a14c903a612fa1f4cb9583676aaa5d2a19cf5b415958ffafddfa97c733f",
+    "prompt_version": null,
+    "schema_version": "v3",
+    "time_rules_version": "08-v1.4",
+    "chat_model": null,
+    "decision_model": null,
+    "embed_model": null,
+    "outcome": "done",
+    "stages_json": "{}",
+    "started_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   }
+  ],
+  "run_outputs": [
+   {
+    "run_id": "n4",
+    "stage": "extract",
+    "payload_json": "{\"segments\":[{\"text\":\"小张和若溪是同学，阿杰要结婚。\"}],\"people\":[{\"ref\":\"p\",\"surface\":\"小张\",\"descriptor\":\"\"},{\"ref\":\"q\",\"surface\":\"若溪\",\"descriptor\":\"\"},{\"ref\":\"j\",\"surface\":\"阿杰\",\"descriptor\":\"\"}],\"milestones\":[{\"ref\":\"m1\",\"persons\":[\"j\"],\"title\":\"结婚\",\"segment\":0}],\"relations\":[{\"a\":\"p\",\"b\":\"q\",\"kind\":\"classmate\",\"basis\":\"explicit\",\"period\":\"current\",\"segment\":0}],\"events\":[{\"segment\":0,\"summary\":\"事件0\",\"tense\":\"past\",\"self_project_hint\":\"none\",\"mentions\":[{\"person\":\"p\",\"role\":\"mentioned\",\"spans\":[[0,2]]}],\"time_mentions\":[]}],\"_fallback\":false}",
+    "dropped_items_json": "[]"
+   },
+   {
+    "run_id": "n4",
+    "stage": "time",
+    "payload_json": "{\"rules_version\":\"08-v1.4\",\"events\":[{\"segment\":0,\"occurs_start_utc_ms\":null,\"occurs_end_utc_ms\":null,\"occurs_precision\":\"unknown\",\"occurs_status\":\"none\",\"occurs_source\":\"default_input\",\"occurrence_date\":\"2026-11-30\",\"planned_for_date\":null,\"mentions\":[]}]}",
+    "dropped_items_json": "[]"
+   }
+  ],
+  "event_identities": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 0,
+    "anchor_end": 15,
+    "anchor_text": "小张和若溪是同学，阿杰要结婚。",
+    "anchor_before": "",
+    "anchor_after": "",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   }
+  ],
+  "fact_identities": [
+   {
+    "fact_key": "n10",
+    "kind": "milestone",
+    "card_id": "n1",
+    "signature": "n5|[\"阿杰\"]|结婚|1",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   }
+  ],
+  "person_aliases": [],
+  "rejection_rules": [],
+  "user_relations": [],
+  "user_overrides": [],
+  "events": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 0,
+    "span_start": 0,
+    "span_end": 15,
+    "summary": "事件0",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   }
+  ],
+  "milestones": [
+   {
+    "fact_key": "n10",
+    "title": "结婚",
+    "at_start_utc_ms": null,
+    "at_end_utc_ms": null,
+    "at_precision": null,
+    "at_status": null,
+    "status": "candidate",
+    "source_event_key": "n5"
+   }
+  ],
+  "milestone_people": [
+   {
+    "fact_key": "n10",
+    "person_id": null,
+    "pending_person_key": "3602e64236f6c6035282912045cf658ea16c9a53"
+   }
+  ],
+  "relations": [],
+  "candidate_relations": [],
+  "card_person_overrides": [],
+  "card_people": [
+   {
+    "id": "n6",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 0,
+    "segment_start": 0,
+    "segment_end": 15,
+    "evidence_key": "n5",
+    "person_id": null,
+    "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+    "role": "mentioned",
+    "surface": "小张",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:小张\"]",
+    "spans_json": "[[0,2]]"
+   }
+  ],
+  "pending_confirmations": [
+   {
+    "id": "n7",
+    "kind": "new_person",
+    "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张和若溪是同学，阿杰要结婚。\",\"segment_texts\":[\"小张和若溪是同学，阿杰要结婚。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   },
+   {
+    "id": "n8",
+    "kind": "new_person",
+    "dedupe_key": "person:3602e64236f6c6035282912045cf658ea16c9a53",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"3602e64236f6c6035282912045cf658ea16c9a53\",\"alias\":\"阿杰\",\"alias_norm\":\"阿杰\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张和若溪是同学，阿杰要结婚。\",\"segment_texts\":[\"小张和若溪是同学，阿杰要结婚。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   },
+   {
+    "id": "n9",
+    "kind": "new_person",
+    "dedupe_key": "person:ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db\",\"alias\":\"若溪\",\"alias_norm\":\"若溪\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张和若溪是同学，阿杰要结婚。\",\"segment_texts\":[\"小张和若溪是同学，阿杰要结婚。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   }
+  ],
+  "processing_jobs": [
+   {
+    "id": "n2",
+    "kind": "analyze_card",
+    "subject_id": "n1",
+    "target_revision": 1,
+    "generation": 1,
+    "config_hash": null,
+    "idempotency_key": "sample:n2",
+    "state": "done",
+    "stage": "publish",
+    "run_id": "n4",
+    "attempt": 0,
+    "repair_used": 0,
+    "next_attempt_utc_ms": null,
+    "lease_token": null,
+    "lease_until_utc_ms": null,
+    "last_error_class": null,
+    "created_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   }
+  ]
+ },
+ "expected": {
+  "card_people_state": [
+   {
+    "card_id": "n1",
+    "card_revision": 1,
+    "failed_generation": null,
+    "failures": 0,
+    "generation": 1,
+    "last_error": null,
+    "observation_id": "n4",
+    "observed_generation": 1,
+    "observed_utc_ms": null,
+    "paused": 0,
+    "requested_utc_ms": 0,
+    "service_failed": 0,
+    "source": "legacy"
+   }
+  ],
+  "card_person_refs": [
+   {
+    "alias_norm": "小张",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 0,
+    "ref": "p",
+    "surface": "小张"
+   },
+   {
+    "alias_norm": "若溪",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 1,
+    "ref": "q",
+    "surface": "若溪"
+   },
+   {
+    "alias_norm": "阿杰",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 2,
+    "ref": "j",
+    "surface": "阿杰"
+   }
+  ],
+  "card_person_occurrences": [
+   {
+    "card_id": "n1",
+    "ordinal": 0,
+    "origin": "mention",
+    "ref": "p",
+    "role": "mentioned",
+    "segment": 0,
+    "spans_json": "[[0,2]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 1,
+    "origin": "fact",
+    "ref": "j",
+    "role": null,
+    "segment": 0,
+    "spans_json": "[]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 2,
+    "origin": "fact",
+    "ref": "p",
+    "role": null,
+    "segment": 0,
+    "spans_json": "[]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 3,
+    "origin": "fact",
+    "ref": "q",
+    "role": null,
+    "segment": 0,
+    "spans_json": "[]"
+   }
+  ],
+  "card_person_segments": [
+   {
+    "card_id": "n1",
+    "evidence_key": "n5",
+    "segment": 0,
+    "segment_end": 15,
+    "segment_start": 0
+   }
+  ],
+  "segment_local": [],
+  "relations": [],
+  "rebuilt": {
+   "n1": [
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n5",
+     "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+     "person_id": null,
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 0,
+     "segment_end": 15,
+     "segment_start": 0,
+     "selectors": "[\"alias:小张\"]",
+     "source": "ai",
+     "spans_json": "[[0,2]]",
+     "surface": "小张"
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+     "generation": 1,
+     "id": "n7",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张和若溪是同学，阿杰要结婚。\",\"segment_texts\":[\"小张和若溪是同学，阿杰要结婚。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:3602e64236f6c6035282912045cf658ea16c9a53",
+     "generation": 1,
+     "id": "n8",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"3602e64236f6c6035282912045cf658ea16c9a53\",\"alias\":\"阿杰\",\"alias_norm\":\"阿杰\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张和若溪是同学，阿杰要结婚。\",\"segment_texts\":[\"小张和若溪是同学，阿杰要结婚。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+     "generation": 1,
+     "id": "n9",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db\",\"alias\":\"若溪\",\"alias_norm\":\"若溪\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张和若溪是同学，阿杰要结婚。\",\"segment_texts\":[\"小张和若溪是同学，阿杰要结婚。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    }
+   ]
+  }
+ }
+}

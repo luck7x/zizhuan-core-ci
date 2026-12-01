@@ -1,0 +1,598 @@
+{
+ "now_utc_ms": 1796011260000,
+ "tables": {
+  "people": [],
+  "command_log": [
+   {
+    "id": "n18",
+    "kind": "splitEvent",
+    "card_id": "n1",
+    "args_json": "{\"segmentationUndo\":{\"identities\":[{\"event_key\":\"n5\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":0,\"anchor_end\":15,\"anchor_text\":\"小张妈妈叫小张吃饭，小张没去。\",\"anchor_before\":\"\",\"anchor_after\":\"若溪来了。\",\"state\":\"active\",\"created_utc_ms\":1796011200000},{\"event_key\":\"n6\",\"card_id\":\"n1\",\"anchor_revision\":1,\"anchor_start\":15,\"anchor_end\":20,\"anchor_text\":\"若溪来了。\",\"anchor_before\":\"吃饭，小张没去。\",\"anchor_after\":\"\",\"state\":\"active\",\"created_utc_ms\":1796011200000}],\"overrideStates\":[],\"personOverrideStates\":[]}}",
+    "expected_revision": 1,
+    "created_utc_ms": 1796011260000,
+    "undone_utc_ms": null,
+    "undone_by_command_id": null
+   }
+  ],
+  "cards": [
+   {
+    "id": "n1",
+    "content": "小张妈妈叫小张吃饭，小张没去。若溪来了。",
+    "input_utc_ms": 1796011200000,
+    "input_tz": "Asia/Shanghai",
+    "input_offset_min": 480,
+    "record_date": "2026-11-30",
+    "day_boundary_min": 240,
+    "revision": 1,
+    "analysis_generation": 1,
+    "current_run_id": "n4",
+    "projection_revision": 1,
+    "analysis_state": "done",
+    "created_utc_ms": 1796011200000,
+    "updated_utc_ms": 1796011200000,
+    "deleted_utc_ms": null,
+    "purge_after_utc_ms": null
+   }
+  ],
+  "card_revisions": [],
+  "analysis_runs": [
+   {
+    "id": "n4",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "config_hash": "sample",
+    "content_sha256": "0565060f1d307c4f458854f9564ac1aa6a4ac03964ce08e775f54758b1259479",
+    "prompt_version": null,
+    "schema_version": "v3",
+    "time_rules_version": "08-v1.4",
+    "chat_model": null,
+    "decision_model": null,
+    "embed_model": null,
+    "outcome": "done",
+    "stages_json": "{}",
+    "started_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   }
+  ],
+  "run_outputs": [
+   {
+    "run_id": "n4",
+    "stage": "extract",
+    "payload_json": "{\"segments\":[{\"text\":\"小张妈妈叫小张吃饭，小张没去。\"},{\"text\":\"若溪来了。\"}],\"people\":[{\"ref\":\"p\",\"surface\":\"小张\",\"descriptor\":\"\"},{\"ref\":\"m\",\"surface\":\"小张妈妈\",\"descriptor\":\"\"},{\"ref\":\"q\",\"surface\":\"若溪\",\"descriptor\":\"\"}],\"milestones\":[],\"relations\":[],\"events\":[{\"segment\":0,\"summary\":\"事件0\",\"tense\":\"past\",\"self_project_hint\":\"none\",\"mentions\":[{\"person\":\"p\",\"role\":\"participant\"},{\"person\":\"m\",\"role\":\"mentioned\"}],\"time_mentions\":[]},{\"segment\":1,\"summary\":\"事件1\",\"tense\":\"past\",\"self_project_hint\":\"none\",\"mentions\":[{\"person\":\"p\",\"role\":\"mentioned\"},{\"person\":\"q\",\"role\":\"mentioned\"}],\"time_mentions\":[]}],\"_fallback\":false}",
+    "dropped_items_json": "[]"
+   },
+   {
+    "run_id": "n4",
+    "stage": "time",
+    "payload_json": "{\"rules_version\":\"08-v1.4\",\"events\":[{\"segment\":0,\"occurs_start_utc_ms\":null,\"occurs_end_utc_ms\":null,\"occurs_precision\":\"unknown\",\"occurs_status\":\"none\",\"occurs_source\":\"default_input\",\"occurrence_date\":\"2026-11-30\",\"planned_for_date\":null,\"mentions\":[]},{\"segment\":1,\"occurs_start_utc_ms\":null,\"occurs_end_utc_ms\":null,\"occurs_precision\":\"unknown\",\"occurs_status\":\"none\",\"occurs_source\":\"default_input\",\"occurrence_date\":\"2026-11-30\",\"planned_for_date\":null,\"mentions\":[]}]}",
+    "dropped_items_json": "[]"
+   }
+  ],
+  "event_identities": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 0,
+    "anchor_end": 10,
+    "anchor_text": "小张妈妈叫小张吃饭，",
+    "anchor_before": "",
+    "anchor_after": "小张没去。若溪来",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n6",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 15,
+    "anchor_end": 20,
+    "anchor_text": "若溪来了。",
+    "anchor_before": "吃饭，小张没去。",
+    "anchor_after": "",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n17",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 10,
+    "anchor_end": 15,
+    "anchor_text": "小张没去。",
+    "anchor_before": "妈妈叫小张吃饭，",
+    "anchor_after": "若溪来了。",
+    "state": "active",
+    "created_utc_ms": 1796011260000
+   }
+  ],
+  "fact_identities": [],
+  "person_aliases": [],
+  "rejection_rules": [],
+  "user_relations": [],
+  "user_overrides": [
+   {
+    "id": "n19",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "segmentation",
+    "event_key": null,
+    "fact_key": null,
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "set",
+    "value_json": "{\"boundaries\":[{\"event_key\":\"n5\",\"anchor_start\":0,\"anchor_end\":10,\"anchor_text\":\"小张妈妈叫小张吃饭，\",\"anchor_before\":\"\",\"anchor_after\":\"小张没去。若溪来\",\"summary\":\"小张妈妈叫小张吃饭\"},{\"event_key\":\"n17\",\"anchor_start\":10,\"anchor_end\":15,\"anchor_text\":\"小张没去。\",\"anchor_before\":\"妈妈叫小张吃饭，\",\"anchor_after\":\"若溪来了。\",\"summary\":\"小张没去\"},{\"event_key\":\"n6\",\"anchor_start\":15,\"anchor_end\":20,\"anchor_text\":\"若溪来了。\",\"anchor_before\":\"吃饭，小张没去。\",\"anchor_after\":\"\"}]}",
+    "remap_state": "ok",
+    "created_utc_ms": 1796011260000,
+    "revoked_utc_ms": null,
+    "origin_command_id": "n18",
+    "revoked_by_command_id": null
+   }
+  ],
+  "events": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 0,
+    "span_start": 0,
+    "span_end": 10,
+    "summary": "小张妈妈叫小张吃饭",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n17",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 1,
+    "span_start": 10,
+    "span_end": 15,
+    "summary": "小张没去",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   },
+   {
+    "event_key": "n6",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 2,
+    "span_start": 15,
+    "span_end": 20,
+    "summary": "事件1",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   }
+  ],
+  "milestones": [],
+  "milestone_people": [],
+  "relations": [],
+  "candidate_relations": [],
+  "card_person_overrides": [],
+  "card_people": [
+   {
+    "id": "n20",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 0,
+    "segment_start": 0,
+    "segment_end": 10,
+    "evidence_key": "n5",
+    "person_id": null,
+    "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+    "role": "participant",
+    "surface": "小张",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:小张\"]",
+    "spans_json": "[[0,2],[5,7]]"
+   },
+   {
+    "id": "n21",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 0,
+    "segment_start": 0,
+    "segment_end": 10,
+    "evidence_key": "n5",
+    "person_id": null,
+    "pending_key": "f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+    "role": "mentioned",
+    "surface": "小张妈妈",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:小张妈妈\"]",
+    "spans_json": "[[0,4]]"
+   },
+   {
+    "id": "n22",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 1,
+    "segment_start": 10,
+    "segment_end": 15,
+    "evidence_key": "n17",
+    "person_id": null,
+    "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+    "role": "participant",
+    "surface": "小张",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:小张\"]",
+    "spans_json": "[[10,12]]"
+   },
+   {
+    "id": "n23",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 2,
+    "segment_start": 15,
+    "segment_end": 20,
+    "evidence_key": "n6",
+    "person_id": null,
+    "pending_key": "ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+    "role": "mentioned",
+    "surface": "若溪",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:若溪\"]",
+    "spans_json": "[[15,17]]"
+   }
+  ],
+  "pending_confirmations": [
+   {
+    "id": "n10",
+    "kind": "new_person",
+    "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张妈妈叫小张吃饭，\",\"segment_texts\":[\"小张妈妈叫小张吃饭，\",\"小张没去。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   },
+   {
+    "id": "n11",
+    "kind": "new_person",
+    "dedupe_key": "person:f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb\",\"alias\":\"小张妈妈\",\"alias_norm\":\"小张妈妈\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张妈妈叫小张吃饭，\",\"segment_texts\":[\"小张妈妈叫小张吃饭，\"],\"candidates\":[],\"is_generic\":true}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   },
+   {
+    "id": "n12",
+    "kind": "new_person",
+    "dedupe_key": "person:ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db\",\"alias\":\"若溪\",\"alias_norm\":\"若溪\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"若溪来了。\",\"segment_texts\":[\"若溪来了。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   }
+  ],
+  "processing_jobs": [
+   {
+    "id": "n2",
+    "kind": "analyze_card",
+    "subject_id": "n1",
+    "target_revision": 1,
+    "generation": 1,
+    "config_hash": null,
+    "idempotency_key": "sample:n2",
+    "state": "done",
+    "stage": "publish",
+    "run_id": "n4",
+    "attempt": 0,
+    "repair_used": 0,
+    "next_attempt_utc_ms": null,
+    "lease_token": null,
+    "lease_until_utc_ms": null,
+    "last_error_class": null,
+    "created_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   },
+   {
+    "id": "n13",
+    "kind": "resolve_people",
+    "subject_id": "n1",
+    "target_revision": 1,
+    "generation": 1,
+    "config_hash": null,
+    "idempotency_key": "sample:n13",
+    "state": "queued",
+    "stage": "f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+    "run_id": null,
+    "attempt": 0,
+    "repair_used": 0,
+    "next_attempt_utc_ms": null,
+    "lease_token": null,
+    "lease_until_utc_ms": null,
+    "last_error_class": null,
+    "created_utc_ms": 1796011200000,
+    "finished_utc_ms": null
+   }
+  ]
+ },
+ "expected": {
+  "card_people_state": [
+   {
+    "card_id": "n1",
+    "card_revision": 1,
+    "failed_generation": null,
+    "failures": 0,
+    "generation": 1,
+    "last_error": null,
+    "observation_id": "n4",
+    "observed_generation": 1,
+    "observed_utc_ms": null,
+    "paused": 0,
+    "requested_utc_ms": 0,
+    "service_failed": 0,
+    "source": "legacy"
+   }
+  ],
+  "card_person_refs": [
+   {
+    "alias_norm": "小张",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 0,
+    "ref": "p",
+    "surface": "小张"
+   },
+   {
+    "alias_norm": "小张妈妈",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 1,
+    "ref": "m",
+    "surface": "小张妈妈"
+   },
+   {
+    "alias_norm": "若溪",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 2,
+    "ref": "q",
+    "surface": "若溪"
+   }
+  ],
+  "card_person_occurrences": [
+   {
+    "card_id": "n1",
+    "ordinal": 0,
+    "origin": "mention",
+    "ref": "p",
+    "role": "participant",
+    "segment": 0,
+    "spans_json": "[[0,2],[5,7]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 1,
+    "origin": "mention",
+    "ref": "m",
+    "role": "mentioned",
+    "segment": 0,
+    "spans_json": "[[0,4]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 2,
+    "origin": "mention",
+    "ref": "p",
+    "role": "participant",
+    "segment": 1,
+    "spans_json": "[[0,2]]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 3,
+    "origin": "mention",
+    "ref": "p",
+    "role": "mentioned",
+    "segment": 2,
+    "spans_json": "[]"
+   },
+   {
+    "card_id": "n1",
+    "ordinal": 4,
+    "origin": "mention",
+    "ref": "q",
+    "role": "mentioned",
+    "segment": 2,
+    "spans_json": "[[0,2]]"
+   }
+  ],
+  "card_person_segments": [
+   {
+    "card_id": "n1",
+    "evidence_key": "n5",
+    "segment": 0,
+    "segment_end": 10,
+    "segment_start": 0
+   },
+   {
+    "card_id": "n1",
+    "evidence_key": "n17",
+    "segment": 1,
+    "segment_end": 15,
+    "segment_start": 10
+   },
+   {
+    "card_id": "n1",
+    "evidence_key": "n6",
+    "segment": 2,
+    "segment_end": 20,
+    "segment_start": 15
+   }
+  ],
+  "segment_local": [],
+  "relations": [],
+  "rebuilt": {
+   "n1": [
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n5",
+     "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+     "person_id": null,
+     "role": "participant",
+     "observation_id": "n4",
+     "segment": 0,
+     "segment_end": 10,
+     "segment_start": 0,
+     "selectors": "[\"alias:小张\"]",
+     "source": "ai",
+     "spans_json": "[[0,2],[5,7]]",
+     "surface": "小张"
+    },
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n5",
+     "pending_key": "f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+     "person_id": null,
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 0,
+     "segment_end": 10,
+     "segment_start": 0,
+     "selectors": "[\"alias:小张妈妈\"]",
+     "source": "ai",
+     "spans_json": "[[0,4]]",
+     "surface": "小张妈妈"
+    },
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n17",
+     "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+     "person_id": null,
+     "role": "participant",
+     "observation_id": "n4",
+     "segment": 1,
+     "segment_end": 15,
+     "segment_start": 10,
+     "selectors": "[\"alias:小张\"]",
+     "source": "ai",
+     "spans_json": "[[10,12]]",
+     "surface": "小张"
+    },
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n6",
+     "pending_key": "ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+     "person_id": null,
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 2,
+     "segment_end": 20,
+     "segment_start": 15,
+     "selectors": "[\"alias:若溪\"]",
+     "source": "ai",
+     "spans_json": "[[15,17]]",
+     "surface": "若溪"
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+     "generation": 1,
+     "id": "n10",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张妈妈叫小张吃饭，\",\"segment_texts\":[\"小张妈妈叫小张吃饭，\",\"小张没去。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb",
+     "generation": 1,
+     "id": "n11",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f01eed2d3ea98d5b91fb5d4a230ea9531195d6eb\",\"alias\":\"小张妈妈\",\"alias_norm\":\"小张妈妈\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张妈妈叫小张吃饭，\",\"segment_texts\":[\"小张妈妈叫小张吃饭，\"],\"candidates\":[],\"is_generic\":true}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db",
+     "generation": 1,
+     "id": "n12",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"ca09cc9a1b2e6163f7ae4b07335af08d78d8e9db\",\"alias\":\"若溪\",\"alias_norm\":\"若溪\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"若溪来了。\",\"segment_texts\":[\"若溪来了。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    }
+   ]
+  }
+ }
+}
