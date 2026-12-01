@@ -9,6 +9,7 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/backup/backup.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/search/src/search.dart';
+import 'package:zizhuan_core/time/src/read/big_events.dart' show searchBigEvents;
 
 import '../support/sample.dart';
 import '../drift/app_db/generated/schema.dart';
@@ -59,7 +60,7 @@ void main() {
   tearDown(() => temp.deleteSync(recursive: true));
 
   for (final version in [1, 2, 3]) {
-    test('v$version → v4 结构验证及旧备份恢复：源数据逐行保留，四类索引完整', () async {
+    test('v$version → v4 结构验证及旧备份恢复：源数据逐行保留，三类索引完整、事件线迁成可搜的大事', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(version);
       final migrated = assembledDb(schema.newConnection());
@@ -109,11 +110,20 @@ void main() {
         expect((await searchIndex(s, '小张', kinds: {'card'})).single.id, 'c1');
         expect((await searchIndex(s, '张哥', kinds: {'person'})).single.id, 'p1');
         expect((await searchIndex(s, '共享', kinds: {'event'})).single.id, 'e');
+        // 事件线已退役（v12）：索引里没有 thread；迁成的大事按名字和别名（写进说明）查到
         expect(
-          (await searchIndex(s, '邻里相聚', kinds: {'thread'})).single.id,
-          't',
+          await db
+              .customSelect("SELECT 1 FROM search_index WHERE kind='thread' UNION ALL SELECT 1 FROM search_dirty WHERE kind='thread'")
+              .get(),
+          isEmpty,
         );
-        expect((await searchIndex(s, '共享', kinds: {'thread'})).single.id, 't');
+        for (final query in ['社区', '邻里相聚']) {
+          expect(
+            [for (final e in await searchBigEvents(s, query)) e.name],
+            ['社区活动'],
+            reason: query,
+          );
+        }
         expect(
           await db.customSelect('PRAGMA foreign_key_check').get(),
           isEmpty,
