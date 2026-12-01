@@ -1,0 +1,731 @@
+{
+ "now_utc_ms": 1796011200000,
+ "tables": {
+  "people": [
+   {
+    "id": "a",
+    "display_name": "人物a",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1,
+    "archived_utc_ms": null
+   },
+   {
+    "id": "b",
+    "display_name": "人物b",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1,
+    "archived_utc_ms": null
+   },
+   {
+    "id": "c",
+    "display_name": "人物c",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1,
+    "archived_utc_ms": null
+   },
+   {
+    "id": "d",
+    "display_name": "人物d",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1,
+    "archived_utc_ms": null
+   },
+   {
+    "id": "e",
+    "display_name": "人物e",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1,
+    "archived_utc_ms": null
+   },
+   {
+    "id": "f",
+    "display_name": "人物f",
+    "palette_id": 0,
+    "color_light_argb": null,
+    "color_dark_argb": null,
+    "is_self": 0,
+    "note": null,
+    "met_on": null,
+    "merged_into": null,
+    "confirmed_utc_ms": 1,
+    "archived_utc_ms": null
+   }
+  ],
+  "command_log": [],
+  "cards": [
+   {
+    "id": "n1",
+    "content": "小张来了0次。",
+    "input_utc_ms": 1796011200000,
+    "input_tz": "Asia/Shanghai",
+    "input_offset_min": 480,
+    "record_date": "2026-11-30",
+    "day_boundary_min": 240,
+    "revision": 1,
+    "analysis_generation": 1,
+    "current_run_id": "n4",
+    "projection_revision": 1,
+    "analysis_state": "done",
+    "created_utc_ms": 1796011200000,
+    "updated_utc_ms": 1796011200000,
+    "deleted_utc_ms": null,
+    "purge_after_utc_ms": null
+   }
+  ],
+  "card_revisions": [],
+  "analysis_runs": [
+   {
+    "id": "n4",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "config_hash": "sample",
+    "content_sha256": "ec81e7acd35be7de03a41dd43a2de12dd8f76ba2f08605ca0e2f1328fe83869a",
+    "prompt_version": null,
+    "schema_version": "v3",
+    "time_rules_version": "08-v1.4",
+    "chat_model": null,
+    "decision_model": null,
+    "embed_model": null,
+    "outcome": "done",
+    "stages_json": "{}",
+    "started_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   }
+  ],
+  "run_outputs": [
+   {
+    "run_id": "n4",
+    "stage": "extract",
+    "payload_json": "{\"segments\":[{\"text\":\"小张来了0次。\"}],\"people\":[{\"ref\":\"p\",\"surface\":\"小张\",\"descriptor\":\"\"}],\"milestones\":[],\"relations\":[],\"events\":[{\"segment\":0,\"summary\":\"事件0\",\"tense\":\"past\",\"mentions\":[{\"person\":\"p\",\"role\":\"mentioned\",\"spans\":[[0,2]]}],\"self_project_hint\":\"none\",\"time_mentions\":[]}],\"_fallback\":false}",
+    "dropped_items_json": "[]"
+   },
+   {
+    "run_id": "n4",
+    "stage": "time",
+    "payload_json": "{\"rules_version\":\"08-v1.4\",\"events\":[{\"segment\":0,\"occurs_start_utc_ms\":null,\"occurs_end_utc_ms\":null,\"occurs_precision\":\"unknown\",\"occurs_status\":\"none\",\"occurs_source\":\"default_input\",\"occurrence_date\":\"2026-11-30\",\"planned_for_date\":null,\"mentions\":[]}]}",
+    "dropped_items_json": "[]"
+   }
+  ],
+  "event_identities": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "anchor_revision": 1,
+    "anchor_start": 0,
+    "anchor_end": 7,
+    "anchor_text": "小张来了0次。",
+    "anchor_before": "",
+    "anchor_after": "",
+    "state": "active",
+    "created_utc_ms": 1796011200000
+   }
+  ],
+  "fact_identities": [
+   {
+    "fact_key": "fact1",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig1",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact2",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig2",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact3",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig3",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact4",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig4",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact5",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig5",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact6",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig6",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact7",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "sig7",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact8",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "拒绝的",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact9",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "又放回的",
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "fact_key": "fact10",
+    "kind": "relation",
+    "card_id": "n1",
+    "signature": "别的种类",
+    "state": "active",
+    "created_utc_ms": 1
+   }
+  ],
+  "person_aliases": [],
+  "rejection_rules": [
+   {
+    "id": "n15",
+    "kind": "relation",
+    "rule_key": "拒绝的",
+    "rejected_utc_ms": 1,
+    "expires_utc_ms": null,
+    "revoked_utc_ms": null,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   },
+   {
+    "id": "n16",
+    "kind": "relation",
+    "rule_key": "又放回的",
+    "rejected_utc_ms": 1,
+    "expires_utc_ms": null,
+    "revoked_utc_ms": 1,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   },
+   {
+    "id": "n17",
+    "kind": "milestone",
+    "rule_key": "别的种类",
+    "rejected_utc_ms": 1,
+    "expires_utc_ms": null,
+    "revoked_utc_ms": null,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   }
+  ],
+  "user_relations": [
+   {
+    "relation_key": "n8",
+    "a_person_id": "e",
+    "b_person_id": "f",
+    "kind": "family",
+    "directed": 0,
+    "period": "current",
+    "valid_from": null,
+    "valid_to": null,
+    "label": null,
+    "replaces_fact_key": "fact1",
+    "origin_command_id": null,
+    "revoked_by_command_id": null,
+    "state": "active",
+    "created_utc_ms": 1
+   },
+   {
+    "relation_key": "n9",
+    "a_person_id": "e",
+    "b_person_id": "f",
+    "kind": "partner",
+    "directed": 0,
+    "period": "current",
+    "valid_from": null,
+    "valid_to": null,
+    "label": null,
+    "replaces_fact_key": "fact2",
+    "origin_command_id": null,
+    "revoked_by_command_id": null,
+    "state": "revoked",
+    "created_utc_ms": 1
+   }
+  ],
+  "user_overrides": [
+   {
+    "id": "n10",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "relation",
+    "event_key": null,
+    "fact_key": "fact3",
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "delete",
+    "value_json": null,
+    "remap_state": "ok",
+    "created_utc_ms": 1,
+    "revoked_utc_ms": null,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   },
+   {
+    "id": "n11",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "relation",
+    "event_key": null,
+    "fact_key": "fact4",
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "delete",
+    "value_json": null,
+    "remap_state": "ok",
+    "created_utc_ms": 1,
+    "revoked_utc_ms": 1,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   },
+   {
+    "id": "n12",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "relation",
+    "event_key": null,
+    "fact_key": "fact5",
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "delete",
+    "value_json": null,
+    "remap_state": "remapped",
+    "created_utc_ms": 1,
+    "revoked_utc_ms": null,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   },
+   {
+    "id": "n13",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "relation",
+    "event_key": null,
+    "fact_key": "fact6",
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "delete",
+    "value_json": null,
+    "remap_state": "needs_review",
+    "created_utc_ms": 1,
+    "revoked_utc_ms": null,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   },
+   {
+    "id": "n14",
+    "card_id": "n1",
+    "base_revision": 1,
+    "target_kind": "relation",
+    "event_key": null,
+    "fact_key": "fact7",
+    "thread_id": null,
+    "anchor_start": null,
+    "anchor_end": null,
+    "anchor_text": null,
+    "anchor_before": null,
+    "anchor_after": null,
+    "target_signature": null,
+    "operation": "delete",
+    "value_json": null,
+    "remap_state": "orphaned",
+    "created_utc_ms": 1,
+    "revoked_utc_ms": null,
+    "origin_command_id": null,
+    "revoked_by_command_id": null
+   }
+  ],
+  "events": [
+   {
+    "event_key": "n5",
+    "card_id": "n1",
+    "source_revision": 1,
+    "source_run_id": "n4",
+    "ordinal": 0,
+    "span_start": 0,
+    "span_end": 7,
+    "summary": "事件0",
+    "tense": "past",
+    "self_project_hint": "none",
+    "occurs_start_utc_ms": null,
+    "occurs_end_utc_ms": null,
+    "occurs_precision": "unknown",
+    "occurs_status": "none",
+    "occurs_source": "default_input",
+    "occurrence_date": "2026-11-30",
+    "planned_for_date": null,
+    "sort_utc_ms": 1796011200000
+   }
+  ],
+  "milestones": [],
+  "milestone_people": [],
+  "relations": [
+   {
+    "fact_key": "fact1",
+    "a_person_id": "a",
+    "b_person_id": "b",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact2",
+    "a_person_id": "a",
+    "b_person_id": "c",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact3",
+    "a_person_id": "a",
+    "b_person_id": "d",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact4",
+    "a_person_id": "a",
+    "b_person_id": "e",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact5",
+    "a_person_id": "c",
+    "b_person_id": "d",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact6",
+    "a_person_id": "c",
+    "b_person_id": "e",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact7",
+    "a_person_id": "c",
+    "b_person_id": "f",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact8",
+    "a_person_id": "b",
+    "b_person_id": "c",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact9",
+    "a_person_id": "b",
+    "b_person_id": "d",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   },
+   {
+    "fact_key": "fact10",
+    "a_person_id": "b",
+    "b_person_id": "e",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current",
+    "basis": "explicit",
+    "source_event_key": "n5"
+   }
+  ],
+  "candidate_relations": [],
+  "card_person_overrides": [],
+  "card_people": [
+   {
+    "id": "n6",
+    "card_id": "n1",
+    "card_revision": 1,
+    "run_id": "n4",
+    "segment": 0,
+    "segment_start": 0,
+    "segment_end": 7,
+    "evidence_key": "n5",
+    "person_id": null,
+    "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+    "role": "mentioned",
+    "surface": "小张",
+    "descriptor": "",
+    "source": "ai",
+    "selectors": "[\"alias:小张\"]",
+    "spans_json": "[[0,2]]"
+   }
+  ],
+  "pending_confirmations": [
+   {
+    "id": "n7",
+    "kind": "new_person",
+    "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+    "card_id": "n1",
+    "card_revision": 1,
+    "generation": 1,
+    "thread_id": null,
+    "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张来了0次。\",\"segment_texts\":[\"小张来了0次。\"],\"candidates\":[],\"is_generic\":false}",
+    "state": "open",
+    "created_utc_ms": 1796011200000,
+    "resolved_utc_ms": null
+   }
+  ],
+  "processing_jobs": [
+   {
+    "id": "n2",
+    "kind": "analyze_card",
+    "subject_id": "n1",
+    "target_revision": 1,
+    "generation": 1,
+    "config_hash": null,
+    "idempotency_key": "sample:n2",
+    "state": "done",
+    "stage": "publish",
+    "run_id": "n4",
+    "attempt": 0,
+    "repair_used": 0,
+    "next_attempt_utc_ms": null,
+    "lease_token": null,
+    "lease_until_utc_ms": null,
+    "last_error_class": null,
+    "created_utc_ms": 1796011200000,
+    "finished_utc_ms": 1796011200000
+   }
+  ]
+ },
+ "expected": {
+  "card_people_state": [
+   {
+    "card_id": "n1",
+    "card_revision": 1,
+    "failed_generation": null,
+    "failures": 0,
+    "generation": 1,
+    "last_error": null,
+    "observation_id": "n4",
+    "observed_generation": 1,
+    "observed_utc_ms": null,
+    "paused": 0,
+    "requested_utc_ms": 0,
+    "service_failed": 0,
+    "source": "legacy"
+   }
+  ],
+  "card_person_refs": [
+   {
+    "alias_norm": "小张",
+    "card_id": "n1",
+    "descriptor": "",
+    "ordinal": 0,
+    "ref": "p",
+    "surface": "小张"
+   }
+  ],
+  "card_person_occurrences": [
+   {
+    "card_id": "n1",
+    "ordinal": 0,
+    "origin": "mention",
+    "ref": "p",
+    "role": "mentioned",
+    "segment": 0,
+    "spans_json": "[[0,2]]"
+   }
+  ],
+  "card_person_segments": [
+   {
+    "card_id": "n1",
+    "evidence_key": "n5",
+    "segment": 0,
+    "segment_end": 7,
+    "segment_start": 0
+   }
+  ],
+  "segment_local": [],
+  "relations": [
+   {
+    "a": "a",
+    "b": "c",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current"
+   },
+   {
+    "a": "a",
+    "b": "e",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current"
+   },
+   {
+    "a": "c",
+    "b": "e",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current"
+   },
+   {
+    "a": "c",
+    "b": "f",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current"
+   },
+   {
+    "a": "b",
+    "b": "d",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current"
+   },
+   {
+    "a": "b",
+    "b": "e",
+    "kind": "friend",
+    "directed": 0,
+    "period": "current"
+   }
+  ],
+  "rebuilt": {
+   "n1": [
+    {
+     "表": "card_people",
+     "card_id": "n1",
+     "card_revision": 1,
+     "descriptor": "",
+     "evidence_key": "n5",
+     "pending_key": "f8fb52195613d9053277c28181738bea20a56998",
+     "person_id": null,
+     "role": "mentioned",
+     "observation_id": "n4",
+     "segment": 0,
+     "segment_end": 7,
+     "segment_start": 0,
+     "selectors": "[\"alias:小张\"]",
+     "source": "ai",
+     "spans_json": "[[0,2]]",
+     "surface": "小张"
+    },
+    {
+     "表": "pending_confirmations",
+     "card_id": "n1",
+     "card_revision": 1,
+     "created_utc_ms": 1796011200000,
+     "dedupe_key": "person:f8fb52195613d9053277c28181738bea20a56998",
+     "generation": 1,
+     "id": "n7",
+     "kind": "new_person",
+     "payload_json": "{\"card_id\":\"n1\",\"card_revision\":1,\"generation\":1,\"pending_person_key\":\"f8fb52195613d9053277c28181738bea20a56998\",\"alias\":\"小张\",\"alias_norm\":\"小张\",\"descriptor\":\"\",\"descriptor_norm\":\"\",\"segment_text\":\"小张来了0次。\",\"segment_texts\":[\"小张来了0次。\"],\"candidates\":[],\"is_generic\":false}",
+     "resolved_utc_ms": null,
+     "state": "open",
+     "thread_id": null
+    }
+   ]
+  }
+ }
+}
