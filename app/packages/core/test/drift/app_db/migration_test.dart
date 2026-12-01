@@ -340,6 +340,41 @@ void main() {
     } finally { await db.close(); }
   });
 
+  test('升级到一半失败：整条升级链回到升级前（版本号、表、数据都不变）；排除原因后重新打开能完整升级', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(10);
+    final old = v10.DatabaseAtV10(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    for (final sql in [
+      "INSERT INTO threads(id,title,status,created_utc_ms) VALUES ('t','朋友聚餐','active',1)",
+      "INSERT INTO processing_jobs(id,kind,subject_id,idempotency_key,state,created_utc_ms) VALUES ('js','suggest_threads','day','suggest:day','queued',3)",
+      // v10 → v11 已建表、v11 → v12 已写入大事之后，取消事件线任务时失败（相当于这时 App 被杀掉）
+      "CREATE TRIGGER fail_upgrade BEFORE UPDATE ON processing_jobs WHEN NEW.last_error_class='threads_retired' BEGIN SELECT RAISE(ABORT,'stop here'); END",
+    ]) {
+      await old.customStatement(sql);
+    }
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+
+    final failed = assembledDb(schema.newConnection());
+    await expectLater(failed.customSelect('SELECT 1').get(), throwsA(predicate((e) => '$e'.contains('stop here'))));
+    await failed.close();
+    final raw = schema.rawDatabase;
+    expect(raw.select('PRAGMA user_version').single.columnAt(0), 10);
+    expect(raw.select("SELECT name FROM sqlite_master WHERE name IN ('big_events','card_event_links')"), isEmpty);
+
+    final again = v10.DatabaseAtV10(schema.newConnection());
+    for (final t in tables) { expect(await tableRows(again, t), before[t], reason: t); }
+    await again.customStatement('DROP TRIGGER fail_upgrade');
+    await again.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      expect([for (final r in await db.customSelect('SELECT legacy_thread_id, name FROM big_events').get()) r.data],
+          [{'legacy_thread_id': 't', 'name': '朋友聚餐'}]);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, AppDb.currentSchemaVersion);
+      expect((await db.customSelect('PRAGMA foreign_keys').getSingle()).data.values.single, 1);
+    } finally { await db.close(); }
+  });
+
   // 时间块（docs/time-blocks-plan §2.1）：预设分类只在建库和升级到 v5 时写一次
   Future<List<String>> presets(AppDb db) async =>
       [for (final r in await db.customSelect('SELECT preset_key FROM time_categories WHERE deleted_utc_ms IS NULL ORDER BY sort_order').get()) r.data['preset_key'] as String];

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
+import 'package:zizhuan_core/base/src/tz.dart';
 import 'package:zizhuan_core/infra/src/backup/backup.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 
@@ -13,6 +14,7 @@ import '../support/sample.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
 
 void main() {
+  setUpAll(initTimeZones); // v11 → v12 把旧时刻换成当天日期
   for (final version in [1, 2, 3]) {
     test('v$version备份到v4删除旧任务/向量，唤醒旧等待，保留建议状态/人工归属/历史模型及拒绝期限', () async {
       final dir = Directory.systemTemp.createTempSync('retrieval-migration-');

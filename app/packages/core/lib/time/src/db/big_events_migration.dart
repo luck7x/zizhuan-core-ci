@@ -10,7 +10,7 @@ import '../../../infra/src/db/database.dart';
 import '../../../infra/src/db/store.dart';
 import '../domain/presets.dart';
 
-/// v11 → v12：迁入大事与卡片关联，再收尾事件线的残留（§7.2）。在升级事务里直接写库（不开嵌套事务）。
+/// v11 → v12：迁入大事与卡片关联，再收尾事件线的残留（§7.2）。升级链整体是一个事务（database.dart），这里直接写库。
 Future<void> migrateThreadsToBigEvents(AppDb db, {required int nowUtcMs, IdGen newId = uuidV7}) async {
   final c = await convertThreads(Store(db, FakeClock(nowUtcMs)));
   final ids = {for (final e in c.events) e.legacyId: newId()};

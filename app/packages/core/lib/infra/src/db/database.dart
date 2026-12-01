@@ -43,113 +43,121 @@ class AppDb extends _$AppDb {
       await m.createAll();
       await seedTimeCategories(this);
     },
-    onUpgrade: stepByStep(
-      from1To2: (m, schema) async {
-        await m.createTable(schema.threadResolutionOutputs);
-      },
-      from2To3: (m, schema) async {
-        await m.alterTable(TableMigration(schema.processingJobs));
-        await m.createTable(schema.personFields);
-        await m.createTable(schema.personGroups);
-        await m.createTable(schema.personGroupMembers);
-        await m.createIndex(schema.personFieldsPerson);
-        await m.createIndex(schema.personGroupsName);
-        await m.createIndex(schema.personGroupMembersActive);
-        await m.createIndex(schema.personGroupMembersPerson);
-        await m.createTable(schema.personFieldSuggestions);
-        await m.createTable(schema.groupSuggestions);
-        await m.createIndex(schema.personFieldSuggestionsPerson);
-        await m.createIndex(schema.groupSuggestionsState);
-      },
-      from3To4: (m, schema) async {
-        await migrateThreadRetrieval(this);
-        await m.alterTable(TableMigration(schema.processingJobs));
-        await m.alterTable(TableMigration(schema.threadSuggestions));
-        await m.deleteTable('embeddings'); // 历史向量不再使用。
-        await m.createTable(schema.personResolutionSuggestions);
-        await m.createIndex(schema.personResolutionLookup);
-        await m.createTable(schema.searchIndex);
-        await m.createTable(schema.searchDirty);
-        for (final entity in schema.entities.whereType<Trigger>()) {
-          await m.createTrigger(entity);
-        }
-      },
-      from4To5: (m, schema) async {
-        await m.createTable(schema.timeCategories);
-        await m.createTable(schema.timeBlocks);
-        for (final i in [schema.timeCategoriesName, schema.timeCategoriesPreset, schema.timeCategoriesTrash,
-            schema.timeBlocksRange, schema.timeBlocksCategory, schema.timeBlocksTrash]) {
-          await m.createIndex(i);
-        }
-        await seedTimeCategories(this);
-      },
-      from5To6: (m, schema) async {
-        // 想法（docs/thoughts-plan.md §3）：任务种类加 day_thoughts（重建 processing_jobs，旧任务与租约原样保留），新建四张表
-        await m.alterTable(TableMigration(schema.processingJobs));
-        for (final t in [schema.thoughtDays, schema.thoughtCandidates, schema.thoughts, schema.thoughtRejections]) {
-          await m.createTable(t);
-        }
-        for (final i in [schema.thoughtCandidatesOpenSpan, schema.thoughtCandidatesInbox, schema.thoughtCandidatesCard,
-            schema.thoughtCandidatesDate, schema.thoughtsTimeline, schema.thoughtsOrigin, schema.thoughtsPurge,
-            schema.thoughtRejectionsActive]) {
-          await m.createIndex(i);
-        }
-      },
-      from6To7: (m, schema) async {
-        // 人物（docs/people-plan.md §3）：人物纠正从 user_overrides 原样搬到 people 的 card_person_overrides
-        await m.createTable(schema.cardPersonOverrides);
-        for (final i in [schema.cardPersonOverridesCard, schema.cardPersonOverridesOrigin]) {
-          await m.createIndex(i);
-        }
-        await movePersonOverridesV7(m.database);
-      },
-      from7To8: (m, schema) async {
-        // 卡级人物结果（docs/people-plan.md S3）：建表，按现有 mentions 原样回填
-        await m.createTable(schema.cardPeople);
-        for (final i in [schema.cardPeoplePerson, schema.cardPeoplePending, schema.cardPeoplePersonCards, schema.cardPeopleEvidence]) {
-          await m.createIndex(i);
-        }
-        await backfillCardPeopleV8(m.database);
-      },
-      from8To9: (m, schema) async {
-        // 人物出现改读 card_people（docs/day-layer-plan.md D1）：mentions 只剩适配器派生，删表（先删引用它的 mention_spans）
-        await m.deleteTable('mention_spans');
-        await m.deleteTable('mentions');
-      },
-      from9To10: (m, schema) async {
-        // 全天整理 v2 的条目与人工层（docs/day-layer-plan.md §4.1）：只建表，数据在重新整理时写入
-        for (final t in [schema.dayPublishes, schema.dayScenes, schema.daySceneSources, schema.dayScenePeople, schema.daySceneOverrides]) {
-          await m.createTable(t);
-        }
-        for (final i in [schema.dayPublishesDate, schema.dayScenesDate, schema.dayScenesPublish, schema.daySceneSourcesCard,
-            schema.daySceneOverridesScene, schema.daySceneOverridesDate, schema.daySceneOverridesOrigin]) {
-          await m.createIndex(i);
-        }
-        for (final t in [schema.daySceneOverridesSameDayInsert, schema.daySceneOverridesSameDayUpdate, schema.dayScenesDateFixed,
-            schema.dayScenesPublishSameDayInsert, schema.dayScenesPublishSameDayUpdate]) {
-          await m.createTrigger(t);
-        }
-      },
-      from10To11: (m, schema) async {
-        // 大事（docs/milestones-plan.md §3，M1）：只建表、加列；旧事件线的迁移在 v11 → v12（M2）
-        await m.createTable(schema.bigEvents);
-        await m.createIndex(schema.bigEventsName);
-        await m.createTable(schema.cardEventLinks);
-        await m.createIndex(schema.cardEventLinksEvent);
-        await m.addColumn(schema.timeBlocks, schema.timeBlocks.bigEventId);
-        await m.createIndex(schema.timeBlocksBigEvent);
-      },
-      from11To12: (m, schema) async {
-        // 旧事件线一对一迁成大事、卡片关联按最终有效结果迁入，并收尾作业 / 待确认 / 设置键 / 搜索项（docs/milestones-plan.md §6、§7.2）
-        await migrateThreadsToBigEvents(this, nowUtcMs: DateTime.now().millisecondsSinceEpoch);
-      },
-    ),
+    // 整条升级链是一个事务，drift 每步写的 user_version 也在里面：中途失败或被杀掉就整个回到升级前，下次打开从头再升。
+    // drift 自己不包事务；不包的话会留下"写了一半的数据 + 旧版本号"，重跑那一步时撞唯一约束、库打不开。
+    // 外键开关在事务里改不了，重建 / 删除表时又必须关着，所以先关；beforeOpen 会打开。
+    onUpgrade: (m, from, to) async {
+      await customStatement('PRAGMA foreign_keys = OFF');
+      await transaction(() => _upgradeSteps(m, from, to));
+    },
     // foreign_keys 是连接级设置；按 Drift 文档放在 beforeOpen（迁移时需要临时关闭外键，放这里便于管理）
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       for (final step in _onOpen) {
         await step(this, hadUpgrade: details.hadUpgrade);
       }
+    },
+  );
+
+  OnUpgrade get _upgradeSteps => stepByStep(
+    from1To2: (m, schema) async {
+      await m.createTable(schema.threadResolutionOutputs);
+    },
+    from2To3: (m, schema) async {
+      await m.alterTable(TableMigration(schema.processingJobs));
+      await m.createTable(schema.personFields);
+      await m.createTable(schema.personGroups);
+      await m.createTable(schema.personGroupMembers);
+      await m.createIndex(schema.personFieldsPerson);
+      await m.createIndex(schema.personGroupsName);
+      await m.createIndex(schema.personGroupMembersActive);
+      await m.createIndex(schema.personGroupMembersPerson);
+      await m.createTable(schema.personFieldSuggestions);
+      await m.createTable(schema.groupSuggestions);
+      await m.createIndex(schema.personFieldSuggestionsPerson);
+      await m.createIndex(schema.groupSuggestionsState);
+    },
+    from3To4: (m, schema) async {
+      await migrateThreadRetrieval(this);
+      await m.alterTable(TableMigration(schema.processingJobs));
+      await m.alterTable(TableMigration(schema.threadSuggestions));
+      await m.deleteTable('embeddings'); // 历史向量不再使用。
+      await m.createTable(schema.personResolutionSuggestions);
+      await m.createIndex(schema.personResolutionLookup);
+      await m.createTable(schema.searchIndex);
+      await m.createTable(schema.searchDirty);
+      for (final entity in schema.entities.whereType<Trigger>()) {
+        await m.createTrigger(entity);
+      }
+    },
+    from4To5: (m, schema) async {
+      await m.createTable(schema.timeCategories);
+      await m.createTable(schema.timeBlocks);
+      for (final i in [schema.timeCategoriesName, schema.timeCategoriesPreset, schema.timeCategoriesTrash,
+          schema.timeBlocksRange, schema.timeBlocksCategory, schema.timeBlocksTrash]) {
+        await m.createIndex(i);
+      }
+      await seedTimeCategories(this);
+    },
+    from5To6: (m, schema) async {
+      // 想法（docs/thoughts-plan.md §3）：任务种类加 day_thoughts（重建 processing_jobs，旧任务与租约原样保留），新建四张表
+      await m.alterTable(TableMigration(schema.processingJobs));
+      for (final t in [schema.thoughtDays, schema.thoughtCandidates, schema.thoughts, schema.thoughtRejections]) {
+        await m.createTable(t);
+      }
+      for (final i in [schema.thoughtCandidatesOpenSpan, schema.thoughtCandidatesInbox, schema.thoughtCandidatesCard,
+          schema.thoughtCandidatesDate, schema.thoughtsTimeline, schema.thoughtsOrigin, schema.thoughtsPurge,
+          schema.thoughtRejectionsActive]) {
+        await m.createIndex(i);
+      }
+    },
+    from6To7: (m, schema) async {
+      // 人物（docs/people-plan.md §3）：人物纠正从 user_overrides 原样搬到 people 的 card_person_overrides
+      await m.createTable(schema.cardPersonOverrides);
+      for (final i in [schema.cardPersonOverridesCard, schema.cardPersonOverridesOrigin]) {
+        await m.createIndex(i);
+      }
+      await movePersonOverridesV7(m.database);
+    },
+    from7To8: (m, schema) async {
+      // 卡级人物结果（docs/people-plan.md S3）：建表，按现有 mentions 原样回填
+      await m.createTable(schema.cardPeople);
+      for (final i in [schema.cardPeoplePerson, schema.cardPeoplePending, schema.cardPeoplePersonCards, schema.cardPeopleEvidence]) {
+        await m.createIndex(i);
+      }
+      await backfillCardPeopleV8(m.database);
+    },
+    from8To9: (m, schema) async {
+      // 人物出现改读 card_people（docs/day-layer-plan.md D1）：mentions 只剩适配器派生，删表（先删引用它的 mention_spans）
+      await m.deleteTable('mention_spans');
+      await m.deleteTable('mentions');
+    },
+    from9To10: (m, schema) async {
+      // 全天整理 v2 的条目与人工层（docs/day-layer-plan.md §4.1）：只建表，数据在重新整理时写入
+      for (final t in [schema.dayPublishes, schema.dayScenes, schema.daySceneSources, schema.dayScenePeople, schema.daySceneOverrides]) {
+        await m.createTable(t);
+      }
+      for (final i in [schema.dayPublishesDate, schema.dayScenesDate, schema.dayScenesPublish, schema.daySceneSourcesCard,
+          schema.daySceneOverridesScene, schema.daySceneOverridesDate, schema.daySceneOverridesOrigin]) {
+        await m.createIndex(i);
+      }
+      for (final t in [schema.daySceneOverridesSameDayInsert, schema.daySceneOverridesSameDayUpdate, schema.dayScenesDateFixed,
+          schema.dayScenesPublishSameDayInsert, schema.dayScenesPublishSameDayUpdate]) {
+        await m.createTrigger(t);
+      }
+    },
+    from10To11: (m, schema) async {
+      // 大事（docs/milestones-plan.md §3，M1）：只建表、加列；旧事件线的迁移在 v11 → v12（M2）
+      await m.createTable(schema.bigEvents);
+      await m.createIndex(schema.bigEventsName);
+      await m.createTable(schema.cardEventLinks);
+      await m.createIndex(schema.cardEventLinksEvent);
+      await m.addColumn(schema.timeBlocks, schema.timeBlocks.bigEventId);
+      await m.createIndex(schema.timeBlocksBigEvent);
+    },
+    from11To12: (m, schema) async {
+      // 旧事件线一对一迁成大事、卡片关联按最终有效结果迁入，并收尾作业 / 待确认 / 设置键 / 搜索项（docs/milestones-plan.md §6、§7.2）
+      await migrateThreadsToBigEvents(this, nowUtcMs: DateTime.now().millisecondsSinceEpoch);
     },
   );
 }
