@@ -503,6 +503,7 @@ void main() {
       final c = await publish(text, extraction(text, [person('p', '小张'), person('unresolved', '小李')], [[mention('p'), mention('unresolved')]]));
       final before = await projectionRows(c);
       await s.x("UPDATE people SET merged_into='B' WHERE id='A'");
+      expectedRebuildFailure = '人物合并链存在环';
       await expectLater(rebuild(c), throwsA(isA<StateError>().having((e) => e.message, 'message', contains('环'))));
       expect(await projectionRows(c), before);
     });
@@ -517,6 +518,7 @@ void main() {
         WHEN NEW.dedupe_key='person:$key'
         BEGIN SELECT RAISE(ABORT, 'S4 pending update failed'); END
       ''');
+      expectedRebuildFailure = 'S4 pending update failed';
       await cmd.reanalyze(c);
       final before = await projectionRows(c);
       fx.script.add((_) => (error: null, raw: raw));

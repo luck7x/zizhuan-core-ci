@@ -2,6 +2,7 @@
 // 迁移专用、冻结：切段重定位和输入转换照搬当时 segmentation.dart 与 person_input_from_extract.dart 里认人用到的部分
 // （不含发生时间的计算），不调用会继续演进的业务代码。测试逐项对拍（§5.5）。
 import 'dart:convert';
+import 'dart:math' show max;
 
 import '../../../base/src/logical_day.dart' show utcMsToWall;
 import '../../../base/src/text/spans.dart';
@@ -19,7 +20,8 @@ typedef ConvertedCard = ({String cardId, String observationId, int revision, int
 typedef ConvertedState = ({String cardId, int generation, bool paused, bool capped});
 typedef ConvertedRelation = ({String a, String b, String kind, int directed, String period});
 
-/// [skipped]：没有转换的卡和原因（outdated 改过还没重新识别；outputs 缺阶段输出；mismatch 旧数据对不上）。
+/// [skipped]：没有转换的卡和原因。outdated 改过还没重新识别；outputs 缺阶段输出；
+/// json 不是 JSON；shape 缺字段或类型不对；mismatch 段、引用或人工拆合对不上。
 /// 只影响那一张卡：不显示旧的人物结果，等重新认人。
 typedef ConvertedPeople = ({List<ConvertedCard> cards, Map<String, String> skipped});
 
@@ -31,15 +33,12 @@ Future<ConvertedPeople> convertCardPeople(Store s) async {
   final cards = <ConvertedCard>[], skipped = <String, String>{};
   for (final c in await s.q('SELECT c.id, c.content, c.revision, c.current_run_id, r.card_revision, r.generation FROM cards c '
       'JOIN analysis_runs r ON r.id = c.current_run_id ORDER BY c.id')) {
-    final id = c['id'] as String, run = c['current_run_id'] as String, text = c['content'] as String;
+    final id = c['id'] as String, run = c['current_run_id'];
     if (c['card_revision'] != c['revision']) {
       skipped[id] = 'outdated';
       continue;
     }
-    final outputs = {
-      for (final o in await s.q("SELECT stage, payload_json FROM run_outputs WHERE run_id=? AND stage IN ('extract', 'time')", [run]))
-        o['stage'] as String: o['payload_json'] as String,
-    };
+    final outputs = await s.q("SELECT stage, payload_json FROM run_outputs WHERE run_id=? AND stage IN ('extract', 'time')", [run]);
     if (outputs.length != 2) {
       skipped[id] = 'outputs';
       continue;
@@ -48,24 +47,39 @@ Future<ConvertedPeople> convertCardPeople(Store s) async {
         'SELECT event_key, span_start, span_end FROM events WHERE card_id=? AND source_revision=? AND source_run_id=? ORDER BY ordinal', [id, c['revision'], run]);
     final split = await s.q("SELECT value_json FROM user_overrides WHERE card_id=? AND target_kind='segmentation' AND operation='set' "
         "AND revoked_utc_ms IS NULL AND remap_state IN ('ok','remapped') ORDER BY created_utc_ms DESC, id DESC LIMIT 1", [id]);
+    // 旧代码重建这样的卡同样会失败：只跳过它，不让一条坏数据使整次升级失败。
+    // 查询都在上面，这里只有纯计算，只接坏数据会引起的几种错误；SQL 错误和其它意外照常抛出，升级整体回滚
     try {
-      final source = frozenCardInput(text, jsonDecode(outputs['extract']!) as Map, jsonDecode(outputs['time']!) as Map,
-          split.isEmpty ? null : ((jsonDecode(split.single['value_json'] as String) as Map)['boundaries'] as List).cast<Map>());
-      if (!_same(source.segments, [for (final e in events) (e['span_start'] as int, e['span_end'] as int)])) throw StateError('段与事件不一致');
-      cards.add((
-        cardId: id, observationId: run, revision: c['revision'] as int, observedGeneration: c['generation'] as int,
-        source: (segments: source.segments, evidenceKeys: [for (final e in events) e['event_key'] as String], refs: source.refs, occurrences: source.occurrences),
-      ));
-    } catch (_) {
-      skipped[id] = 'mismatch'; // 旧代码重建这张卡同样会失败；只跳过它，不让整次升级失败
+      cards.add(_convert(c, {for (final o in outputs) o['stage']: o['payload_json']}, events, split.firstOrNull?['value_json']));
+    } on FormatException {
+      skipped[id] = 'json';
+    } on TypeError {
+      skipped[id] = 'shape';
+    } on StateError {
+      skipped[id] = 'mismatch';
+    } on RangeError {
+      skipped[id] = 'mismatch';
     }
   }
   return (cards: cards, skipped: skipped);
 }
 
+ConvertedCard _convert(Row card, Map<Object?, Object?> outputs, List<Row> events, Object? split) {
+  final source = frozenCardInput(card['content'] as String, jsonDecode(outputs['extract'] as String) as Map, jsonDecode(outputs['time'] as String) as Map,
+      split == null ? null : ((jsonDecode(split as String) as Map)['boundaries'] as List).cast<Map>());
+  if (!_same(source.segments, [for (final e in events) (e['span_start'] as int, e['span_end'] as int)])) throw StateError('段与事件不一致');
+  // 转换得出来、但以后每次重建都会越界的，也不存
+  if (source.occurrences.any((o) => o.origin == 'mention' && (o.segment < 0 || o.segment >= source.segments.length))) throw StateError('提及所在的段不存在');
+  return (
+    cardId: card['id'] as String, observationId: card['current_run_id'] as String,
+    revision: card['revision'] as int, observedGeneration: card['generation'] as int,
+    source: (segments: source.segments, evidenceKeys: [for (final e in events) e['event_key'] as String], refs: source.refs, occurrences: source.occurrences),
+  );
+}
+
 bool _same(List<(int, int)> a, List<(int, int)> b) => a.length == b.length && [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
 
-/// 每张卡的认人状态（§5.2）：代际沿用；[observed] = 有当前版本观察的卡与它满足的代际。
+/// 每张卡的认人状态（§5.2）：代际沿用（旧表不保证轮次的代际不超过卡片，取大的，免得违反新表约束、整次升级失败）；[observed] = 有当前版本观察的卡与它满足的代际。
 /// 用户暂停只认没有匹配任务因密钥 / 余额 / 被拦截停下的 paused；不看全局的服务暂停标记（可能是别的卡触发的）。
 Future<List<ConvertedState>> convertPeopleStates(Store s, Map<String, int> observed, {required int nowUtcMs}) async {
   final recent = utcMsToWall('Asia/Shanghai', nowUtcMs - convertRecentDays * 86400000).toIso8601String().substring(0, 10);
@@ -74,12 +88,13 @@ Future<List<ConvertedState>> convertPeopleStates(Store s, Map<String, int> obser
         "SELECT 1 FROM processing_jobs j WHERE j.kind='analyze_card' AND j.subject_id=c.id AND j.target_revision=c.revision "
         "AND j.generation=c.analysis_generation AND j.state<>'cancelled' "
         "AND j.last_error_class IN ('auth','paymentRequired','blockedUserAgent','credentials')) AS paused FROM cards c ORDER BY c.id"))
-      (
-        cardId: c['id'] as String,
-        generation: c['analysis_generation'] as int,
-        paused: c['paused'] == 1,
-        capped: observed[c['id']] != c['analysis_generation'] && (c['record_date'] as String).compareTo(recent) < 0,
-      ),
+      if (max(c['analysis_generation'] as int, observed[c['id']] ?? 1) case final generation)
+        (
+          cardId: c['id'] as String,
+          generation: generation,
+          paused: c['paused'] == 1,
+          capped: observed[c['id']] != generation && (c['record_date'] as String).compareTo(recent) < 0,
+        ),
   ];
 }
 
@@ -122,8 +137,9 @@ Future<List<ConvertedRelation>> convertRelations(Store s) async {
       'JOIN events e ON e.event_key=r.source_event_key JOIN cards c ON c.id=e.card_id AND c.deleted_utc_ms IS NULL '
       "AND c.revision=e.source_revision AND c.current_run_id=e.source_run_id WHERE r.basis='explicit' "
       "AND NOT EXISTS (SELECT 1 FROM user_relations u WHERE u.replaces_fact_key=r.fact_key AND u.state='active') "
-      "AND NOT EXISTS (SELECT 1 FROM user_overrides o WHERE o.fact_key=r.fact_key AND o.target_kind='relation' AND o.operation='delete' "
-      "AND o.revoked_utc_ms IS NULL) ORDER BY c.input_utc_ms, c.id, r.rowid")) {
+      // 与 facts.dart 相同：待复核、找不到位置的删除不生效，这条关系现在照样显示
+      "AND NOT EXISTS (SELECT 1 FROM user_overrides o WHERE o.card_id=c.id AND o.fact_key=r.fact_key AND o.target_kind IN ('milestone','relation') "
+      "AND o.operation='delete' AND o.revoked_utc_ms IS NULL AND o.remap_state IN ('ok','remapped')) ORDER BY c.input_utc_ms, c.id, r.rowid")) {
     if (rejected.contains(r['signature'])) continue; // 拒绝按创建时的签名（合并前的两端）
     final k = key(r);
     if (k == null || people[k.a]!['archived_utc_ms'] != null || people[k.b]!['archived_utc_ms'] != null) continue;

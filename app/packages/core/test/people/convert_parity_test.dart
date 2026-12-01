@@ -86,10 +86,16 @@ class World {
   Future<String> join(int card, int segment) async =>
       act(() async => CorrectionCommands(s).mergeWithNext(cards[card], (await segments(card))[segment]['event_key'] as String));
 
-  /// 转换（只在新库做），之后的 id 换前缀：两边生成的个数不同，比较时换成出现顺序。补零，让按 id 排序等于按创建顺序排序。
+  /// 转换（只在新库做），并让旧的整卡重建失效：轮次的版本对不上时它直接返回，
+  /// 之后（含还在旧代码里的撤销）的人物结果只能来自新代码，漏掉的不会被旧重建补上。之后的 id 换前缀：两边生成的个数不同，比较时换成出现顺序。补零，让按 id 排序等于按创建顺序排序。
   Future<void> upgrade() async {
     if (convert) {
       await s.tx(() async => writeConverted(s, await convertCardPeople(s)));
+      await s.x('UPDATE analysis_runs SET card_revision=-1');
+      // v15 也要清空（extraction-retire-plan §5.4）：没有代码再重建它们，留着会一直引用人物，撤销"确认新人物"时收不掉这个人
+      for (final table in const ['milestones', 'relations', 'candidate_relations']) {
+        await s.x('DELETE FROM $table');
+      }
       host = const SourceCardPeopleHost();
     }
     var n = 0;
@@ -172,7 +178,8 @@ class World {
         return null;
       });
 
-  /// 撤销倒数第 [back] 条人物命令（连同后来改同一处的）。撤销还在逐卡识别里（E2 才搬走）：新库随后按来源表重建受影响的卡。
+  /// 撤销倒数第 [back] 条人物命令（连同后来改同一处的）。撤销还在逐卡识别里（E2 才搬走），新库把它的重建换成按来源表重建，
+  /// 旧重建不起作用（见 upgrade）。
   Future<String> undo([int back = 0]) => act(() async {
         final rows = await s.q("SELECT id FROM command_log WHERE undone_utc_ms IS NULL AND kind IN "
             "('confirmPerson','overrideMention','addMention','resetOverrides') ORDER BY rowid DESC LIMIT 1 OFFSET ?", [back]);
@@ -186,32 +193,29 @@ class World {
             }
           }
         }
-        await s.tx(() async {
-          final id = await UndoCommands(s).undo(rows.single['id'] as String, includeLater: true);
-          if (host is! SourceCardPeopleHost) return;
-          final undone = ((jsonDecode((await s.q('SELECT args_json FROM command_log WHERE id=?', [id])).single['args_json'] as String)
-              as Map)['commandIds'] as List).cast<String>();
-          final now = AffectedPeopleCards(), old = AffectedCards();
-          for (final command in undone) {
+        // 新库：撤销里该重建的那一步（清理新建人物之前）换成按来源表重建，范围与旧代码算出的比较
+        Future<void> fromSource(Store s, AffectedCards old) async {
+          final args = (await s.q("SELECT args_json FROM command_log WHERE kind='undo' ORDER BY rowid DESC LIMIT 1")).single['args_json'] as String;
+          final now = AffectedPeopleCards();
+          for (final command in ((jsonDecode(args) as Map)['commandIds'] as List).cast<String>()) {
             final card = (await s.q('SELECT card_id FROM command_log WHERE id=?', [command])).single['card_id'];
-            if (card is String) {
-              now.cards.add(card);
-              old.cards.add(card);
-            }
+            if (card is String) now.cards.add(card);
             for (final (table, row) in touched[command] ?? const <(String, Row)>[]) {
               now.collect(table, row);
-              old.collect(table, row);
             }
           }
-          await old.rebuild(s);
+          await old.rebuild(s); // 在新库里不会重建，只用它算范围
           await now.rebuild(s);
-          // 范围也要一致（改过还没识别的、回收站里的两边都不重建，不比）
+          // 改过还没识别的、回收站里的两边都不重建，不比
           final current = {
             for (final r in await s.q('SELECT c.id FROM cards c JOIN card_people_state st ON st.card_id=c.id AND st.card_revision=c.revision WHERE c.deleted_utc_ms IS NULL'))
               r['id'] as String,
           };
           expect(now.cards.intersection(current), old.cards.intersection(current), reason: '撤销要重建的卡');
-        });
+        }
+
+        final undo = host is SourceCardPeopleHost ? UndoCommands(s, rebuild: fromSource) : UndoCommands(s);
+        await undo.undo(rows.single['id'] as String, includeLater: true);
         return null;
       });
 
