@@ -25,6 +25,7 @@ import 'package:zizhuan_core/time/src/commands/time_blocks.dart';
 import '../day/day_summary_test.dart' show FakeSummarizer;
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
 import '../people/people_test.dart' show extraction, person, mention;
+import '../support/convert_check.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
 
 const _golden = 'test/cross/op_trace.golden.json';
@@ -141,6 +142,7 @@ void main() {
     for (final e in steps.entries) {
       await step();
       await e.value();
+      await checkPeopleConversion(s); // 第 5 步对拍：改动全部回滚，不影响轨迹
       final name = '${(++i).toString().padLeft(2, '0')} ${e.key}';
       final rows = await _dump(s);
       full[name] = rows;

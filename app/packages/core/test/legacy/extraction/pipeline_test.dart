@@ -21,6 +21,7 @@ import 'package:zizhuan_core/legacy/extraction/src/projection/rebuild.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../../support/convert_check.dart';
 
 /// 按句号切段；每段一个事件；[times] 给某段加时间表达式（target=event）。
 Map fakeV3(String text, {Map<int, String> times = const {}}) {
@@ -83,6 +84,7 @@ void main() {
     queue = JobQueue(s);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<Row> card(String id) async => (await s.q('SELECT * FROM cards WHERE id=?', [id])).single;
   Future<List<Row>> jobs() => s.q("SELECT * FROM processing_jobs WHERE kind='analyze_card' ORDER BY rowid"); // 测试用的顺序 ID 不能按字典序排（n10 < n4）

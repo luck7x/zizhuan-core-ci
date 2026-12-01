@@ -27,12 +27,18 @@ class MentionDraft {
 }
 
 Future<void> applyMentionOverrides(Store s, String cardId, List<String> eventKeys, List<(int, int)> segments,
-    List<MentionDraft> mentions, PersonSignatures signatures, {bool persistReview = true}) async {
+    List<MentionDraft> mentions, PersonSignatures signatures, {bool persistReview = true, bool wholeCard = false}) async {
   final overrides = await s.q(
       "SELECT * FROM card_person_overrides WHERE card_id=? AND target_kind IN ('mention','mention_add') AND revoked_utc_ms IS NULL "
       "AND remap_state IN ('ok','remapped') ORDER BY created_utc_ms, id", [cardId]);
   for (final o in overrides) {
     if (o['operation'] == 'reset') continue; // 清除已由作废实现；reset 标记不创建对象、不参加匹配。
+    // 多段老卡上只针对其中一段的纠正：换成整卡一段后一律待复核，不放大到整张卡（extraction-retire-plan §7）。
+    // 每次重建都检查，撤销恢复成 ok 的旧纠正也绕不过去
+    if (wholeCard && o['target_kind'] == 'mention' && o['segment_local'] == 1) {
+      if (persistReview) await s.x("UPDATE card_person_overrides SET remap_state='needs_review' WHERE id=?", [o['id']]);
+      continue;
+    }
     final segment = mentionOverrideSegment(o, eventKeys, segments);
     final matches = [for (final m in mentions) if (m.segment == segment && m.selector == o['target_signature']) m];
     if (segment == null || (o['target_kind'] == 'mention' && matches.length != 1)) {

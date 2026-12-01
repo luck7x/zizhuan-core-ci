@@ -19,6 +19,7 @@ import 'package:zizhuan_core/time/src/db/big_events_migration.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
 import '../support/legacy_threads.dart';
+import '../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -37,6 +38,7 @@ void main() {
     runner = Runner(s, FakeExtractor(), extractV3Schema);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(String text) async {
     final card = await cards.writeCard(text, inputUtcMs: clock.nowUtcMs());

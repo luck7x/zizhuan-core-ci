@@ -19,6 +19,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 Future<void> observeWrites(AppDb db) async {
   await db.customStatement(
@@ -59,6 +60,7 @@ void main() {
     await db.close();
     temp.deleteSync(recursive: true);
   });
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
   Future<String> publish(String text) async {
     final id = await cards.writeCard(text);
     fx.script.add((content) {

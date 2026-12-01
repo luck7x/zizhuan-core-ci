@@ -19,6 +19,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import '../pipeline_test.dart' show FakeExtractor, fakeV3;
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../../../support/convert_check.dart';
 
 class FakePlanner extends CardEditPlanner {
   FakePlanner(super.http, this.raw)
@@ -127,6 +128,7 @@ void main() {
     http.close();
     await db.close();
   });
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
   Future<CardEditProposal> propose(String card, List<Map> ops) =>
       proposeCardEdit(
         s,

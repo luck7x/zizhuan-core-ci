@@ -16,6 +16,7 @@ import 'package:zizhuan_core/time/src/read/big_events.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extractor.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 class _FallbackExtractor implements ChatExtractor {
   ({String text, String inputIso, List<String> repairErrors})? call;
@@ -42,6 +43,7 @@ void main() {
 
     final cards = await s.q('SELECT * FROM cards ORDER BY input_utc_ms');
     expect(cards, hasLength(50));
+    expect(await checkPeopleConversion(s), 50, reason: '第 5 步对拍');
     expect(cards.every((card) => card['analysis_state'] == 'done' && card['current_run_id'] != null), isTrue);
     expect(cards.every((card) => card['input_tz'] == 'America/New_York' && card['day_boundary_min'] == 300), isTrue);
     expect(cards.first['input_utc_ms'], DateTime.utc(2026, 9, 14, 16).millisecondsSinceEpoch);

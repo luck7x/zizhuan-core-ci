@@ -21,6 +21,7 @@ import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
 import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -41,6 +42,7 @@ void main() {
     runner = Runner(s, fx, schema);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Map response(String text) {
     final raw = extraction(text, [person('p', '小张')], [[mention('p')]]);

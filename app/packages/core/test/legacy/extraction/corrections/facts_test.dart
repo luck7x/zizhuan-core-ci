@@ -19,6 +19,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import '../pipeline_test.dart' show FakeExtractor;
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../../../support/convert_check.dart';
 
 Map _person(String ref, String alias) => {'ref': ref, 'surface': alias, 'descriptor': ''};
 Map _when(String surface, String target) => {'surface': surface, 'occurrence': 1, 'role': 'when', 'target': target};
@@ -58,6 +59,7 @@ void main() {
     runner = Runner(s, fx, extractV3Schema);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(Map raw, {String? input, RunResult result = RunResult.done}) async {
     final text = ((raw['segments'] as List).single as Map)['text'] as String;

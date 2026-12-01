@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
 import '../../../infra/src/db/store.dart';
+import 'binding_continuation.dart';
 import 'mention_overrides.dart';
 import 'person_input.dart';
 import 'person_signatures.dart';
@@ -17,9 +18,10 @@ class _ObservedPerson {
   List<String> candidates = [];
 }
 
+/// [wholeCard] = 来源是整卡一段（按天认人）：启用绑定延续，只针对一段的旧纠正不套用；逐卡识别不传，行为不变。
 /// events 已建立后调用，仍在 rebuildProjection 的同一个事务中。[input] 是这张卡的认人输入（来源格式由调用方转换，见 person_input.dart）。
 Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput input, List<String> eventKeys, List<(int, int)> segmentSpans,
-    {bool persist = true, Map<String, ({String? personId, String pendingKey})>? resolvedRefs}) async {
+    {bool persist = true, bool wholeCard = false, Map<String, ({String? personId, String pendingKey})>? resolvedRefs}) async {
   final cardId = card['id'] as String;
   final segs = input.segmentTexts;
   final refs = {for (final p in input.refs) p.ref: p};
@@ -53,6 +55,14 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
 
   final signatures = await readPersonSignatures(s, cardId, observedKeys: observed.keys.toSet());
   final people = signatures.people, bindings = signatures.bindings;
+  if (wholeCard) {
+    final spans = <String, ({String alias, Set<(int, int)> spans})>{};
+    for (final m in mentions) {
+      final offset = segmentSpans[m.segment].$1;
+      (spans[m.pending] ??= (alias: m.alias, spans: {})).spans.addAll([for (final a in m.spans) (offset + a.$1, offset + a.$2)]);
+    }
+    bindings.addAll(await continueBindings(s, cardId, observed: spans, signatures: signatures, persist: persist));
+  }
   String finalPerson(String id) => signatures.finalPerson(id);
   final aliases = await s.q('SELECT person_id, alias_norm, scope, context_person_id FROM person_aliases WHERE revoked_utc_ms IS NULL');
   List<String> candidates(_ObservedPerson p, Set<String> context, {required bool globalOnly}) {
@@ -113,7 +123,7 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
     // 上下文别名有歧义，或 C7 删除/换走了人物时，都不能继续靠该人物触发别名。
     // 这里只预求值，不写 needs_review；上下文稳定后才正式求值并写回，避免临时结果污染人工层。
     final preview = draftMentions();
-    await applyMentionOverrides(s, cardId, eventKeys, segmentSpans, preview, signatures, persistReview: false);
+    await applyMentionOverrides(s, cardId, eventKeys, segmentSpans, preview, signatures, persistReview: false, wholeCard: wholeCard);
     final valid = {for (final m in preview) if (m.exists && m.personId != null && m.observedKeys.any((key) => seedOf[key] == m.personId)) m.personId!};
     final next = context.intersection(valid);
     if (next.length == context.length) break;
@@ -121,7 +131,7 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
   }
 
   final effective = draftMentions();
-  await applyMentionOverrides(s, cardId, eventKeys, segmentSpans, effective, signatures, persistReview: persist);
+  await applyMentionOverrides(s, cardId, eventKeys, segmentSpans, effective, signatures, persistReview: persist, wholeCard: wholeCard);
   // S5 消费人物解析，不把 C7 的提及级换人误当作大事/关系当事人的修改。
   for (final p in refs.values) {
     final key = pendingPersonKey(cardId, p.surface, p.descriptor), resolved = observed[key];

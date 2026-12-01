@@ -17,6 +17,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -41,6 +42,7 @@ void main() {
     runner = Runner(s, extractor, extractV3Schema);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(
     String text, {

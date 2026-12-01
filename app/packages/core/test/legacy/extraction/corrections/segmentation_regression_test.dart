@@ -15,6 +15,7 @@ import 'package:zizhuan_core/legacy/extraction/src/projection/rebuild.dart';
 
 import '../pipeline_test.dart' show FakeExtractor;
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../../../support/convert_check.dart';
 
 const _parts = [
   '现在大三上学期了，月底要准备开题报告，',
@@ -56,6 +57,7 @@ void main() {
     original = await s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal',[card]);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
   Future<List<Row>> events() => s.q('SELECT * FROM events WHERE card_id=? ORDER BY ordinal',[card]);
   Row withoutSource(Row event) => {...event}..removeWhere((key,_) => key.startsWith('source_'));
 

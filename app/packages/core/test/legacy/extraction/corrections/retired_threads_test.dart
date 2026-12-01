@@ -17,6 +17,7 @@ import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 
 import '../pipeline_test.dart' show FakeExtractor, fakeV3;
+import '../../../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -35,6 +36,7 @@ void main() {
     event = (await s.q('SELECT event_key FROM events WHERE card_id=?', [card])).single['event_key'] as String;
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Matcher rejected(String reason) => throwsA(isA<CommandRejected>().having((e) => e.reason, 'reason', reason));
   Future<String> logged(String kind) => s.tx(() => CommandJournal(s).record(kind, cardId: card, expectedRevision: 1, args: {'threadId': 't'}));
