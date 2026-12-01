@@ -70,33 +70,42 @@ Object _json(CardPeopleSource x) => {
       'occurrences': [for (final o in x.input.occurrences) '${o.origin}|${o.ref}|${o.segment}|${o.role}|${o.spans}'],
     };
 
-/// 一张卡的人物结果、待确认与人物纠正的状态，不含行 id。
+/// 一张卡的人物结果、待确认与人物纠正。只有可重建的人物结果不含行 id；待确认和纠正的 id 有历史引用，必须保持不变。
 Future<List<String>> peopleResult(Store s, String cardId) async => [
-      for (final (table, where) in const [
-        ('card_people', ''),
-        ('pending_confirmations', "AND kind IN ('new_person','person_choice')"),
-        ('card_person_overrides', ''),
+      for (final (table, where, ignored) in const [
+        ('card_people', '', 'id'),
+        ('pending_confirmations', "AND kind IN ('new_person','person_choice')", ''),
+        ('card_person_overrides', '', 'segment_local'), // 升级时才标上的列
       ])
-        ...[for (final r in await s.q('SELECT * FROM $table WHERE card_id=? $where ORDER BY rowid', [cardId])) '$table ${jsonEncode({...r}..remove('id')..remove('segment_local'))}'],
+        ...[for (final r in await s.q('SELECT * FROM $table WHERE card_id=? $where ORDER BY rowid', [cardId])) '$table ${jsonEncode({...r}..remove(ignored))}'],
     ];
 
-/// 前两层：认人输入逐项相同；首次重建的人物结果、待确认与纠正状态相同。
-/// 用独立的时钟和 id、没有提交钩子，改动全部回滚：不影响被测代码。[broken]：测试故意弄坏的卡，旧代码同样重建不了。
-/// 返回比较过的卡数。
-Future<int> checkPeopleConversion(Store tested, {Set<String> broken = const {}}) {
+/// 故意弄坏库（合并链成环、触发器报错）的测试，弄坏后在这里写上旧代码重建会报的错。只对紧接着的一次对拍有效。
+/// 没写却失败、写了却没失败、新代码没报同样的错，都算不通过。
+String? expectedRebuildFailure;
+
+/// 前两层：认人输入逐项相同；首次重建的人物结果、待确认与纠正相同。除了改过还没重新识别的，每张卡都必须能转换。
+/// 用独立的时钟和 id、没有提交钩子，改动全部回滚：不影响被测代码。返回比较过的卡数。
+Future<int> checkPeopleConversion(Store tested) {
   final s = Store(tested.db, FakeClock(tested.now), newId: sequentialIds('check'));
-  // 有些测试故意弄坏库（合并链成环、触发器报错）：旧代码重建不了时，新代码也要报同样的错
-  Future<Object> attempt(Future<List<String>> Function() body) async {
+  final expected = expectedRebuildFailure;
+  expectedRebuildFailure = null;
+  var failures = 0;
+  Future<List<String>> attempt(Future<List<String>> Function() body) async {
     try {
-      return await dryRun(s, body);
+      // 新建的行两边用掉的 id 个数不同，换成同一个记号；原有行的 id 照样比较
+      return [for (final r in await dryRun(s, body)) r.replaceAll(RegExp(r'\bcheck\d+\b'), '新建的行')];
     } catch (e) {
-      return '失败：${'$e'.split('\n').first}';
+      final message = '$e'.split('\n').first;
+      if (expected == null || !message.contains(expected)) rethrow;
+      failures++;
+      return ['失败：$message'];
     }
   }
 
   return dryRun(s, () async {
     final converted = await convertCardPeople(s);
-    expect({for (final e in converted.skipped.entries) if (e.value != 'outdated') e.key}, broken, reason: '没有转换的卡：${converted.skipped}');
+    expect(converted.skipped.values.where((reason) => reason != 'outdated'), isEmpty, reason: '没有转换的卡：${converted.skipped}');
     await writeConverted(s, converted); // 旧代码不读这些表，先写不影响它的结果
     for (final c in converted.cards) {
       final card = (await s.q('SELECT * FROM cards WHERE id=?', [c.cardId])).single;
@@ -113,6 +122,7 @@ Future<int> checkPeopleConversion(Store tested, {Set<String> broken = const {}})
       });
       expect(after, before, reason: '首次重建：${c.cardId}');
     }
+    expect(failures > 0, expected != null, reason: '登记了会失败，就要真的失败');
     return converted.cards.length;
   });
 }

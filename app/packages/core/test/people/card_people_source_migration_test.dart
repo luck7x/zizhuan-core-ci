@@ -13,8 +13,11 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/people/src/db/card_people_source_migration.dart';
+import 'package:zizhuan_core/people/src/pipeline/day_people_jobs.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
+import '../support/convert_check.dart';
 import 'people_test.dart' show extraction, person, mention;
 
 void main() {
@@ -49,7 +52,7 @@ void main() {
     await s.x('UPDATE cards SET revision=2 WHERE id=?', [outdated]);
     final noTime = await publish();
     await s.x("DELETE FROM run_outputs WHERE run_id=? AND stage='time'", [await runOf(noTime)]);
-    final broken = [for (var i = 0; i < 5; i++) await publish(2)];
+    final broken = [for (var i = 0; i < 8; i++) await publish(2)];
     await s.x("UPDATE run_outputs SET payload_json='不是 JSON' WHERE run_id=? AND stage='extract'", [await runOf(broken[0])]);
     await s.x('DELETE FROM events WHERE card_id=? AND ordinal=1', [broken[1]]); // 段与事件对不上
     await s.x("UPDATE cards SET content='正文被换掉了。' WHERE id=?", [broken[2]]);
@@ -58,13 +61,25 @@ void main() {
     await s.x("INSERT INTO user_overrides (id, card_id, base_revision, target_kind, operation, value_json, created_utc_ms) VALUES ('seg', ?, 1, 'segmentation', 'set', ?, 1)",
         [broken[4], jsonEncode({'boundaries': [{'event_key': 'k', 'anchor_start': 1, 'anchor_end': text.length, 'anchor_text': text}]})]);
 
+    await s.x("UPDATE run_outputs SET payload_json=json_set(payload_json, '\$.events[0].segment', 9) WHERE run_id=? AND stage='extract'", [await runOf(broken[5])]);
+    // 文本列里存了二进制（SQLite 不拦）。直接写库，不触发搜索索引的提交钩子
+    await db.customStatement("UPDATE run_outputs SET payload_json=x'7B7D' WHERE run_id='${await runOf(broken[6])}' AND stage='time'");
+    await db.customStatement("UPDATE cards SET content=x'E5B08F' WHERE id='${broken[7]}'");
+
     final result = await convertCardPeople(s);
     expect({for (final c in result.cards) c.cardId: c.source.segments.length}, {good: 2, gone: 1});
-    expect(result.skipped, {outdated: 'outdated', noTime: 'outputs', for (final b in broken) b: 'mismatch'});
+    expect(result.skipped, {outdated: 'outdated', noTime: 'outputs', 
+      for (final (i, reason) in ['json', 'mismatch', 'mismatch', 'shape', 'mismatch', 'mismatch', 'shape', 'shape'].indexed) broken[i]: reason});
     expect(result.skipped, isNot(contains(never)));
     final first = result.cards.firstWhere((c) => c.cardId == good);
     expect((first.observationId, first.revision, first.observedGeneration), (await runOf(good), 1, 1));
     expect(first.source.evidenceKeys, [for (final e in await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal', [good])) e['event_key']]);
+  });
+
+  test('SQL 出错照常抛出，不当成坏卡跳过', () async {
+    await publish();
+    await db.customStatement('ALTER TABLE run_outputs RENAME TO gone');
+    await expectLater(convertCardPeople(s), throwsA(isA<Exception>().having((e) => '$e', '原因', contains('run_outputs'))));
   });
 
   test('作废、待复核的人工拆合不算；同时有几条时用最后一条', () async {
@@ -133,6 +148,32 @@ void main() {
         oldDone: (3, false, false),
         today: (1, false, false),
       });
+    });
+
+    test('轮次的代际比卡片大（旧表不拦）：卡片代际取大的，能写进新表', () async {
+      final card = await publish(1, 30);
+      await s.x('UPDATE analysis_runs SET generation=5 WHERE card_id=?', [card]);
+      expect(await states({card: 5}), {card: (5, false, false)});
+      await s.tx(() async => writeConverted(s, await convertCardPeople(s)));
+      expect(await s.q('SELECT generation, observed_generation FROM card_people_state'), [{'generation': 5, 'observed_generation': 5}]);
+    });
+
+    test('写入之后：老卡不自动认，服务恢复也不认；手动或改正文后才认；最近的没认过的卡自动认', () async {
+      final old = await cardCommands(s).writeCard('以前写的。', inputUtcMs: s.now - 30 * 86400000);
+      final recent = await cardCommands(s).writeCard('昨天写的。', inputUtcMs: s.now - 86400000);
+      await s.tx(() async => writeConverted(s, await convertCardPeople(s)));
+      Future<List<Object?>> waiting() async => [
+            for (final d in await s.q('SELECT DISTINCT record_date FROM cards ORDER BY record_date'))
+              for (final c in await dayPeopleCards(s, d['record_date'] as String)) c['id'],
+          ];
+      expect(await waiting(), [recent]);
+      await s.x("UPDATE card_people_state SET service_failed=1, failed_generation=generation WHERE card_id=?", [recent]);
+      expect(await waiting(), isEmpty);
+      await s.tx(() => clearServiceFailures(s));
+      expect(await waiting(), [recent], reason: '服务恢复只放开因服务失败停下的');
+      await s.tx(() => requestCardPeople(s, old, urgent: true));
+      expect(await waiting(), [old, recent], reason: '手动提出新的代际后照常认');
+      expect(await enqueueDayPeople(s), isPositive);
     });
   });
 
@@ -203,9 +244,13 @@ void main() {
       await userRelation('e', 'f', kind: 'family', replaces: replaced);
       await userRelation('e', 'f', kind: 'partner', replaces: restored, state: 'revoked');
       final deleted = await relation('a', 'd'), undeleted = await relation('a', 'e');
-      for (final (fact, revoked) in [(deleted, null), (undeleted, 1)]) {
-        await s.x("INSERT INTO user_overrides (id, card_id, base_revision, target_kind, fact_key, operation, created_utc_ms, revoked_utc_ms) "
-            "VALUES (?, ?, 1, 'relation', ?, 'delete', 1, ?)", [s.newId(), card, fact, revoked]);
+      final remapped = await relation('c', 'd'), review = await relation('c', 'e'), orphaned = await relation('c', 'f');
+      for (final (fact, state, revoked) in [
+        (deleted, 'ok', null), (undeleted, 'ok', 1), (remapped, 'remapped', null),
+        (review, 'needs_review', null), (orphaned, 'orphaned', null), // 这两种删除现在不生效，关系还显示着
+      ]) {
+        await s.x("INSERT INTO user_overrides (id, card_id, base_revision, target_kind, fact_key, operation, remap_state, created_utc_ms, revoked_utc_ms) "
+            "VALUES (?, ?, 1, 'relation', ?, 'delete', ?, 1, ?)", [s.newId(), card, fact, state, revoked]);
       }
       await relation('b', 'c', signature: '拒绝的');
       await relation('b', 'd', signature: '又放回的');
@@ -213,7 +258,7 @@ void main() {
       for (final (kind, key, revoked) in [('relation', '拒绝的', null), ('relation', '又放回的', 1), ('milestone', '别的种类', null)]) {
         await s.x('INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms, revoked_utc_ms) VALUES (?, ?, ?, 1, ?)', [s.newId(), kind, key, revoked]);
       }
-      expect(await converted(), [for (final p in ['a-c', 'a-e', 'b-d', 'b-e']) '$p friend 无向 current']);
+      expect(await converted(), [for (final p in ['a-c', 'a-e', 'c-e', 'c-f', 'b-d', 'b-e']) '$p friend 无向 current']);
     });
 
     test('两端沿合并链找到最终的人：无向的重新排序，有向的不换；同一个人、归档的人、成环的不转', () async {

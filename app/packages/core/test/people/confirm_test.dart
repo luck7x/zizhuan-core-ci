@@ -389,6 +389,7 @@ void main() {
       WHEN NEW.evidence_key IN (SELECT event_key FROM events WHERE card_id='$b')
       BEGIN SELECT RAISE(ABORT, 'cross-card rebuild failed'); END
     ''');
+    expectedRebuildFailure = 'cross-card rebuild failed';
     final before = await dump();
     await expectLater(confirm(a, const NewPerson()), throwsA(allOf(
       isNot(isA<CommandRejected>()),
@@ -406,6 +407,7 @@ void main() {
     fx.script.add((_) => (error: null, raw: extraction(text, [person('a', '小王'), person('b', '小李')], [[mention('a'), mention('b')]])));
     expect(await runner.runNext(), RunResult.done);
     await s.x("UPDATE people SET merged_into='B' WHERE id='A'");
+    expectedRebuildFailure = '人物合并链存在环';
     final before = await dump();
     await expectLater(confirm(c, const NewPerson(remember: false)), throwsA(allOf(
       isNot(isA<CommandRejected>()),

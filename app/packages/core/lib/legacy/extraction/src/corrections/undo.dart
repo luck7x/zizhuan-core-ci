@@ -29,9 +29,15 @@ String _liveRows(String table) => switch (table) {
       _ => '',
     };
 
+Future<void> _rebuildAffected(Store s, AffectedCards affected) => affected.rebuild(s);
+
 class UndoCommands {
-  UndoCommands(this.s);
+  UndoCommands(this.s, {this.rebuild = _rebuildAffected});
   final Store s;
+
+  /// 人工层恢复之后、清理新建的人物之前，重建受影响的卡。顺序不能换：清理要看重建后还有没有引用这个人。
+  /// 现在只有第 5 步的对拍会传（按来源表重建）；E2 搬走撤销时换成它。
+  final Future<void> Function(Store s, AffectedCards affected) rebuild;
 
   Future<String> undo(String commandId, {bool includeLater = false}) => s.tx(() async {
     final all = await s.q('SELECT rowid AS command_order, * FROM command_log ORDER BY rowid');
@@ -159,7 +165,7 @@ class UndoCommands {
       }
       await CommandJournal(s).markUndone(id, undoId);
     }
-    await affected.rebuild(s);
+    await rebuild(s, affected);
     for (final person in newPeople) {
       await _cleanPerson(person.id, person.origin);
     }
