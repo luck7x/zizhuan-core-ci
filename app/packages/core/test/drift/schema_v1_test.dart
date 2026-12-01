@@ -60,6 +60,7 @@ void main() {
             .replaceFirst(RegExp(r",\s*'person_info'"), '')
             .replaceFirst(RegExp(r",\s*'resolve_people'"), '')
             .replaceFirst(RegExp(r",\s*'day_thoughts'"), '') // v6：想法任务
+            .replaceFirst(RegExp(r",\s*'day_people'"), '') // v14：按天认人
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
         for (final name in [
           'table:person_resolution_suggestions',
@@ -125,6 +126,14 @@ void main() {
           'table:card_event_links',
           'index:card_event_links_event',
           'index:time_blocks_big_event',
+          'table:card_people_state', // v14：按天认人的来源与批次、整理等认人的起点
+          'table:card_person_refs',
+          'index:card_person_refs_alias',
+          'table:card_person_occurrences',
+          'table:card_person_segments',
+          'table:day_people_batch',
+          'index:day_people_batch_card',
+          'table:day_summary_waits',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

@@ -1,0 +1,179 @@
+// 按天认人的执行者（docs/extraction-retire-plan.md §3.2、§3.3）：领取 → 读固定批次里仍有效的卡 → 请求（每次请求前核对租约、预占额度）→
+// 校验，不合格或缺卡时返修一次 → 发布事务：逐卡核对版本、代际、归日与暂停，写来源与标识、重建人物结果、记失败、结算任务。
+// 照想法任务的执行者（thoughts/src/jobs/day_thoughts_runner.dart）；不同处：逐卡发布、逐卡计失败。
+import 'dart:async';
+import 'dart:convert';
+
+import '../../../infra/src/ai/envelope.dart';
+import '../../../infra/src/db/store.dart';
+import '../../../infra/src/jobs/job_queue.dart';
+import '../../../infra/src/jobs/request_quota.dart';
+import '../../../infra/src/jobs/service_pause.dart';
+import '../ai/day_people_model.dart';
+import '../domain/day_people_check.dart';
+import '../projection/card_people_source.dart';
+import 'day_people_jobs.dart';
+
+class _Lost implements Exception {}
+
+class _Quota implements Exception {}
+
+typedef _Item = ({String card, int revision, int generation, String text});
+
+class DayPeopleRunner {
+  DayPeopleRunner(this.s, this.model, {required this.rebuild, this.onSettled, this.renewEvery = const Duration(seconds: 20)})
+      : queue = dayPeopleQueue(s);
+  final Store s;
+  final DayPeopleModel? model;
+  final KindJobQueue queue;
+  final Duration renewEvery;
+
+  /// 发布后重建这张卡的人物结果与待确认，并补排后续任务（装配注入，在发布事务里调用）。
+  final Future<void> Function(Store s, String cardId) rebuild;
+
+  /// 一个任务结束后（成功、放弃或作废），在结算的同一事务里调用：全天整理据此接着等或被唤醒（装配注入）。
+  final Future<void> Function(Store s, String date)? onSettled;
+
+  Future<JobRunResult?> runNext() async {
+    await enqueueDayPeople(s);
+    if (await servicePaused(s)) return null; // 识别服务因密钥 / 余额暂停时也停（同一个服务）
+    final job = await queue.claim();
+    if (job == null) return null;
+    final date = job['subject_id'] as String;
+    var lost = false, renewing = false;
+    final timer = Timer.periodic(renewEvery, (_) async {
+      if (lost || renewing) return;
+      renewing = true;
+      try {
+        if (!await queue.renew(job)) lost = true;
+      } catch (_) {
+        lost = true;
+      } finally {
+        renewing = false;
+      }
+    });
+    Future<bool> valid() async => !lost && await queue.holds(job);
+
+    // 结算成终态时同一事务里通知；等待（凭据、额度）不算结束
+    Future<JobRunResult> settle(String state, JobRunResult result, {String? error, int? next}) => s.tx(() async {
+          if (!await valid()) return JobRunResult.lost;
+          await queue.settle(job, state, error: error, next: next);
+          if (const {'done', 'dead', 'cancelled'}.contains(state)) await onSettled?.call(s, date);
+          return result;
+        });
+
+    // 服务错误按队列退避；退避用完（或请求本身被拒）时，这批卡在各自的代际标记服务失败，不再自动排
+    Future<JobRunResult> retry(String error, {bool permanent = false}) => s.tx(() async {
+          if (!await valid()) return JobRunResult.lost;
+          final outcome = JobRunResult.values.byName(await queue.fail(job, error, permanent: permanent));
+          if (outcome == JobRunResult.dead) {
+            for (final b in await _batch(job)) {
+              await failCardPeopleService(s, b['card_id'] as String, generation: b['generation'] as int, error: error);
+            }
+            await onSettled?.call(s, date);
+          }
+          return outcome;
+        });
+
+    try {
+      final items = [for (final b in await _batch(job)) ?await _current(b, date)];
+      if (items.isEmpty) return await settle('cancelled', JobRunResult.superseded, error: 'content_changed');
+      final m = model;
+      if (m == null || !m.hasCredentials) return await settle('waiting_dependency', JobRunResult.waiting, error: 'credentials');
+
+      Future<void> reserve({bool repair = false}) async {
+        if (!await valid()) throw _Lost();
+        final ok = await s.tx(() async {
+          if (!await valid()) throw _Lost();
+          if (!await reserveRequest(s, dayPeopleKind, limit: dayPeopleDailyRequests)) return false;
+          if (repair && !await queue.markRepairUsed(job)) throw _Lost(); // 额度不够时两样都不动
+          return true;
+        });
+        if (!ok) throw _Quota();
+      }
+
+      Future<JobRunResult?> failed(ProviderErrorKind? error) async {
+        if (error == null) return null;
+        if (const {ProviderErrorKind.auth, ProviderErrorKind.paymentRequired, ProviderErrorKind.blockedUserAgent}.contains(error)) {
+          return s.tx(() async {
+            if (!await valid()) return JobRunResult.lost;
+            await markServicePaused(s, error.name);
+            await queue.settle(job, 'waiting_dependency', error: error.name);
+            return JobRunResult.waiting;
+          });
+        }
+        return retry(error.name, permanent: error == ProviderErrorKind.badRequest);
+      }
+
+      final ids = [for (var i = 1; i <= items.length; i++) 'c$i'];
+      final user = {'role': 'user', 'content': [for (final (i, x) in items.indexed) '[${ids[i]}] ${x.text}'].join('\n\n')};
+      final reply = await m.request([user], beforeRequest: reserve);
+      if (await failed(reply.error) case final r?) return r;
+      var check = checkDayPeople(reply.raw, ids);
+      if ((check.fatal.isNotEmpty || check.missing.isNotEmpty) && job['repair_used'] != 1) {
+        final errors = [...check.fatal, for (final id in check.missing) '缺少 $id'];
+        try {
+          final again = await m.request([
+            user,
+            {'role': 'assistant', 'content': jsonEncode(reply.raw)},
+            {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${errors.map((e) => '- $e').join('\n')}'},
+          ], beforeRequest: () => reserve(repair: true));
+          if (again.error != null && check.fatal.isNotEmpty) return (await failed(again.error))!;
+          if (again.error == null) {
+            final second = checkDayPeople(again.raw, ids);
+            // 两次里取能用、缺得少的；返修后反而整份不合格时，用第一次只是缺卡的结果
+            if (second.fatal.isEmpty ? check.fatal.isNotEmpty || second.missing.length <= check.missing.length : check.fatal.isNotEmpty) check = second;
+          }
+        } on _Quota {
+          if (check.fatal.isNotEmpty) rethrow; // 第一次只是缺卡：额度不够返修，先发布已有的
+        }
+      }
+      return await s.tx(() async {
+        if (!await valid()) return JobRunResult.lost;
+        final usable = check.fatal.isEmpty;
+        for (final (i, x) in items.indexed) {
+          // 这期间改过、删除、换了日子、重新认人或暂停的：跳过，不算失败
+          if (await _current({'card_id': x.card, 'card_revision': x.revision, 'generation': x.generation}, date) == null) continue;
+          final raw = check.cards[ids[i]];
+          if (!usable || raw == null) {
+            await failCardPeople(s, x.card, generation: x.generation, error: usable ? 'missing' : ProviderErrorKind.schemaViolation.name);
+            continue;
+          }
+          await publishCardPeople(s, x.card, revision: x.revision, generation: x.generation, from: 'day_people', source: (
+            input: dayPeopleInput(x.text, resolveDayPeople(x.text, raw).people),
+            evidenceKeys: ['card:${x.card}'],
+            segments: [(0, x.text.length)],
+          ));
+          await rebuild(s, x.card);
+        }
+        await queue.settle(job, usable ? 'done' : 'dead', error: usable ? null : ProviderErrorKind.schemaViolation.name);
+        await onSettled?.call(s, date);
+        return usable ? JobRunResult.done : JobRunResult.dead;
+      });
+    } on _Lost {
+      return JobRunResult.lost;
+    } on _Quota {
+      return await settle('retry_wait', JobRunResult.waiting, error: 'quota', next: nextClefDay(s)); // 不计失败次数，次日自动领取
+    } catch (e) {
+      final detail = '${e.runtimeType}: ${'$e'.split('\n').first}';
+      return await retry('internal: ${detail.length > 160 ? detail.substring(0, 160) : detail}');
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  Future<List<Row>> _batch(Row job) =>
+      s.q('SELECT card_id, card_revision, generation FROM day_people_batch WHERE job_id=? ORDER BY ordinal', [job['id']]);
+
+  /// 批次里的这张卡现在还有效（没删、没换日子、版本与代际没变、没暂停、还没满足）就返回它，否则返回 null。
+  Future<_Item?> _current(Row b, String date) async {
+    final rows = await s.q(
+      'SELECT c.content FROM cards c JOIN card_people_state st ON st.card_id = c.id '
+      'WHERE c.id=? AND c.record_date=? AND c.revision=? AND st.generation=? AND $peopleWantedSql',
+      [b['card_id'], date, b['card_revision'], b['generation']],
+    );
+    return rows.isEmpty
+        ? null
+        : (card: b['card_id'] as String, revision: b['card_revision'] as int, generation: b['generation'] as int, text: rows.single['content'] as String);
+  }
+}

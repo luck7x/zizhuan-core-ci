@@ -23,6 +23,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../time/src/db/time_blocks.drift',
     '../../../thoughts/src/db/thoughts.drift',
     '../../../people/src/db/card_people.drift',
+    '../../../people/src/db/card_people_source.drift',
     '../../../day/src/db/day_scenes.drift',
   },
 )
@@ -32,7 +33,7 @@ class AppDb extends _$AppDb {
   final List<OnOpen> _onOpen;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 13;
+  static const currentSchemaVersion = 14;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -170,6 +171,18 @@ class AppDb extends _$AppDb {
       for (final t in schema.entities.whereType<Trigger>().where((t) => t.entityName.startsWith('search_dirty_'))) {
         await m.createTrigger(t);
       }
+    },
+    from13To14: (m, schema) async {
+      // 按天认人的准备（docs/extraction-retire-plan.md §2 E1）：任务种类加 day_people（重建 processing_jobs，任务与租约原样保留），
+      // 新建认人来源与批次、整理等待的表；人物纠正加 segment_local。只加不用，数据在 v14 → v15 转换
+      await m.alterTable(TableMigration(schema.processingJobs));
+      for (final t in [schema.cardPeopleState, schema.cardPersonRefs, schema.cardPersonOccurrences, schema.cardPersonSegments,
+          schema.dayPeopleBatch, schema.daySummaryWaits]) {
+        await m.createTable(t);
+      }
+      await m.createIndex(schema.cardPersonRefsAlias);
+      await m.createIndex(schema.dayPeopleBatchCard);
+      await m.addColumn(schema.cardPersonOverrides, schema.cardPersonOverrides.segmentLocal);
     },
   );
 }

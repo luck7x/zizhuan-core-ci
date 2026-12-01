@@ -55,10 +55,15 @@ class KindJobQueue {
   );
 
   /// 排一个新任务（调用方事务里）。同一 [idempotencyKey] 同时只能有一个活动任务（jobs_active_key 唯一索引）。
-  Future<void> enqueue(String subjectId, {required String idempotencyKey, String? stage}) => s.x(
-    "INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,stage,created_utc_ms) VALUES (?,?,?,?,'queued',?,?)",
-    [s.newId(), kind, subjectId, idempotencyKey, stage, s.now],
-  );
+  /// 返回任务 id。
+  Future<String> enqueue(String subjectId, {required String idempotencyKey, String? stage}) async {
+    final id = s.newId();
+    await s.x(
+      "INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,stage,created_utc_ms) VALUES (?,?,?,?,'queued',?,?)",
+      [id, kind, subjectId, idempotencyKey, stage, s.now],
+    );
+    return id;
+  }
 
   /// 这一种类、这个对象的全部任务（新的在后）。
   Future<List<Row>> jobsFor(String subjectId) => s.q(

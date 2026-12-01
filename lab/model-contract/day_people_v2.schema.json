@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["cards"],
+  "properties": {
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["card", "people"],
+        "properties": {
+          "card": {"type": "string"},
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "note", "role"],
+              "properties": {
+                "name": {"type": "string"},
+                "note": {"type": "string"},
+                "role": {"type": "string", "enum": ["with", "mentioned"]}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

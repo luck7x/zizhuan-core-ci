@@ -1,0 +1,69 @@
+-- 卡级人物的来源（docs/extraction-retire-plan.md §3、§4；v14 建表，E2 起使用）：认人的状态与代际、认人输入（声明、出现、段）、按天认人的批次。
+-- 升级时老卡的数据也写进这些表，所以约束只拦新代码写错的情况，不能比旧数据更严：一条不合规的历史数据就会让整次升级失败、库打不开。
+import '../../../infra/src/db/schema.drift';
+
+-- 一张卡的认人状态（每卡一行）。要认 = observed_generation 为空或小于 generation；显示 = card_revision 等于卡片当前版本。
+CREATE TABLE card_people_state (
+  card_id TEXT PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  generation INTEGER NOT NULL DEFAULT 1 CHECK (generation >= 1),   -- 请求代际：改正文、换记录时间、重新认人、恢复、暂停与恢复时 +1
+  requested_utc_ms INTEGER NOT NULL DEFAULT 0,                     -- 当前代际提出的时刻，用来算到期；0 = 马上认（手动）
+  observed_generation INTEGER,                                     -- 已满足的代际
+  observation_id TEXT,                                             -- 每次发布换一个新标识
+  card_revision INTEGER,                                           -- 观察对应的卡片版本；NULL = 还没认过
+  source TEXT CHECK (source IN ('legacy', 'day_people')),
+  paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),      -- 只表示用户暂停；服务暂停看 service_paused 设置
+  failed_generation INTEGER,                                       -- 下面几项只对这个代际有效
+  failures INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),
+  service_failed INTEGER NOT NULL DEFAULT 0 CHECK (service_failed IN (0, 1)),   -- 服务错误的退避已用完
+  last_error TEXT,
+  observed_utc_ms INTEGER,
+  CHECK ((observation_id IS NULL) = (card_revision IS NULL)),
+  CHECK ((observation_id IS NULL) = (source IS NULL)),
+  CHECK ((observation_id IS NULL) = (observed_generation IS NULL)),
+  CHECK (observed_generation IS NULL OR observed_generation <= generation)
+);
+
+-- 来源声明的人（含从没出现过的），按原顺序：CardPersonInput.refs。ref 不设唯一：旧输入没约束过，重复时后面的生效。每次发布整卡替换。
+CREATE TABLE card_person_refs (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  ref TEXT NOT NULL,
+  surface TEXT NOT NULL,
+  descriptor TEXT NOT NULL,
+  alias_norm TEXT NOT NULL,                                        -- 撤销别名 / 拒绝规则时找相关卡
+  PRIMARY KEY (card_id, ordinal)
+) AS CardPersonRefRow; -- 行类另取名：people 已有同名的 CardPersonRef
+CREATE INDEX card_person_refs_alias ON card_person_refs (alias_norm);
+
+-- 每次出现一行，按原顺序（影响生成行的顺序）：CardPersonInput.occurrences。ref 不设外键，segment、role 原样保留：认人时自己跳过对不上的。
+CREATE TABLE card_person_occurrences (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  ref TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('mention', 'fact')),
+  segment INTEGER NOT NULL,
+  role TEXT,
+  spans_json TEXT NOT NULL DEFAULT '[]',                           -- 段内相对位置 [[a,b],…]（UTF-16，左闭右开）
+  PRIMARY KEY (card_id, ordinal)
+);
+
+-- 段（卡片坐标）：老卡是升级时的有效切段，新来源整卡一段。evidence_key 是不透明的证据标识（老卡 = 原事件键，新来源 = 'card:<卡片 id>'）。
+CREATE TABLE card_person_segments (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  segment INTEGER NOT NULL CHECK (segment >= 0),
+  segment_start INTEGER NOT NULL,
+  segment_end INTEGER NOT NULL CHECK (segment_end >= segment_start),
+  evidence_key TEXT NOT NULL,
+  PRIMARY KEY (card_id, segment)
+);
+
+-- 按天认人：一个任务固定一个批次（请求里的编号 c1、c2……与请求时的版本、代际）；重试和崩溃重领都用它，不重新挑卡。
+CREATE TABLE day_people_batch (
+  job_id TEXT NOT NULL REFERENCES processing_jobs(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 1),
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  card_revision INTEGER NOT NULL,
+  generation INTEGER NOT NULL,
+  PRIMARY KEY (job_id, ordinal)
+);
+CREATE INDEX day_people_batch_card ON day_people_batch (card_id);
