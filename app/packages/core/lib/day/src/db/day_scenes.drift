@@ -102,3 +102,10 @@ WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = 
 BEGIN
   SELECT RAISE(ABORT, 'day_scene_publish_date');
 END;
+
+-- v14：全天整理等认人的起点（docs/extraction-retire-plan.md §3.4）。同一天、同一份内容只沿用最早的起点，内容变了重新计时；整理完成后删除。
+CREATE TABLE day_summary_waits (
+  logical_date TEXT PRIMARY KEY,
+  source_hash TEXT NOT NULL,
+  since_utc_ms INTEGER NOT NULL
+);

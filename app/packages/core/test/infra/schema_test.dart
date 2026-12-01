@@ -32,7 +32,7 @@ void main() {
   final currentSql = schemaSql
       .replaceFirst(
         "'suggest_threads','purge'",
-        "'suggest_threads','purge','person_info','resolve_people','day_thoughts'",
+        "'suggest_threads','purge','person_info','resolve_people','day_thoughts','day_people'",
       )
       .replaceFirst(RegExp(r'CREATE TABLE embeddings \([\s\S]*?\);\s*'), '')
       .replaceFirst('  centroid BLOB,\n', '')
@@ -62,6 +62,8 @@ void main() {
   final timeSql = File('lib/time/src/db/time_blocks.drift').readAsStringSync(); // v5：时间块
   final thoughtsSql = File('lib/thoughts/src/db/thoughts.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), ''); // v6：想法
   final cardPeopleSql = File('lib/people/src/db/card_people.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), ''); // v7：人物纠正
+  final cardPeopleSourceSql = File('lib/people/src/db/card_people_source.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '')
+      .replaceAll(RegExp(r'\)\s+AS\s+\w+;'), ');'); // v14：认人来源（去掉 drift 的行类名语法）
   final daySql = File('lib/day/src/db/day_scenes.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '')
       .replaceAll(RegExp(r'\)\s+AS\s+\w+;'), ');'); // v10：全天整理 v2 条目（去掉 drift 的行类名语法）
 
@@ -90,10 +92,11 @@ void main() {
     raw.execute(timeSql);
     raw.execute(thoughtsSql);
     raw.execute(cardPeopleSql);
+    raw.execute(cardPeopleSourceSql);
     raw.execute(daySql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(58)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(64)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张；v14：认人来源与批次五张、整理等待一张
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)

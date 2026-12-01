@@ -23,6 +23,7 @@ import 'generated/schema_v9.dart' as v9;
 import 'generated/schema_v10.dart' as v10;
 import 'generated/schema_v11.dart' as v11;
 import 'generated/schema_v12.dart' as v12;
+import 'generated/schema_v13.dart' as v13;
 
 void main() {
   setUpAll(() {
@@ -418,6 +419,44 @@ void main() {
       await db.customStatement("DELETE FROM events WHERE event_key='e'");
       await db.customStatement("DELETE FROM cards WHERE id='c1'");
       expect(await tableRows(db, 'user_overrides'), isEmpty, reason: '删卡照样级联删掉它的覆盖');
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v13 升级 v14：任务种类可用 day_people，运行中的任务与租约原样；认人来源、批次、整理等待六张空表；人物纠正加 segment_local（旧行为 0）；其余逐行保留', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(13);
+    final old = v13.DatabaseAtV13(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    await old.customStatement('INSERT INTO card_person_overrides (id,card_id,base_revision,target_kind,anchor_start,anchor_end,anchor_text,anchor_before,anchor_after,'
+        "target_signature,operation,value_json,created_utc_ms,origin_command_id) VALUES ('o1','c1',1,'mention',3,5,'小张','晚上跟','吃饭','alias:小张','delete',NULL,1,'cmd1')");
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 14);
+      for (final t in tables) {
+        final rows = await tableRows(db, t);
+        expect(t == 'card_person_overrides' ? [for (final r in rows) {...r}..remove('segment_local')] : rows, before[t], reason: t);
+      }
+      expect([for (final r in await tableRows(db, 'card_person_overrides')) r['segment_local']], [0]);
+      for (final t in ['card_people_state', 'card_person_refs', 'card_person_occurrences', 'card_person_segments', 'day_people_batch', 'day_summary_waits']) {
+        expect(await tableRows(db, t), isEmpty, reason: t);
+      }
+      await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
+          "VALUES ('jp','day_people','2025-11-14','day_people:2025-11-14','queued',4)");
+      // 批次跟着任务和卡片删除；代际、观察要成套
+      await db.customStatement("INSERT INTO day_people_batch VALUES ('jp',1,'c2',1,1)");
+      await db.customStatement("DELETE FROM processing_jobs WHERE id='jp'");
+      expect(await tableRows(db, 'day_people_batch'), isEmpty);
+      await db.customStatement("INSERT INTO card_people_state (card_id) VALUES ('c2')");
+      for (final bad in [
+        "UPDATE card_people_state SET observation_id='x' WHERE card_id='c2'",
+        "UPDATE card_people_state SET observation_id='x',card_revision=1,source='day_people',observed_generation=2 WHERE card_id='c2'", // 代际不能超前
+        "INSERT INTO card_person_overrides (id,card_id,base_revision,target_kind,target_signature,operation,remap_state,created_utc_ms,segment_local) VALUES ('o2','c1',1,'mention','alias:x','delete','orphaned',1,2)",
+      ]) {
+        await expectLater(db.customStatement(bad), throwsA(anything), reason: bad);
+      }
+      await db.customStatement("UPDATE card_people_state SET observation_id='x',card_revision=1,source='day_people',observed_generation=1 WHERE card_id='c2'");
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });
