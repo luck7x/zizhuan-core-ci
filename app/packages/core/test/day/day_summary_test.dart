@@ -22,6 +22,7 @@ import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 class FakeSummarizer implements DaySummarizer {
   @override
@@ -71,6 +72,7 @@ void main() {
     runner = DaySummaryRunner(s, fake);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   test('时间条件：满 1 小时，或改动之后经过 12/17/23 点', () {
     int t(int h, [int m = 0]) => DateTime.utc(2026, 11, 14, h, m).subtract(const Duration(hours: 8)).millisecondsSinceEpoch;

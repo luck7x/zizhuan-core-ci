@@ -20,6 +20,7 @@ import '../pipeline_test.dart' show FakeExtractor;
 import 'targets.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../../../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -41,6 +42,7 @@ void main() {
     runner = Runner(s, fx, schema);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(String text, Map raw) async {
     final c = await cards.writeCard(text);

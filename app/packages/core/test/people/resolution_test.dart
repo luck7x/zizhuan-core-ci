@@ -26,6 +26,7 @@ import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/ai/decision.dart';
 import 'package:zizhuan_core/infra/src/calibration/calibration.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 class FakePersonDecider implements PersonDecider {
   final questions = <PersonQuestion>[];
@@ -110,6 +111,7 @@ void main() {
     runner = Runner(s, fx, extractV3Schema, personDecider: decider);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
   Future<void> add(
     String id,
     String name, {

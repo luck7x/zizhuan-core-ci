@@ -18,6 +18,7 @@ import 'package:zizhuan_core/legacy/extraction/src/projection/rebuild.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
 import 'package:zizhuan_core/assembly/assembly.dart';
+import '../support/convert_check.dart';
 
 Map person(String ref, String surface, [String descriptor = '']) => {'ref': ref, 'surface': surface, 'descriptor': descriptor};
 Map mention(String ref, [String role = 'mentioned']) => {'person': ref, 'role': role};
@@ -51,6 +52,7 @@ void main() {
     runner = Runner(s, fx, schema);
   });
   tearDown(() => db.close());
+  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(String text, Map raw) async {
     final c = await cmd.writeCard(text);
