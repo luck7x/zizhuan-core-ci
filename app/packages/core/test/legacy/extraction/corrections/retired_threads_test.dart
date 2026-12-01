@@ -33,18 +33,17 @@ void main() {
     card = await cardCommands(s).writeCard(text);
     expect(await Runner(s, fx, extractV3Schema).runNext(), RunResult.done);
     event = (await s.q('SELECT event_key FROM events WHERE card_id=?', [card])).single['event_key'] as String;
-    await s.x("INSERT INTO threads (id, title, status, created_utc_ms) VALUES ('t', '课题', 'active', 1)");
   });
   tearDown(() => db.close());
 
   Matcher rejected(String reason) => throwsA(isA<CommandRejected>().having((e) => e.reason, 'reason', reason));
   Future<String> logged(String kind) => s.tx(() => CommandJournal(s).record(kind, cardId: card, expectedRevision: 1, args: {'threadId': 't'}));
-  // 旧命令写下的归属覆盖；[revokedBy] = 后来被这条命令作废
-  Future<String> threadOverride(String origin, {String? revokedBy}) async {
+  // 旧命令写下的归属覆盖；[revokedBy] = 后来被这条命令作废；[migrated] = v13 升级时作废的（没有作废命令）
+  Future<String> threadOverride(String origin, {String? revokedBy, bool migrated = false}) async {
     final id = s.newId();
     await s.x('INSERT INTO user_overrides (id, card_id, base_revision, target_kind, event_key, thread_id, operation, value_json, created_utc_ms, '
         "origin_command_id, revoked_utc_ms, revoked_by_command_id) VALUES (?, ?, 1, 'thread_link', ?, 't', 'set', ?, 5, ?, ?, ?)",
-        [id, card, event, jsonEncode({'state': 'linked'}), origin, revokedBy == null ? null : 6, revokedBy]);
+        [id, card, event, jsonEncode({'state': 'linked'}), origin, revokedBy == null && !migrated ? null : 6, revokedBy]);
     return id;
   }
 
@@ -77,6 +76,7 @@ void main() {
     final command = await corrections.overrideSummary(card, event, '开题准备');
     await s.x("UPDATE command_log SET kind='applyCardEdit' WHERE id=?", [command]);
     await threadOverride(command); // 这条命令当时建的归属
+    await threadOverride(command, migrated: true); // 同上，升级到 v13 时已作废
     await rule(command);
     final earlier = await logged('linkThread');
     await threadOverride(earlier, revokedBy: command); // 这条命令当时作废的旧归属与旧规则：不复活

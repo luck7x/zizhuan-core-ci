@@ -41,10 +41,12 @@ void main() {
         "'day_summary','suggest_threads'",
       )
       // v9：mentions / mention_spans 删除（人物出现改读 card_people）
-      .replaceFirst(RegExp(r'CREATE TABLE mentions \([\s\S]*?CREATE TABLE mention_spans \([\s\S]*?\);\s*'), '');
-  final v2Sql = File('lib/legacy/threads/src/db/thread_resolution.drift')
-      .readAsStringSync()
-      .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
+      .replaceFirst(RegExp(r'CREATE TABLE mentions \([\s\S]*?CREATE TABLE mention_spans \([\s\S]*?\);\s*'), '')
+      // v13：删事件线的表（v2 的 thread_resolution_outputs 也在内），两张引用表只去掉外键
+      .replaceFirst(RegExp(r'CREATE TABLE threads \([\s\S]*?CREATE INDEX thread_status_history_t ON [^\n]*\n'), '')
+      .replaceFirst(RegExp(r'CREATE TABLE thread_event_links \([\s\S]*?CREATE UNIQUE INDEX one_linked_thread ON [^\n]*\n'), '')
+      .replaceFirst(RegExp(r'CREATE TABLE thread_suggestions \([\s\S]*?\n\);\n'), '')
+      .replaceAll('  thread_id TEXT REFERENCES threads(id),', '  thread_id TEXT,');
   final v3Sql = File('lib/people/src/db/person_profiles.drift')
       .readAsStringSync()
       .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
@@ -63,7 +65,7 @@ void main() {
   final daySql = File('lib/day/src/db/day_scenes.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '')
       .replaceAll(RegExp(r'\)\s+AS\s+\w+;'), ');'); // v10：全天整理 v2 条目（去掉 drift 的行类名语法）
 
-  test('schema.drift 相对冻结v1仅扩展person_info并移除旧向量缓存与任务', () {
+  test('schema.drift 相对冻结v1仅扩展person_info，移除旧向量缓存与任务、人物提及和事件线的表', () {
     expect(
       _norm(File('lib/infra/src/db/schema.drift').readAsStringSync()),
       _norm(currentSql),
@@ -79,9 +81,8 @@ void main() {
     final raw = sqlite3.openInMemory()..execute(currentSql);
     expect(
       _byName(raw.select(_master)).keys.where((k) => k.startsWith('table:')),
-      hasLength(35),
+      hasLength(30),
     );
-    raw.execute(v2Sql);
     raw.execute(v3Sql);
     raw.execute(u7Sql);
     raw.execute(v4Sql);
@@ -92,7 +93,7 @@ void main() {
     raw.execute(daySql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(64)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(58)); // v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)

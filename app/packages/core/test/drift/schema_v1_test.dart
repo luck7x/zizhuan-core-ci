@@ -44,11 +44,16 @@ void main() {
         for (final name in ['table:mentions', 'index:mentions_event_person', 'index:mentions_event_pending', 'index:mentions_person', 'table:mention_spans']) {
           expect(frozen.remove(name), isNotNull, reason: name); // v9：人物出现改读 card_people
         }
-        frozen['table:thread_suggestions'] = frozen['table:thread_suggestions']!
-            .replaceFirst(
-              RegExp(r'"?centroid"? BLOB,\s*', caseSensitive: false),
-              '',
-            );
+        for (final name in ['table:threads', 'table:thread_aliases', 'index:thread_aliases_norm', 'table:thread_status_history',
+            'index:thread_status_history_t', 'table:thread_event_links', 'index:thread_event_links_event', 'index:one_linked_thread',
+            'table:thread_suggestions']) {
+          expect(frozen.remove(name), isNotNull, reason: name); // v13：事件线由大事取代
+        }
+        for (final name in ['table:user_overrides', 'table:pending_confirmations']) {
+          final reference = RegExp(r'\s*REFERENCES\s+"?threads"?\s*\(\s*"?id"?\s*\)', caseSensitive: false);
+          expect(reference.allMatches(frozen[name]!), hasLength(1), reason: name);
+          frozen[name] = frozen[name]!.replaceFirst(reference, ''); // v13：只去掉外键，列与历史行保留
+        }
         final jobs = current['table:processing_jobs']!;
         expect(jobs, contains("'person_info'"));
         current['table:processing_jobs'] = jobs
@@ -56,7 +61,6 @@ void main() {
             .replaceFirst(RegExp(r",\s*'resolve_people'"), '')
             .replaceFirst(RegExp(r",\s*'day_thoughts'"), '') // v6：想法任务
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
-        expect(current.remove('table:thread_resolution_outputs'), isNotNull);
         for (final name in [
           'table:person_resolution_suggestions',
           'index:person_resolution_lookup',

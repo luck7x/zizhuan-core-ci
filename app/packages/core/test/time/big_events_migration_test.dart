@@ -1,6 +1,7 @@
 // 旧事件线 → 大事的冻结转换器（docs/milestones-plan.md §6）：大事的名字、说明、状态、日期；卡片关联按最终有效结果，
 // 归档线 / 回收站卡冻结重算、未归档线以投影为准，移出只认明确的用户拒绝。
-// 事件线模块已删（M2），旧数据按旧命令写出的真实行格式直接写表（人工覆盖、投影链接、解析输出、永久拒绝）；卡片与识别走真实流水线。全部虚构。
+// 事件线的表在 v13 已删：先按 v12 的定义把转换器要读的旧表建回来（support/legacy_threads.dart），再按旧命令写出的真实行格式写数据；
+// 卡片与识别走真实流水线。全部虚构。
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -17,6 +18,7 @@ import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/time/src/db/big_events_migration.dart';
 
 import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
+import '../support/legacy_threads.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -26,8 +28,9 @@ void main() {
   late CardCommands cards;
   late Runner runner;
   int day(int d, [int h = 12]) => DateTime.utc(2026, 11, d, h - 8).millisecondsSinceEpoch; // 上海时间
-  setUp(() {
+  setUp(() async {
     db = assembledDb(NativeDatabase.memory());
+    await createLegacyThreadTables(db);
     clock = FakeClock(day(18));
     s = assembledStore(db, clock, newId: sequentialIds('m'));
     cards = cardCommands(s);

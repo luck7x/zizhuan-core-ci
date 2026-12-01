@@ -210,7 +210,7 @@ void main() {
     expect(await find('乔宁', 'person'), isEmpty);
   });
 
-  test('大事：按名字和说明搜索（不进索引），软删的不出现；触发器登记的事件线脏项刷新时直接丢弃', () async {
+  test('大事：按名字和说明搜索（不进索引），软删的不出现；没有触发器再登记事件线', () async {
     final events = BigEventCommands(s);
     final (id, _) = await events.create('课题研究', note: '实验项目', color: 0xFF0F83DE, startedDate: '2026-11-19');
     expect([for (final x in (await searchAll(s, '实验')).bigEvents) x.id], [id]);
@@ -218,8 +218,7 @@ void main() {
     expect((await searchAll(s, '  ')).bigEvents, isEmpty);
     await events.delete(id, expectedRevision: 1);
     expect((await searchAll(s, '课题')).bigEvents, isEmpty);
-    await s.x("INSERT INTO search_dirty(kind, owner_id) VALUES ('thread', 'old')");
-    expect([await s.q('SELECT * FROM search_dirty'), await s.q("SELECT 1 FROM search_index WHERE kind='thread'")], [isEmpty, isEmpty]);
+    expect(await s.q("SELECT name FROM sqlite_master WHERE type='trigger' AND sql LIKE '%thread%'"), isEmpty);
   });
 
   test('嵌套事务失败不污染索引；外层失败同时回滚源数据与 FTS 文档', () async {

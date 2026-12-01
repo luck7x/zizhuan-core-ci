@@ -9,6 +9,7 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/tz.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/search/src/search.dart';
 
 import '../../support/sample.dart';
 import 'generated/schema.dart';
@@ -21,6 +22,7 @@ import 'generated/schema_v8.dart' as v8;
 import 'generated/schema_v9.dart' as v9;
 import 'generated/schema_v10.dart' as v10;
 import 'generated/schema_v11.dart' as v11;
+import 'generated/schema_v12.dart' as v12;
 
 void main() {
   setUpAll(() {
@@ -194,6 +196,13 @@ void main() {
       ];
   Future<List<Object?>> droppedObjects(GeneratedDatabase db) async =>
       [for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE name IN ('mentions','mention_spans') OR name GLOB 'mentions_*'").get()) r.data['name']];
+  const threadTableNames = {'threads', 'thread_aliases', 'thread_status_history', 'thread_event_links', 'thread_suggestions', 'thread_resolution_outputs'};
+  // v13 起：表、索引、触发器里都不再有事件线（列名 thread_id 除外）
+  Future<List<Object?>> threadObjects(GeneratedDatabase db) async => [
+        for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE tbl_name IN ('${threadTableNames.join("','")}') "
+            "OR (type='trigger' AND (sql LIKE '%thread%' OR name LIKE '%thread%')) OR sql LIKE '%REFERENCES threads%' OR sql LIKE '%REFERENCES \"threads\"%'").get())
+          r.data['name'],
+      ];
 
   test('v8 升级 v9：删 mentions / mention_spans（含已有行与索引），card_people 与其余表逐行保留', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(8);
@@ -237,7 +246,8 @@ void main() {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(1);
     final old = v1.DatabaseAtV1(schema.newConnection());
     for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
-    final tables = [for (final t in await keptTables(old)) if (t != 'embeddings') t], before = {for (final t in tables) t: await tableRows(old, t)};
+    final tables = [for (final t in await keptTables(old)) if (t != 'embeddings' && !threadTableNames.contains(t)) t],
+        before = {for (final t in tables) t: await tableRows(old, t)};
     await old.close();
     final db = assembledDb(schema.newConnection());
     try {
@@ -340,6 +350,123 @@ void main() {
     } finally { await db.close(); }
   });
 
+  test('v12 升级 v13：删事件线六张表与会读它们的触发器；两张引用表只去掉外键，历史行保留、归属覆盖作废；删表后写卡、改卡、删卡、搜索照常', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(12);
+    final old = v12.DatabaseAtV12(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    for (final sql in [
+      "INSERT INTO analysis_runs(id,card_id,card_revision,generation,config_hash,content_sha256,outcome,stages_json,started_utc_ms) VALUES ('r','c1',1,1,'h','h','done','{}',1)",
+      "UPDATE cards SET current_run_id='r' WHERE id='c1'",
+      "INSERT INTO event_identities VALUES ('e','c1',1,0,7,'晚上跟小张吃饭','','','active',1)",
+      "INSERT INTO events(event_key,card_id,source_revision,source_run_id,ordinal,span_start,span_end,summary,tense,occurs_precision,occurs_status,occurs_source,sort_utc_ms) "
+          "VALUES ('e','c1',1,'r',0,0,7,'朋友聚餐','past','unknown','none','default_input',1)",
+      "INSERT INTO threads(id,title,status,created_utc_ms) VALUES ('t','朋友聚餐','active',1)",
+      "INSERT INTO thread_aliases VALUES ('a','t','饭局','饭局',1)",
+      "INSERT INTO thread_status_history(id,thread_id,status,effective_utc_ms,recorded_utc_ms,source) VALUES ('h','t','active',1,1,'user')",
+      "INSERT INTO thread_event_links(id,thread_id,event_key,state,via) VALUES ('l','t','e','linked','manual')",
+      "INSERT INTO thread_suggestions(id,signature,member_event_keys_json,member_card_ids_json,state,created_utc_ms) VALUES ('s','sig','[]','[]','rejected',1)",
+      "INSERT INTO thread_resolution_outputs VALUES ('x','c1','r','h','{}',1)",
+      "INSERT INTO command_log(id,kind,card_id,args_json,created_utc_ms) VALUES ('cmd2','linkThread','c1','{}',2)",
+      "INSERT INTO user_overrides(id,card_id,base_revision,target_kind,event_key,thread_id,operation,value_json,created_utc_ms,revoked_utc_ms,origin_command_id,revoked_by_command_id) VALUES "
+          "('o1','c1',1,'thread_link','e','t','set','{\"state\":\"linked\"}',1,NULL,'cmd2',NULL),('o2','c1',1,'thread_link','e','t','delete',NULL,2,3,'cmd1','cmd2')",
+      "INSERT INTO big_events(id,name,note,status,started_date,color_argb,sort_order,legacy_thread_id,created_utc_ms,updated_utc_ms) "
+          "VALUES ('b1','朋友聚餐','','active','2025-11-14',4279206878,0,'t',1,1),('b2','搬家','','active','2025-11-14',4279206878,1,NULL,1,1)",
+      "INSERT INTO card_event_links(card_id,big_event_id,source,state,basis_card_revision,created_utc_ms,updated_utc_ms) "
+          "VALUES ('c1','b1','migrated','linked',1,1,1),('c1','b2','user','removed',1,1,1)",
+      "INSERT INTO time_blocks(id,title,start_utc_ms,end_utc_ms,tz,big_event_id,created_utc_ms,updated_utc_ms) "
+          "VALUES ('tb1','聚餐',1800000000000,1800003600000,'Asia/Shanghai','b1',1,1)",
+      "INSERT INTO user_overrides(id,card_id,base_revision,target_kind,event_key,operation,value_json,created_utc_ms) VALUES "
+          "('o3','c1',1,'event_summary','e','set','{\"summary\":\"吃饭\"}',4)",
+      "INSERT INTO pending_confirmations(id,kind,dedupe_key,thread_id,payload_json,state,created_utc_ms,resolved_utc_ms) VALUES ('p1','checkin','checkin:t','t','{}','expired',4,5)",
+      "INSERT INTO pending_confirmations(id,kind,dedupe_key,card_id,payload_json,state,created_utc_ms) VALUES ('p2','new_person','person:c1','c1','{}','open',4)",
+      "INSERT INTO search_index(kind,owner_id,title,body,title_raw,body_raw,doc_key) VALUES ('thread','t','x','x','x','x','doct')",
+    ]) {
+      await old.customStatement(sql);
+    }
+    expect(await old.customSelect("SELECT 1 FROM search_dirty WHERE kind='thread'").get(), isNotEmpty, reason: 'v12 的触发器还会登记 thread 脏项');
+    final tables = [for (final t in await keptTables(old)) if (!threadTableNames.contains(t)) t], before = {for (final t in tables) t: await tableRows(old, t)};
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 13); // 表、索引、触发器与新装一致
+      expect(await threadObjects(db), isEmpty);
+      expect(await keptTables(db), tables);
+      for (final t in tables.where((t) => t != 'user_overrides')) { expect(await tableRows(db, t), before[t], reason: t); }
+      final overrides = await tableRows(db, 'user_overrides');
+      expect([for (final r in overrides) {...r}..remove('revoked_utc_ms')], [for (final r in before['user_overrides']!) {...r}..remove('revoked_utc_ms')]);
+      final revoked = {for (final r in overrides) r['id']: r['revoked_utc_ms']};
+      expect([revoked['o1'] != null, revoked['o2'], revoked['o3']], [true, 3, null], reason: '生效中的归属作废，已作废的不动，别的覆盖不动');
+      expect(await db.customSelect("SELECT 1 FROM search_index WHERE kind='thread' UNION ALL SELECT 1 FROM search_dirty WHERE kind='thread'").get(), isEmpty);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+
+      // 删表后的真实写入：卡片、事件、人物的触发器都不再读事件线的表；外键已打开
+      final s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 30, 4).millisecondsSinceEpoch)), cards = cardCommands(s);
+      Future<List<String>> found(String q) async => [for (final hit in await searchIndex(s, q, kinds: {'card'})) hit.id];
+      final id = await cards.writeCard('周末去爬山', autoAnalyze: false);
+      expect(await found('爬山'), [id]);
+      await cards.editCard(id, '周末去游泳', expectedRevision: 1);
+      expect([await found('爬山'), await found('游泳')], [isEmpty, [id]]);
+      final retired = [for (final r in await tableRows(db, 'user_overrides')) if (r['target_kind'] == 'thread_link') r];
+      await db.customStatement("DELETE FROM card_revisions WHERE card_id='c1'"); // 样例给还在第 1 版的 c1 造了第 1 版归档，真实数据不会有
+      await cards.editCard('c1', '晚上跟小张吃饭，聊了很久', expectedRevision: 1);
+      expect([for (final r in await tableRows(db, 'user_overrides')) if (r['target_kind'] == 'thread_link') r], retired, reason: '改卡不重映射作废的归属');
+      expect([for (final r in await tableRows(db, 'card_event_links')) '${r['big_event_id']}|${r['state']}'], ['b1|linked', 'b2|removed']);
+      await db.customStatement("UPDATE events SET summary='和朋友吃饭' WHERE event_key='e'");
+      await db.customStatement("UPDATE people SET display_name='张三' WHERE id='p1'");
+      await cards.deleteCard(id);
+      expect(await found('游泳'), isEmpty);
+      await db.customStatement("DELETE FROM events WHERE event_key='e'");
+      await db.customStatement("DELETE FROM cards WHERE id='c1'");
+      expect(await tableRows(db, 'user_overrides'), isEmpty, reason: '删卡照样级联删掉它的覆盖');
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v13 已重建两张引用表、删掉六张旧表之后失败：表结构、数据、触发器、版本号全部回到 v12；排除原因后能升级', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(12);
+    final old = v12.DatabaseAtV12(schema.newConnection());
+    for (final statement in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
+    for (final sql in [
+      "INSERT INTO threads(id,title,status,created_utc_ms) VALUES ('t','朋友聚餐','active',1)",
+      "INSERT INTO thread_aliases VALUES ('a','t','饭局','饭局',1)",
+      "INSERT INTO user_overrides(id,card_id,base_revision,target_kind,thread_id,operation,value_json,created_utc_ms) VALUES "
+          "('o1','c1',1,'thread_link','t','set','{\"state\":\"linked\"}',1)",
+      "INSERT INTO pending_confirmations(id,kind,dedupe_key,thread_id,payload_json,state,created_utc_ms,resolved_utc_ms) VALUES ('p1','checkin','checkin:t','t','{}','expired',4,5)",
+    ]) {
+      await old.customStatement(sql);
+    }
+    final raw = schema.rawDatabase;
+    // 最后一步按新定义建触发器，缺 person_aliases 表就会失败（那时两张引用表已重建、六张旧表已删）
+    final aliases = [for (final r in raw.select("SELECT sql FROM sqlite_master WHERE tbl_name='person_aliases' AND sql IS NOT NULL ORDER BY type='table' DESC")) r['sql'] as String];
+    final aliasRows = await tableRows(old, 'person_aliases');
+    raw.execute('DROP TABLE person_aliases');
+    List<String> objects() => [for (final r in raw.select('SELECT type, name, sql FROM sqlite_master ORDER BY type, name')) '${r['type']}|${r['name']}|${r['sql']}'];
+    final tables = await keptTables(old), before = {for (final t in tables) t: await tableRows(old, t)}, master = objects();
+    expect(tables, containsAll(threadTableNames));
+    await old.close();
+
+    final failed = assembledDb(schema.newConnection());
+    await expectLater(failed.customSelect('SELECT 1').get(), throwsA(predicate((e) => '$e'.contains('person_aliases'))));
+    await failed.close();
+    expect(raw.select('PRAGMA user_version').single.columnAt(0), 12);
+    expect(objects(), master, reason: '表、索引、触发器与失败前逐条相同');
+    final again = v12.DatabaseAtV12(schema.newConnection());
+    for (final t in tables) { expect(await tableRows(again, t), before[t], reason: t); }
+    await again.close();
+
+    for (final sql in aliases) { raw.execute(sql); }
+    for (final r in aliasRows) {
+      raw.execute('INSERT INTO person_aliases (${r.keys.join(',')}) VALUES (${List.filled(r.length, '?').join(',')})', r.values.toList());
+    }
+    final db = assembledDb(schema.newConnection());
+    try {
+      expect(await threadObjects(db), isEmpty);
+      expect(await tableRows(db, 'person_aliases'), aliasRows);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, AppDb.currentSchemaVersion);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
   test('升级到一半失败：整条升级链回到升级前（版本号、表、数据都不变）；排除原因后重新打开能完整升级', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(10);
     final old = v10.DatabaseAtV10(schema.newConnection());
@@ -370,6 +497,7 @@ void main() {
     try {
       expect([for (final r in await db.customSelect('SELECT legacy_thread_id, name FROM big_events').get()) r.data],
           [{'legacy_thread_id': 't', 'name': '朋友聚餐'}]);
+      expect(await threadObjects(db), isEmpty);
       expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, AppDb.currentSchemaVersion);
       expect((await db.customSelect('PRAGMA foreign_keys').getSingle()).data.values.single, 1);
     } finally { await db.close(); }
