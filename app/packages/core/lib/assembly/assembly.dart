@@ -6,6 +6,7 @@ import '../base/src/clock.dart';
 import '../base/src/ids.dart';
 import '../cards/src/card_collaboration.dart';
 import '../cards/src/cards.dart';
+import '../cards/src/jobs/image_caption_runner.dart' show captionImagesKind;
 import '../day/src/day_card_collaborator.dart';
 import '../day/src/day_summary_jobs.dart' show dayPeopleSettled;
 import '../day/src/scenes/scene_read.dart' show readSharedScenes;
@@ -34,7 +35,7 @@ Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
     db.transaction(() => ensureSearchIndex(db, forceRebuild: hadUpgrade));
 
 /// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
-const modelServiceKinds = ['person_info', 'day_summary', 'day_thoughts', dayPeopleKind];
+const modelServiceKinds = ['person_info', 'day_summary', 'day_thoughts', dayPeopleKind, captionImagesKind];
 
 /// 恢复识别服务：去掉暂停标记，唤醒等凭据的任务；因服务错误停下的认人重新排（认人失败满 3 次的不动）。用户暂停的卡不受影响。
 Future<void> resumeModelService(Store s) => s.tx(() async {
