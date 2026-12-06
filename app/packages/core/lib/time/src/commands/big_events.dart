@@ -14,6 +14,38 @@ Future<void> insertCardLink(Store s, String cardId, String bigEventId, {required
     "SELECT id, ?, ?, 'linked', revision, ?, ? FROM cards WHERE id = ?",
     [bigEventId, source, s.now, s.now, cardId]);
 
+/// AI 挂卡（ai-roles §6.3；更新规则 milestones-plan §3），在调用方的事务里。[cards]：这次判断过的卡片（id → 当前版本）；
+/// [links]：AI 给出的 (卡片, 大事)。只碰进行中、未删的大事：没有行 → 新挂（source='ai'）；AI 挂的 linked → 依据版本跟上；
+/// 移出的（removed）、用户或迁移挂的 → 不动。AI 挂的 linked、卡片已改版、这次没再挂 → 删掉（随卡片改版重判）；
+/// 卡片没改版的不删（同一天重跑时结果不来回跳）。
+Future<void> applyAiCardLinks(Store s, Map<String, int> cards, Set<(String, String)> links) async {
+  if (cards.isEmpty) return;
+  final active = {for (final r in await s.q("SELECT id FROM big_events WHERE status='active' AND deleted_utc_ms IS NULL")) r['id'] as String};
+  final ids = cards.keys.toList();
+  final rows = {
+    for (final r in await s.q('SELECT * FROM card_event_links WHERE card_id IN (${List.filled(ids.length, '?').join(',')})', ids))
+      (r['card_id'] as String, r['big_event_id'] as String): r,
+  };
+  bool ai(Row r) => r['source'] == 'ai' && r['state'] == 'linked';
+  for (final (card, event) in links) {
+    final revision = cards[card];
+    if (revision == null || !active.contains(event)) continue;
+    final r = rows[(card, event)];
+    if (r == null) {
+      await s.x("INSERT INTO card_event_links (card_id, big_event_id, source, state, basis_card_revision, created_utc_ms, updated_utc_ms) "
+          "VALUES (?, ?, 'ai', 'linked', ?, ?, ?)", [card, event, revision, s.now, s.now]);
+    } else if (ai(r) && r['basis_card_revision'] != revision) {
+      await s.x('UPDATE card_event_links SET basis_card_revision=?, revision=revision+1, updated_utc_ms=? WHERE card_id=? AND big_event_id=?',
+          [revision, s.now, card, event]);
+    }
+  }
+  for (final MapEntry(key: (card, event), value: r) in rows.entries) {
+    if (ai(r) && active.contains(event) && r['basis_card_revision'] != cards[card] && !links.contains((card, event))) {
+      await s.x('DELETE FROM card_event_links WHERE card_id=? AND big_event_id=?', [card, event]);
+    }
+  }
+}
+
 class BigEventCommands {
   BigEventCommands(this.s);
   final Store s;

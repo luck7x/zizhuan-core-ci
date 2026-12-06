@@ -5,17 +5,17 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/base/src/clauses.dart';
-import 'package:zizhuan_core/thoughts/src/ai/day_thoughts_v1_assets.dart';
+import 'package:zizhuan_core/thoughts/src/ai/day_thoughts_assets.dart';
 import 'package:zizhuan_core/thoughts/src/commands/thoughts.dart' show thoughtTextHash;
 import 'package:zizhuan_core/thoughts/src/jobs/day_thoughts_check.dart';
 import 'package:zizhuan_core/thoughts/src/jobs/day_thoughts_input.dart';
 
-ThoughtDayInput input(List<String> texts, {List<int>? inputs}) => ThoughtDayInput('2026-11-28', 'h', [
+ThoughtDayInput input(List<String> texts, {List<int>? inputs, List<ThoughtEvent> events = const []}) => ThoughtDayInput('2026-11-28', 'h', [
       for (final (i, t) in texts.indexed)
         ThoughtCard(key: 'c${i + 1}', id: 'k${i + 1}', revision: 1, text: t, tz: 'Asia/Shanghai', boundaryMin: 240,
             inputUtcMs: inputs?[i] ?? DateTime.utc(2026, 11, 28, 2 + i).millisecondsSinceEpoch,
             clauses: [for (final (j, (a, b)) in splitClauses(t).indexed) ThoughtClause('c${i + 1}.${j + 1}', 'c${i + 1}', a, b)]),
-    ]);
+    ], events: events);
 
 Map<String, Object?> out(List<(String, String)> spans) => {'thoughts': [for (final (a, b) in spans) {'from': a, 'to': b}]};
 
@@ -23,9 +23,9 @@ void main() {
   setUpAll(tzdata.initializeTimeZones);
 
   test('随包的提示词与 schema 和 lab/model-contract 逐字一致（改了来源要重新运行 tools/gen_day_thoughts_assets.py）', () {
-    expect(dayThoughtsV1Prompt, File('../../../lab/model-contract/day_thoughts_v1.prompt.md').readAsStringSync());
-    expect(dayThoughtsV1Schema, jsonDecode(File('../../../lab/model-contract/day_thoughts_v1.schema.json').readAsStringSync()));
-    expect(dayThoughtsV1Prompt, contains('拿不准就不划'));
+    expect(dayThoughtsPrompt, File('../../../lab/model-contract/day_thoughts_v2.prompt.md').readAsStringSync());
+    expect(dayThoughtsSchema, jsonDecode(File('../../../lab/model-contract/day_thoughts_v2.schema.json').readAsStringSync()));
+    expect(dayThoughtsPrompt, allOf(contains('拿不准就不划'), contains('把卡片挂到用户的"大事"上')));
   });
 
   test('用户消息：日期与日界线、按记录时间的卡片、次日标记、带编号的小句；只有卡片快照', () {
@@ -68,6 +68,17 @@ void main() {
       expect(text.substring(k.start, k.end), k.text);
       expect(k.start, text.indexOf('其实'));
       expect(k.whole, isFalse);
+    });
+
+    test('挂大事：卡片与大事编号都在才留、去重；数组被写成字符串先解码；缺 links 当没有', () {
+      final day = input(['改论文。', '跑步。'], events: [(key: 'E1', id: 'ev-thesis', name: '写毕业论文', note: '')]);
+      final r = checkDayThoughts({'thoughts': '[]', 'links': '[{"card":"c1","event":"E1"},{"card":"c1","event":"E1"},{"card":"c9","event":"E1"},{"card":"c2","event":"E7"}]'}, day);
+      expect(r.structural, isEmpty);
+      expect(r.links, [(cardId: 'k1', cardRevision: 1, eventId: 'ev-thesis')]);
+      expect(r.dropped, ['挂大事编号不存在 c9→E1', '挂大事编号不存在 c2→E7']);
+      expect(checkDayThoughts({'thoughts': []}, day).links, isEmpty);
+      expect(checkDayThoughts({'thoughts': '不是 JSON'}, day).structural, isNotEmpty);
+      expect(day.userMessage(), startsWith('进行中的大事：\nE1 写毕业论文\n日期：2026-11-28'));
     });
 
     test('结构不对：交给返修，不逐条判断；零候选合法', () {

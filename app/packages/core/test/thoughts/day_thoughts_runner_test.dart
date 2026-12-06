@@ -72,7 +72,7 @@ void main() {
       expect(await runner.runNext(), JobRunResult.done);
       expect([for (final r in await open()) (r['span_start'], r['span_end'], r['whole_card'])], [(5, 13, 0)]);
       expect((await day(d))!, allOf(containsPair('dirty_utc_ms', null), containsPair('candidates', 1),
-          containsPair('prompt_version', 'day_thoughts_v1'), containsPair('model', 'fake-model')));
+          containsPair('prompt_version', 'day_thoughts_v2'), containsPair('model', 'fake-model')));
       later();
       expect(await runner.runNext(), isNull); // 没有新改动
       await cards.editCard(c, '今天跑步。', expectedRevision: 1);
@@ -281,6 +281,19 @@ void main() {
     fake.hasCredentials = true;
     fake.replies.add(thoughts([]));
     expect(await runner.runNext(), JobRunResult.done);
+  });
+
+  test('挂大事：输入列出进行中的大事，发布时把 AI 挂的写成 source=ai', () async {
+    await s.x("INSERT INTO big_events (id,name,note,status,started_date,ended_date,color_argb,sort_order,created_utc_ms,updated_utc_ms) VALUES "
+        "('ev','写毕业论文','硕士论文','active','2026-11-01',NULL,4283215696,0,0,0), ('old','搬宿舍','','ended','2026-09-01','2026-09-30',4283215696,1,0,0)");
+    runner = dayThoughtsRunner(s, fake); // 装配好的：带大事的读取与挂卡规则
+    final c = await cards.writeCard('上午改论文第三章。', autoAnalyze: false);
+    later();
+    fake.replies.add((error: null, raw: {'thoughts': [], 'links': [{'card': 'c1', 'event': 'E1'}]}));
+    expect(await runner.runNext(), JobRunResult.done);
+    expect((fake.calls.single.single['content'] as String), startsWith('进行中的大事：\nE1 写毕业论文：硕士论文\n日期：'));
+    expect(await s.q('SELECT card_id, big_event_id, source, state, basis_card_revision FROM card_event_links'),
+        [{'card_id': c, 'big_event_id': 'ev', 'source': 'ai', 'state': 'linked', 'basis_card_revision': 1}]);
   });
 
   test('模型输入只有当天卡片快照：不含直接写的想法、触发场景、困难', () async {
