@@ -39,7 +39,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 15;
+  static const currentSchemaVersion = 16;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -204,6 +204,13 @@ class AppDb extends _$AppDb {
       for (final t in schema.entities.whereType<Trigger>().where((t) => t.entityName.startsWith('search_dirty_'))) {
         await m.createTrigger(t);
       }
+    },
+    from15To16: (m, schema) async {
+      // "我的看法"：标签与评语两张新表（只加，不动已有数据）
+      await m.createTable(schema.personTags);
+      await m.createTable(schema.personNotes);
+      await m.createIndex(schema.personTagsPerson);
+      await m.createIndex(schema.personNotesPerson);
     },
   );
 }

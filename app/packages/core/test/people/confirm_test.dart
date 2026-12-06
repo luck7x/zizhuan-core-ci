@@ -448,9 +448,10 @@ void main() {
     expect((await mentions(c)).single['person_id'], id);
   });
 
-  test('要求重新认人后旧确认 stale：同一行以代际 2 重开，再确认成功，新结果保留绑定', () async {
+  test('要求重新认人：同一行马上以代际 2 重开（认完之前、认失败了也能确认），旧代际的确认 stale；新结果保留绑定', () async {
     final c = await publish('小王'), p = await pending(c);
     await recognizeCardPeople(s, c);
+    expect([(await pending(c))['state'], (await pending(c))['generation']], ['open', 2]);
     await expectLater(people.confirmPerson(p['id'] as String, const NewPerson(), generation: 1), rejected('stale'));
     final reopened = await pending(c);
     expect([reopened['id'], reopened['state'], reopened['generation'], reopened['resolved_utc_ms']], [p['id'], 'open', 2, null]);
