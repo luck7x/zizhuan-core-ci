@@ -84,3 +84,18 @@ CREATE TABLE thought_rejections (
   revoked_utc_ms INTEGER
 );
 CREATE UNIQUE INDEX thought_rejections_active ON thought_rejections (card_id, text_hash) WHERE revoked_utc_ms IS NULL;
+
+-- 旧想法回顾（ai-roles A8、§5）：当天第一次需要时选定 1–3 条，今天页卡片和系统通知用同一批，当天不换。
+-- 点了"留着 / 少出现 / 不再出现"记 handled（卡片上拿掉）；撤销走想法命令的回执，所以带 revision。
+CREATE TABLE resurface_batches (
+  id TEXT PRIMARY KEY,
+  logical_date TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 2),
+  thought_id TEXT NOT NULL REFERENCES thoughts(id) ON DELETE CASCADE,
+  created_utc_ms INTEGER NOT NULL,
+  handled_utc_ms INTEGER,
+  notified_utc_ms INTEGER,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  UNIQUE (logical_date, slot)
+);
+CREATE INDEX resurface_batches_thought ON resurface_batches (thought_id, logical_date);

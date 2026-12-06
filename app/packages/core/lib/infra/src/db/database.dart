@@ -39,7 +39,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 16;
+  static const currentSchemaVersion = 17;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -211,6 +211,11 @@ class AppDb extends _$AppDb {
       await m.createTable(schema.personNotes);
       await m.createIndex(schema.personTagsPerson);
       await m.createIndex(schema.personNotesPerson);
+    },
+    from16To17: (m, schema) async {
+      // 旧想法回顾的每日批次（只加表）
+      await m.createTable(schema.resurfaceBatches);
+      await m.createIndex(schema.resurfaceBatchesThought);
     },
   );
 }

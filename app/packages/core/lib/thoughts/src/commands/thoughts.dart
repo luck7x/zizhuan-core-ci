@@ -27,7 +27,7 @@ typedef ThoughtRowChange = ({String table, String id, int revision, Map<String, 
 /// 一次操作的撤销回执。
 class ThoughtUndo {
   ThoughtUndo._(this.kind, {this.createdThought, this.rows = const [], this.createdRejection});
-  final String kind; // write / edit / supplement / delete / restore / save_from_card / accept / reject
+  final String kind; // write / edit / supplement / delete / restore / save_from_card / accept / reject / resurface
   final ({String id, int revision})? createdThought; // 撤销时删掉的新想法
   final List<ThoughtRowChange> rows; // 改过的行：操作后的 revision 与改前的字段
   final String? createdRejection; // 本次新建的拒绝规则（撤销时撤掉；已有的规则不动）
@@ -157,6 +157,19 @@ class ThoughtCommands {
         final old = await _thought(id, expectedRevision, deleted: true);
         final change = await _update('thoughts', old, {'deleted_utc_ms': null, 'purge_after_utc_ms': null});
         return ThoughtUndo._('restore', rows: [change]);
+      });
+
+  /// 回顾卡片上的"留着 / 少出现 / 不再出现"（[value] = normal / less / never）：改这条想法的回顾频率，并把它从当天卡片上拿掉。
+  Future<ThoughtUndo> setResurface(String batchId, {required int expectedRevision, required String value}) => s.tx(() async {
+        if (!const {'normal', 'less', 'never'}.contains(value)) throw ArgumentError.value(value, 'value');
+        final b = (await s.q('SELECT * FROM resurface_batches WHERE id=?', [batchId])).firstOrNull;
+        if (b == null) throw CommandRejected('not_found');
+        if (b['handled_utc_ms'] != null) throw CommandRejected('already_handled');
+        final old = await _thought(b['thought_id'] as String, expectedRevision);
+        return ThoughtUndo._('resurface', rows: [
+          if (old['resurface'] != value) await _update('thoughts', old, {'resurface': value}),
+          await _update('resurface_batches', b, {'handled_utc_ms': s.now}),
+        ]);
       });
 
   /// 启动时清除软删满 30 天的想法，返回条数。

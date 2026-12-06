@@ -73,6 +73,8 @@ void main() {
           'table:person_notes',
           'index:person_tags_person',
           'index:person_notes_person',
+          'table:resurface_batches', // v17：回顾批次
+          'index:resurface_batches_thought',
           'index:person_groups_name',
           'index:person_group_members_active',
           'index:person_group_members_person',
