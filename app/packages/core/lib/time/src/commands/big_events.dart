@@ -145,6 +145,35 @@ class BigEventCommands {
         return TimeUndo('link_remove', [await writeRow(s, 'card_event_links', key, {'state': 'removed'}, old)]);
       });
 
+  /// "跟 AI 说"的一轮（ai-roles §6.3）：按用户的意思挂上 [link]、移出 [unlink]，记为用户的结果（AI 以后不改）。
+  /// 挂上：没有行 → 新建 source='user'；移出过的 → 改回 linked、source='user'。移出：linked → removed。
+  /// 卡片已删的跳过；没有任何变化返回 null。一轮一个回执，撤销整轮。
+  Future<TimeUndo?> applyChatLinks(String bigEventId, {required List<String> link, required List<String> unlink}) => s.tx(() async {
+        await _event(bigEventId, null);
+        final rows = <ReceiptRow>[];
+        Future<Row?> row(String card) async =>
+            (await s.q('SELECT * FROM card_event_links WHERE card_id=? AND big_event_id=?', [card, bigEventId])).firstOrNull;
+        for (final card in link) {
+          final c = (await s.q('SELECT revision FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [card])).firstOrNull;
+          if (c == null) continue;
+          final old = await row(card), key = {'card_id': card, 'big_event_id': bigEventId};
+          if (old == null) {
+            await s.x("INSERT INTO card_event_links (card_id, big_event_id, source, state, basis_card_revision, created_utc_ms, updated_utc_ms) "
+                "VALUES (?, ?, 'user', 'linked', ?, ?, ?)", [card, bigEventId, c['revision'], s.now, s.now]);
+            rows.add(insertedRow('card_event_links', key));
+          } else if (old['state'] == 'removed') {
+            rows.add(await writeRow(s, 'card_event_links', key, {'state': 'linked', 'source': 'user', 'basis_card_revision': c['revision']}, old));
+          }
+        }
+        for (final card in unlink) {
+          final old = await row(card);
+          if (old != null && old['state'] == 'linked') {
+            rows.add(await writeRow(s, 'card_event_links', {'card_id': card, 'big_event_id': bigEventId}, {'state': 'removed'}, old));
+          }
+        }
+        return rows.isEmpty ? null : TimeUndo('link_chat', rows);
+      });
+
   /// 撤销刚才那一步：涉及的行必须没再改过（否则 later_changes）；名字已被别的大事占用 → name_taken；
   /// 撤销新建时已有块或卡片挂着它 → in_use（不偷偷解除关联）。
   Future<void> undo(TimeUndo u) => runUndo(s, u, () async {
@@ -168,6 +197,14 @@ class BigEventCommands {
           case 'event_move' || 'link_remove':
             for (final r in u.rows) {
               await putRow(s, r, r.before);
+            }
+          case 'link_chat': // 新建的行删掉，改过的写回
+            for (final r in u.rows) {
+              if (r.before.isEmpty) {
+                await s.x('DELETE FROM card_event_links WHERE card_id=? AND big_event_id=?', [r.key['card_id'], r.key['big_event_id']]);
+              } else {
+                await putRow(s, r, r.before);
+              }
             }
           default:
             throw StateError(u.kind);
