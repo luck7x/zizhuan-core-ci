@@ -86,6 +86,31 @@ class DayPeopleRunner {
     try {
       final items = [for (final b in await _batch(job)) ?await _current(b, date)];
       if (items.isEmpty) return await settle('cancelled', JobRunResult.superseded, error: 'content_changed');
+      // 只有图片、没有文字的卡（card-images-plan §1：认人这一版不读图片说明）：不发给模型，直接记"没有人"
+      final blank = [for (final x in items) if (x.text.trim().isEmpty) x];
+      items.removeWhere((x) => x.text.trim().isEmpty);
+      Future<void> publish(_Item x, List<Map> raw) async {
+        final old = {for (final r in await s.q('SELECT evidence_key FROM card_person_segments WHERE card_id=?', [x.card])) r['evidence_key'] as String};
+        await publishCardPeople(s, x.card, revision: x.revision, generation: x.generation, from: 'day_people', source: dayPeopleContent(x.card, x.text, raw));
+        await carryPersonInfoSeen(s, old, 'card:${x.card}');
+        await rebuild(s, x.card);
+      }
+
+      Future<void> publishBlank() async {
+        for (final x in blank) {
+          if (await _current({'card_id': x.card, 'card_revision': x.revision, 'generation': x.generation}, date) != null) await publish(x, const []);
+        }
+      }
+
+      if (items.isEmpty) {
+        return await s.tx(() async {
+          if (!await valid()) return JobRunResult.lost;
+          await publishBlank();
+          await queue.settle(job, 'done');
+          await onSettled?.call(s, date);
+          return JobRunResult.done;
+        });
+      }
       final m = model;
       if (m == null || !m.hasCredentials) return await settle('waiting_dependency', JobRunResult.waiting, error: 'credentials');
 
@@ -147,12 +172,9 @@ class DayPeopleRunner {
             await failCardPeople(s, x.card, generation: x.generation, error: usable ? 'missing' : ProviderErrorKind.schemaViolation.name);
             continue;
           }
-          final old = {for (final r in await s.q('SELECT evidence_key FROM card_person_segments WHERE card_id=?', [x.card])) r['evidence_key'] as String};
-          await publishCardPeople(s, x.card, revision: x.revision, generation: x.generation, from: 'day_people',
-              source: dayPeopleContent(x.card, x.text, raw));
-          await carryPersonInfoSeen(s, old, 'card:${x.card}');
-          await rebuild(s, x.card);
+          await publish(x, raw);
         }
+        await publishBlank();
         await queue.settle(job, usable ? 'done' : 'dead', error: usable ? null : ProviderErrorKind.schemaViolation.name);
         await onSettled?.call(s, date);
         return usable ? JobRunResult.done : JobRunResult.dead;
