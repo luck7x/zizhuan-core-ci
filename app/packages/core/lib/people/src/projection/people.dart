@@ -5,8 +5,8 @@ import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
 import '../../../infra/src/db/store.dart';
 import 'binding_continuation.dart';
+import 'card_people_source.dart';
 import 'mention_overrides.dart';
-import 'person_input.dart';
 import 'person_signatures.dart';
 
 class _ObservedPerson {
@@ -18,11 +18,10 @@ class _ObservedPerson {
   List<String> candidates = [];
 }
 
-/// [wholeCard] = 来源是整卡一段（按天认人）：启用绑定延续，只针对一段的旧纠正不套用；逐卡识别不传，行为不变。
-/// events 已建立后调用，仍在 rebuildProjection 的同一个事务中。[input] 是这张卡的认人输入（来源格式由调用方转换，见 person_input.dart）。
-Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput input, List<String> eventKeys, List<(int, int)> segmentSpans,
-    {bool persist = true, bool wholeCard = false, Map<String, ({String? personId, String pendingKey})>? resolvedRefs}) async {
-  final cardId = card['id'] as String;
+/// 按 [source] 和人工层求值；[persist] 时整卡重写人物结果与待确认，否则只求值、不写库（选目标、恢复预览）。在调用方的事务里执行。
+Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSource source, {bool persist = true}) async {
+  final (:content, :version, :wholeCard) = source;
+  final (:input, evidenceKeys: eventKeys, segments: segmentSpans) = content;
   final segs = input.segmentTexts;
   final refs = {for (final p in input.refs) p.ref: p};
   final rejected = {
@@ -132,13 +131,6 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
 
   final effective = draftMentions();
   await applyMentionOverrides(s, cardId, eventKeys, segmentSpans, effective, signatures, persistReview: persist, wholeCard: wholeCard);
-  // S5 消费人物解析，不把 C7 的提及级换人误当作大事/关系当事人的修改。
-  for (final p in refs.values) {
-    final key = pendingPersonKey(cardId, p.surface, p.descriptor), resolved = observed[key];
-    if (resolved != null && !rejected.contains(normalizePersonText(resolved.alias))) {
-      resolvedRefs?[p.ref] = (personId: resolved.personId, pendingKey: key);
-    }
-  }
   if (!persist) return effective; // preview/reset 目标选择：只读取并求值，不重写任何投影或 needs_review。
 
   // 最终按当前人物合并：用户改过的对象优先，优先级相同时参与优先；位置、定位签名取并集。
@@ -175,15 +167,15 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
       spans: spans,
     );
   }
-  // 卡级人物结果（people-plan S3）：整卡替换；legacy 随后按它一比一写 mentions（id 相同）。
+  // 卡级人物结果（people-plan S3）：整卡替换。
   await s.x('DELETE FROM card_people WHERE card_id=?', [cardId]);
   for (final entry in grouped.entries) {
     final m = entry.value, id = s.newId(), segment = entry.key.$1, range = segmentSpans[segment];
     final starts = m.spans.keys.toList()..sort();
     await s.x(
-        'INSERT INTO card_people (id, card_id, card_revision, run_id, segment, segment_start, segment_end, evidence_key, person_id, pending_key, '
+        'INSERT INTO card_people (id, card_id, card_revision, observation_id, segment, segment_start, segment_end, evidence_key, person_id, pending_key, '
         'role, surface, descriptor, source, selectors, spans_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [id, cardId, card['revision'], card['current_run_id'], segment, range.$1, range.$2, eventKeys[segment], m.personId, m.pending,
+        [id, cardId, version.revision, version.observationId, segment, range.$1, range.$2, eventKeys[segment], m.personId, m.pending,
           m.role, m.alias, m.descriptor, m.source, jsonEncode(m.selectors.toList()..sort()),
           jsonEncode([for (final at in starts) [range.$1 + at, range.$1 + m.spans[at]!]])]);
   }
@@ -195,7 +187,7 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
     p.segments..clear()..addAll(remaining);
     final dedupe = 'person:${p.key}';
     generated.add(dedupe);
-    await _upsertPending(s, card, p, segs, people);
+    await _upsertPending(s, cardId, version, p, segs, people);
   }
   // 仅处理本切片负责的两种待确认，不触碰其它切片的 open 行及任何已处理历史。
   for (final row in await s.q("SELECT id, dedupe_key FROM pending_confirmations WHERE card_id=? AND kind IN ('new_person','person_choice') AND state='open'", [cardId])) {
@@ -207,18 +199,18 @@ Future<List<MentionDraft>> rebuildPeople(Store s, Row card, CardPersonInput inpu
 }
 
 /// 人物待确认的 payload_json（new_person/person_choice 共用）：
-/// card_id:String, card_revision:int, generation:int, pending_person_key:String,
+/// card_id:String, card_revision:int, generation:int, observation_id:String, pending_person_key:String,
 /// alias:String（原写法）, alias_norm:String, descriptor:String, descriptor_norm:String,
 /// segment_text:String（首次所在段）, `segment_texts:List<String>`（全部所在段，按段序）,
 /// `candidates:List<{person_id:String, display_name:String}>`（new_person 时为空）,
-/// is_generic:bool。修订/代际也同时写到表列，供下一轮确认命令校验。
-Future<void> _upsertPending(Store s, Row card, _ObservedPerson p, List<String> segments, Map<String, Row> people) async {
+/// is_generic:bool。版本与代际也同时写到表列；确认时与观察标识一起核对。
+Future<void> _upsertPending(Store s, String cardId, PeopleVersion version, _ObservedPerson p, List<String> segments, Map<String, Row> people) async {
   final key = 'person:${p.key}';
   final existing = await s.q('SELECT id, state FROM pending_confirmations WHERE dedupe_key=?', [key]);
   if (existing.isNotEmpty && !const {'open', 'expired'}.contains(existing.single['state'])) return;
   final ordinal = p.segments.toList()..sort();
   final payload = jsonEncode({
-    'card_id': card['id'], 'card_revision': card['revision'], 'generation': card['analysis_generation'],
+    'card_id': cardId, 'card_revision': version.revision, 'generation': version.generation, 'observation_id': version.observationId,
     'pending_person_key': p.key, 'alias': p.alias, 'alias_norm': normalizePersonText(p.alias),
     'descriptor': p.descriptor, 'descriptor_norm': normalizePersonText(p.descriptor),
     'segment_text': segments[ordinal.first], 'segment_texts': [for (final i in ordinal) segments[i]],
@@ -229,9 +221,9 @@ Future<void> _upsertPending(Store s, Row card, _ObservedPerson p, List<String> s
   if (existing.isEmpty) {
     await s.x(
         "INSERT INTO pending_confirmations (id, kind, dedupe_key, card_id, card_revision, generation, payload_json, state, created_utc_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)",
-        [s.newId(), kind, key, card['id'], card['revision'], card['analysis_generation'], payload, s.now]);
+        [s.newId(), kind, key, cardId, version.revision, version.generation, payload, s.now]);
   } else {
     await s.x("UPDATE pending_confirmations SET kind=?, payload_json=?, card_revision=?, generation=?, state='open', resolved_utc_ms=NULL WHERE id=?",
-        [kind, payload, card['revision'], card['analysis_generation'], existing.single['id']]);
+        [kind, payload, version.revision, version.generation, existing.single['id']]);
   }
 }

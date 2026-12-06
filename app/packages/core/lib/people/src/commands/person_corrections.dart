@@ -1,17 +1,18 @@
-// 人物纠正命令（docs/people-plan.md S4，原逐卡识别的 CorrectionCommands 里的改提及、补人、恢复、恢复预览）。
-// 目标按卡级人物结果核对；段序、证据键与认人输入由宿主给出（CardPeopleHost），人工层写进 card_person_overrides，重建经宿主。
+// 人物纠正命令（docs/people-plan.md S4）：改提及、补人、恢复、恢复预览、丢弃找不到位置的修改。
+// 目标按卡级人物结果核对；求值与重建用同一份认人来源（currentCardPeople），人工层写进 card_person_overrides。
 import 'dart:convert';
 
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/commands/command_log.dart';
 import '../../../infra/src/db/store.dart';
-import '../card_people_host.dart';
+import '../projection/card_people_rebuild.dart';
+import '../projection/card_people_source.dart';
 import '../projection/mention_overrides.dart';
 import '../projection/people.dart';
 import '../projection/person_signatures.dart';
 import 'person_overrides.dart';
 
-/// 纠正目标：证据键（现在是事件键）+ 定位签名（card_people.selectors 里的一项）。
+/// 纠正目标：证据键（每段一个，不透明）+ 定位签名（card_people.selectors 里的一项）。
 typedef MentionTarget = ({String eventKey, String selector});
 
 /// 核对过的目标：锚点取这个人在段里的第一处位置（人工补的人没有位置时取整段）。
@@ -19,11 +20,11 @@ typedef PersonTarget = ({MentionTarget target, TextAnchor anchor, MentionDraft o
 
 /// 核对目标：证据键属于当前卡、签名在卡级人物结果里、按当前人工层求值后唯一且仍存在；否则 not_found。
 Future<List<PersonTarget>> resolvePersonTargets(Store s, CardPeopleSource source, Row card, List<MentionTarget> targets) async {
-  final cardId = card['id'] as String, keys = source.evidenceKeys, segs = source.segments;
+  final cardId = card['id'] as String, keys = source.content.evidenceKeys, segs = source.content.segments;
   for (final target in targets.toSet()) {
     if (!keys.contains(target.eventKey)) throw CommandRejected('not_found');
   }
-  final objects = await rebuildPeople(s, card, source.input, keys, segs, persist: false);
+  final objects = await rebuildPeople(s, cardId, source, persist: false);
   final selected = <PersonTarget>[];
   for (final target in targets.toSet()) {
     final rows = await s.q('SELECT selectors FROM card_people WHERE card_id=? AND evidence_key=?', [cardId, target.eventKey]);
@@ -43,7 +44,7 @@ Future<List<PersonTarget>> resolvePersonTargets(Store s, CardPeopleSource source
 
 /// 同一定位目标上仍有效的提及覆盖（按现有锚点归段；归不了段时按原证据键）。
 Future<List<Row>> matchingPersonOverrides(Store s, CardPeopleSource source, String cardId, MentionTarget target) async {
-  final keys = source.evidenceKeys, segments = source.segments, ordinal = keys.indexOf(target.eventKey);
+  final keys = source.content.evidenceKeys, segments = source.content.segments, ordinal = keys.indexOf(target.eventKey);
   return [for (final row in await s.q("SELECT * FROM card_person_overrides WHERE card_id=? AND target_kind='mention' AND target_signature=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms,id", [cardId, target.selector]))
     if (mentionOverrideSegment(row, keys, segments) == ordinal || (mentionOverrideSegment(row, keys, segments) == null && row['event_key'] == target.eventKey)) row];
 }
@@ -54,72 +55,92 @@ Future<void> insertTargetOverride(Store s, String command, String cardId, Mentio
         anchor: anchor, operation: operation, value: fields);
 
 class PersonCorrectionCommands {
-  PersonCorrectionCommands(this.s, {required this.host});
+  PersonCorrectionCommands(this.s);
   final Store s;
-  final CardPeopleHost host;
 
   Future<String> overrideMention(String cardId, List<MentionTarget> targets,
-      {String? personId, String? role, bool delete = false, required int expectedRevision, required String expectedRunId}) => s.tx(() async {
+      {String? personId, String? role, bool delete = false, required PeopleVersion expected}) => s.tx(() async {
     if (targets.isEmpty) throw CommandRejected('not_found');
     if ((role != null && !const {'participant', 'mentioned'}.contains(role)) ||
         (delete && (personId != null || role != null)) || (!delete && personId == null && role == null)) {
       throw CommandRejected('not_found');
     }
-    final card = await _card(cardId, expectedRevision, expectedRunId), source = await host.source(s, card);
+    final (card, source) = await _card(cardId, expected);
     final selected = await resolvePersonTargets(s, source, card, targets);
     final signatures = await readPersonSignatures(s, cardId);
     final fields = <String, Object?>{if (personId != null) 'person_id': _person(signatures, personId), 'role': ?role};
-    final id = await CommandJournal(s).record('overrideMention', cardId: cardId, expectedRevision: expectedRevision,
-        args: {'targets': _jsonTargets(selected), 'fields': fields, 'delete': delete, 'expectedRunId': expectedRunId});
+    final id = await CommandJournal(s).record('overrideMention', cardId: cardId, expectedRevision: expected.revision,
+        args: {'targets': _jsonTargets(selected), 'fields': fields, 'delete': delete, ..._jsonVersion(expected)});
     for (final item in selected) {
       // 后续修改作废同一定位目标的 reset 标记，复用 origin/revoked_by 的 later_changes 链。
       for (final row in await matchingPersonOverrides(s, source, cardId, item.target)) {
         if (row['operation'] == 'reset') await CommandJournal(s).revoke(personOverrideTable, row['id'] as String, id);
       }
-      await insertTargetOverride(s, id, cardId, item.target, expectedRevision, 'mention', item.anchor, delete ? 'delete' : 'set', fields);
+      await insertTargetOverride(s, id, cardId, item.target, expected.revision, 'mention', item.anchor, delete ? 'delete' : 'set', fields);
     }
-    await host.cardChanged(s, cardId);
+    await rebuildCardPeople(s, cardId);
     return id;
   });
 
   Future<String> addMention(String cardId, String eventKey, String personId, String role,
-      {required int expectedRevision, required String expectedRunId}) => s.tx(() async {
+      {required PeopleVersion expected}) => s.tx(() async {
     if (!const {'participant', 'mentioned'}.contains(role)) throw CommandRejected('not_found');
-    final card = await _card(cardId, expectedRevision, expectedRunId), source = await host.source(s, card);
-    final ordinal = source.evidenceKeys.indexOf(eventKey);
+    final (card, source) = await _card(cardId, expected);
+    final ordinal = source.content.evidenceKeys.indexOf(eventKey);
     if (ordinal < 0) throw CommandRejected('not_found');
     final person = _person(await readPersonSignatures(s, cardId), personId);
-    final id = await CommandJournal(s).record('addMention', cardId: cardId, expectedRevision: expectedRevision,
-        args: {'eventKey': eventKey, 'personId': person, 'role': role, 'expectedRunId': expectedRunId});
-    final (start, end) = source.segments[ordinal];
-    await insertTargetOverride(s, id, cardId, (eventKey: eventKey, selector: 'person:$person'), expectedRevision, 'mention_add',
+    final id = await CommandJournal(s).record('addMention', cardId: cardId, expectedRevision: expected.revision,
+        args: {'eventKey': eventKey, 'personId': person, 'role': role, ..._jsonVersion(expected)});
+    final (start, end) = source.content.segments[ordinal];
+    await insertTargetOverride(s, id, cardId, (eventKey: eventKey, selector: 'person:$person'), expected.revision, 'mention_add',
         TextAnchor.at(card['content'] as String, start, end), 'add', {'person_id': person, 'role': role});
-    await host.cardChanged(s, cardId);
+    await rebuildCardPeople(s, cardId);
     return id;
   });
 
   Future<String> resetOverrides(String cardId, List<MentionTarget> targets,
-      {required int expectedRevision, required String expectedRunId}) => s.tx(() async {
+      {required PeopleVersion expected}) => s.tx(() async {
     if (targets.isEmpty) throw CommandRejected('not_found');
-    final card = await _card(cardId, expectedRevision, expectedRunId);
-    final plan = await _resetPlan(card, targets);
-    final id = await CommandJournal(s).record('resetOverrides', cardId: cardId, expectedRevision: expectedRevision,
-        args: {'targets': _jsonTargets(plan.targets), 'expectedRunId': expectedRunId, 'clearedOverrideIds': plan.cleared.map((o) => o['id']).toList()});
+    final (card, source) = await _card(cardId, expected);
+    final plan = await _resetPlan(card, source, targets);
+    final id = await CommandJournal(s).record('resetOverrides', cardId: cardId, expectedRevision: expected.revision,
+        args: {'targets': _jsonTargets(plan.targets), ..._jsonVersion(expected), 'clearedOverrideIds': plan.cleared.map((o) => o['id']).toList()});
     for (final row in plan.cleared) { await CommandJournal(s).revoke(personOverrideTable, row['id'] as String, id); }
     for (final item in plan.targets) {
-      await insertTargetOverride(s, id, cardId, item.target, expectedRevision, 'mention', item.anchor, 'reset', const {});
+      await insertTargetOverride(s, id, cardId, item.target, expected.revision, 'mention', item.anchor, 'reset', const {});
     }
+    final affected = AffectedPeopleCards()..cards.add(cardId);
     for (final effect in plan.effects) {
       await CommandJournal(s).revoke(effect.table, effect.row[commandRowKey(effect.table)] as String, id);
+      affected.collect(effect.table, effect.row);
     }
-    await host.sharedChanged(s, cardId, plan.effects);
+    await affected.rebuild(s);
     return id;
+  });
+
+  /// 丢弃"找不到位置的修改"：只作废指定的几条，不连带同来源的别名、规则，也不要求这张卡现在有有效的识别结果。
+  Future<String> discardOverride(String cardId, List<String> overrideIds) => s.tx(() async {
+    if (overrideIds.isEmpty) throw CommandRejected('not_found');
+    final cards = await s.q('SELECT revision FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [cardId]);
+    if (cards.isEmpty) throw CommandRejected('stale');
+    final ids = overrideIds.toSet().toList();
+    for (final id in ids) {
+      if ((await s.q('SELECT 1 FROM card_person_overrides WHERE id=? AND card_id=? AND revoked_utc_ms IS NULL', [id, cardId])).isEmpty) {
+        throw CommandRejected('stale');
+      }
+    }
+    final command = await CommandJournal(s).record('discardOverride', cardId: cardId, expectedRevision: cards.single['revision'] as int,
+        args: {'overrideIds': ids});
+    for (final id in ids) { await CommandJournal(s).revoke(personOverrideTable, id, command); }
+    await rebuildCardPeople(s, cardId);
+    return command;
   });
 
   /// kind：person_alias、拒绝规则 kind（如 not_a_person）、user_relation；key 为规范写法或关系键。
   Future<List<({String kind, String key})>> previewReset(String cardId, List<MentionTarget> targets) => s.tx(() async {
     if (targets.isEmpty) throw CommandRejected('not_found');
-    final card = await _currentCard(cardId), plan = await _resetPlan(card, targets);
+    final (card, source) = await _currentCard(cardId);
+    final plan = await _resetPlan(card, source, targets);
     final result = <({String kind, String key})>{};
     for (final effect in plan.effects) {
       result.add(switch (effect.table) {
@@ -133,8 +154,10 @@ class PersonCorrectionCommands {
 
   List<Map<String, String>> _jsonTargets(List<PersonTarget> targets) => [for (final item in targets) {'eventKey': item.target.eventKey, 'selector': item.target.selector}];
 
-  Future<({List<PersonTarget> targets, List<Row> cleared, List<RevokedRow> effects})> _resetPlan(Row card, List<MentionTarget> targets) async {
-    final source = await host.source(s, card);
+  Map<String, Object?> _jsonVersion(PeopleVersion v) => {'observationId': v.observationId, 'generation': v.generation};
+
+  Future<({List<PersonTarget> targets, List<Row> cleared, List<RevokedRow> effects})> _resetPlan(
+      Row card, CardPeopleSource source, List<MentionTarget> targets) async {
     final selected = await resolvePersonTargets(s, source, card, targets), cleared = <String, Row>{};
     for (final item in selected) {
       for (final row in await matchingPersonOverrides(s, source, card['id'] as String, item.target)) { cleared[row['id'] as String] = row; }
@@ -158,16 +181,14 @@ class PersonCorrectionCommands {
   String _person(PersonSignatures signatures, String id) {
     try { return signatures.finalPerson(id); } on StateError { throw CommandRejected('no_person'); }
   }
-  Future<Row> _currentCard(String id) async {
-    final rows = await s.q('SELECT * FROM cards WHERE id=?', [id]);
-    if (rows.isEmpty) throw CommandRejected('not_found');
-    final card = rows.single;
-    if (card['deleted_utc_ms'] != null || card['current_run_id'] == null || card['projection_revision'] != card['revision']) throw CommandRejected('stale');
-    return card;
+  Future<(Row, CardPeopleSource)> _currentCard(String id) async {
+    final card = (await s.q('SELECT * FROM cards WHERE id=?', [id])).firstOrNull ?? (throw CommandRejected('not_found'));
+    return (card, await currentCardPeople(s, card) ?? (throw CommandRejected('stale')));
   }
-  Future<Row> _card(String id, int revision, String run) async {
-    final card = await _currentCard(id);
-    if (card['revision'] != revision || card['current_run_id'] != run) throw CommandRejected('stale');
-    return card;
+
+  Future<(Row, CardPeopleSource)> _card(String id, PeopleVersion expected) async {
+    final current = await _currentCard(id);
+    if (current.$2.version != expected) throw CommandRejected('stale');
+    return current;
   }
 }

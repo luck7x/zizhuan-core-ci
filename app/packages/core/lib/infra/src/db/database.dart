@@ -7,6 +7,7 @@ import 'migrations/drop_threads_migration.dart';
 import 'migrations/person_overrides_migration.dart';
 import 'migrations/retrieval_migration.dart';
 import '../../../time/src/db/big_events_migration.dart';
+import '../../../people/src/db/card_people_source_migration.dart';
 
 part 'database.g.dart';
 
@@ -29,11 +30,16 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
 )
 class AppDb extends _$AppDb {
   /// 由装配构造（assembly/assembly.dart 的 assembledDb），开库步骤按装配顺序执行。
-  AppDb(super.e, {List<OnOpen> onOpen = const []}) : _onOpen = List.unmodifiable(onOpen);
+  AppDb(super.e, {List<OnOpen> onOpen = const [], int Function()? nowUtcMs})
+      : _onOpen = List.unmodifiable(onOpen),
+        _nowUtcMs = nowUtcMs ?? (() => DateTime.now().millisecondsSinceEpoch);
   final List<OnOpen> _onOpen;
 
+  /// 升级步骤用的时间（测试可指定：有的步骤按"最近几天"取舍，用真实时间的测试过几天就会失败）。
+  final int Function() _nowUtcMs;
+
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 14;
+  static const currentSchemaVersion = 15;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -158,11 +164,11 @@ class AppDb extends _$AppDb {
     },
     from11To12: (m, schema) async {
       // 旧事件线一对一迁成大事、卡片关联按最终有效结果迁入，并收尾作业 / 待确认 / 设置键 / 搜索项（docs/milestones-plan.md §6、§7.2）
-      await migrateThreadsToBigEvents(this, nowUtcMs: DateTime.now().millisecondsSinceEpoch);
+      await migrateThreadsToBigEvents(this, nowUtcMs: _nowUtcMs());
     },
     from12To13: (m, schema) async {
       // 删事件线的六张表；user_overrides、pending_confirmations 只去掉指向 threads 的外键（docs/milestones-plan.md §9）
-      await beforeDropThreads(this, nowUtcMs: DateTime.now().millisecondsSinceEpoch);
+      await beforeDropThreads(this, nowUtcMs: _nowUtcMs());
       await m.alterTable(TableMigration(schema.userOverrides));
       await m.alterTable(TableMigration(schema.pendingConfirmations));
       for (final t in threadTables) {
@@ -183,6 +189,21 @@ class AppDb extends _$AppDb {
       await m.createIndex(schema.cardPersonRefsAlias);
       await m.createIndex(schema.dayPeopleBatchCard);
       await m.addColumn(schema.cardPersonOverrides, schema.cardPersonOverrides.segmentLocal);
+    },
+    from14To15: (m, schema) async {
+      // 逐卡识别退役、按天认人接手（docs/extraction-retire-plan.md §4、§5）：先转换旧数据并收尾（要读旧的标识列），再换列、建回搜索触发器
+      await migrateCardPeople(this, nowUtcMs: _nowUtcMs());
+      await m.alterTable(TableMigration(schema.cardPeople,
+          columnTransformer: {schema.cardPeople.observationId: const CustomExpression<String>('run_id')}));
+      // 留下的建议都来自卡片当前的观察（migrateCardPeople 已删掉别的），代际就是卡片的当前代际
+      await m.alterTable(TableMigration(schema.personResolutionSuggestions, columnTransformer: {
+        schema.personResolutionSuggestions.observationId: const CustomExpression<String>('source_run_id'),
+        schema.personResolutionSuggestions.generation: const CustomExpression<int>(
+            '(SELECT st.generation FROM card_people_state st WHERE st.card_id = person_resolution_suggestions.card_id)'),
+      }));
+      for (final t in schema.entities.whereType<Trigger>().where((t) => t.entityName.startsWith('search_dirty_'))) {
+        await m.createTrigger(t);
+      }
     },
   );
 }

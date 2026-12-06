@@ -2,6 +2,7 @@
 // 每一步后对全部表（含搜索索引）按行排序取指纹，与金标准 op_trace.golden.json 比较。
 // 重构只允许"行为不变"：任何一步、任何一张表的内容变了，这个测试就失败，并把两边的行写到临时目录便于对照。
 // 有意改变行为时（不是第 2 批），用 OP_TRACE_UPDATE=1 重新生成金标准，并在提交说明里写明原因。
+// 2026-12：第 5 步换成按天认人，金标准重新生成（逐卡识别、事件纠正的步骤换成认人与人物纠正）。
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,17 +16,16 @@ import 'package:zizhuan_core/day/src/day_summary_jobs.dart';
 import 'package:zizhuan_core/day/src/day_summary_runner.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/time/src/commands/big_events.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/time/src/commands/time_blocks.dart';
 
 import '../day/day_summary_test.dart' show FakeSummarizer;
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
-import '../people/people_test.dart' show extraction, person, mention;
-import '../support/convert_check.dart';
+import '../people/day_people_runner_test.dart' show FakePeople;
+import '../support/person_targets.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
+import 'package:zizhuan_core/people/src/projection/card_people_source.dart' show currentCardPeople;
 import 'package:zizhuan_core/assembly/assembly.dart';
 
 const _golden = 'test/cross/op_trace.golden.json';
@@ -34,75 +34,64 @@ void main() {
   setUpAll(tzdata.initializeTimeZones);
 
   test('操作轨迹：每一步后的全部表与金标准一致', () async {
-    final schema = jsonDecode(File('../../../lab/model-contract/extract_v3.schema.json').readAsStringSync()) as Map;
     final db = assembledDb(NativeDatabase.memory());
     final clock = FakeClock(DateTime.utc(2026, 11, 14, 6).millisecondsSinceEpoch); // 上海 14:00
     final s = assembledStore(db, clock, newId: sequentialIds('n'));
-    final fx = FakeExtractor();
-    final runner = Runner(s, fx, schema);
     final cards = cardCommands(s), people = peopleCommands(s), bigEvents = BigEventCommands(s);
-    final fix = CorrectionCommands(s), undo = UndoCommands(s), time = TimeCommands(s);
+    final undo = UndoCommands(s), time = TimeCommands(s);
+    final model = FakePeople(), recognizer = dayPeopleRunner(s, model);
     final day = DaySummaryRunner(s, FakeSummarizer());
-    // 识别配置写成固定的虚构值：任务与轮次的 config_hash 不随默认服务地址变（公开 CI 快照会替换地址）。
+    // 模型配置写成固定的虚构值，不随默认服务地址变（公开 CI 快照会替换地址）。
     await s.x('INSERT INTO settings(name,value_json) VALUES (?,?)', [
       ModelConfig.settingName,
       jsonEncode(const ModelConfig(baseUrl: 'https://model.example.invalid/v1', format: ApiFormat.chat, model: 'trace-model').toJson()),
     ]);
 
     Future<int> rev(String id) async => (await s.q('SELECT revision FROM cards WHERE id=?', [id])).single['revision'] as int;
-    Future<String> firstEvent(String card) async =>
-        (await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal LIMIT 1', [card])).single['event_key'] as String;
-    Future<void> drain() async {
-      while (await runner.runNext() != null) {}
+    /// 马上认这张卡的人，模型回答"小张，一起"；按天认人的真实执行者发布。
+    Future<void> recognize(String card) async {
+      await recognizeCardPeople(s, card);
+      model.replies.add((ids) => {'cards': [for (final id in ids) {'card': id, 'people': [{'name': '小张', 'note': '', 'role': 'with'}]}]});
+      while (await recognizer.runNext() != null) {}
     }
 
     Future<void> step() async => clock.advance(const Duration(minutes: 7));
     late String a, b;
     late TimeUndo bigBlockUndo;
     late TimeUndo blockUndo;
-    String? summaryCmd;
+    String? roleCmd;
 
     const textA = '昨天晚上和小张吃火锅。他说下周五去面试。';
     const textA2 = '昨天晚上和小张吃火锅。他说下周五去北京面试。';
     const textB = '下午和小张在图书馆查资料。';
-    Map withTime(Map raw) {
-      ((raw['events'] as List).first as Map)['time_mentions'] = [
-        {'surface': '昨天晚上', 'occurrence': 1, 'role': 'when', 'target': 'event'},
-      ];
-      return raw;
-    }
-
     final steps = <String, Future<void> Function()>{
-      '写卡 A 并识别（新人物待确认）': () async {
-        fx.script.add((t) => (error: null, raw: withTime(extraction(t, [person('p1', '小张')], [[mention('p1', 'participant')], []]))));
+      '写卡 A 并认人（新人物待确认）': () async {
         a = await cards.writeCard(textA);
-        await drain();
+        await recognize(a);
       },
       '确认小张为新人物': () async {
         final p = (await s.q("SELECT id, generation FROM pending_confirmations WHERE card_id=? AND state='open'", [a])).single;
         await people.confirmPerson(p['id'] as String, const NewPerson(), generation: p['generation'] as int);
-        await drain();
       },
-      '写卡 B 并识别（已知别名自动关联）': () async {
-        fx.script.add((t) => (error: null, raw: extraction(t, [person('p1', '小张')], [[mention('p1', 'participant')]])));
+      '写卡 B 并认人（已知别名自动关联）': () async {
         b = await cards.writeCard(textB);
-        await drain();
+        await recognize(b);
       },
-      '改 A 的正文并重新识别': () async {
-        fx.script.add((t) => (error: null, raw: withTime(extraction(t, [person('p1', '小张')], [[mention('p1', 'participant')], []]))));
+      '改 A 的正文并重新认人': () async {
         await cards.editCard(a, textA2, expectedRevision: await rev(a));
-        await drain();
+        await recognize(a);
       },
-      '改 B 的输入时间（跨到前一天）并重新识别': () async {
-        fx.script.add((t) => (error: null, raw: extraction(t, [person('p1', '小张')], [[mention('p1', 'participant')]])));
+      '改 B 的输入时间（跨到前一天）并重新认人': () async {
         await cards.editInputTime(b, DateTime.utc(2026, 11, 13, 9).millisecondsSinceEpoch, expectedRevision: await rev(b));
-        await drain();
+        await recognize(b);
       },
-      '纠正 A 第一件事的概括': () async {
-        summaryCmd = await fix.overrideSummary(a, await firstEvent(a), '和小张吃火锅');
+      '把 A 里的小张改成"只是提到"': () async {
+        final card = (await s.q('SELECT * FROM cards WHERE id=?', [a])).single, source = (await currentCardPeople(s, card))!;
+        roleCmd = await personCorrections(s).overrideMention(a, await rowTargets(s, source.content.evidenceKeys, 'alias:小张'),
+            role: 'mentioned', expected: source.version);
       },
-      '撤销概括纠正': () async {
-        await undo.undo(summaryCmd!);
+      '撤销这次修改': () async {
+        await undo.undo(roleCmd!);
       },
       '建大事，补一段属于它的时间块': () async {
         final (id, _) = await bigEvents.create('找实习', color: 0xFF0F83DE, startedDate: '2026-11-14');
@@ -125,11 +114,7 @@ void main() {
       },
       '删除 B': () async => cards.deleteCard(b),
       '恢复 B': () async => cards.restoreCard(b),
-      '重新识别 A': () async {
-        fx.script.add((t) => (error: null, raw: withTime(extraction(t, [person('p1', '小张')], [[mention('p1', 'participant')], []]))));
-        await cards.reanalyze(a);
-        await drain();
-      },
+      '重新认人 A': () async => recognize(a),
       '再删 B 并彻底删除': () async {
         await cards.deleteCard(b);
         await cards.purgeCard(b);
@@ -142,7 +127,6 @@ void main() {
     for (final e in steps.entries) {
       await step();
       await e.value();
-      await checkPeopleConversion(s); // 第 5 步对拍：改动全部回滚，不影响轨迹
       final name = '${(++i).toString().padLeft(2, '0')} ${e.key}';
       final rows = await _dump(s);
       full[name] = rows;

@@ -6,27 +6,25 @@ import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/people/src/ai/person_decider.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
-import 'package:zizhuan_core/people/src/domain/identity.dart' show pendingPersonKey;
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 import 'package:zizhuan_core/people/src/pipeline/person_resolution_context.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/projection/rebuild.dart';
+import 'package:zizhuan_core/people/src/pipeline/person_resolver.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_rebuild.dart';
+import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
-import 'people_test.dart' show extraction, person, mention;
+import '../support/people_source.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/ai/decision.dart';
 import 'package:zizhuan_core/infra/src/calibration/calibration.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../support/convert_check.dart';
 
 class FakePersonDecider implements PersonDecider {
   final questions = <PersonQuestion>[];
@@ -94,9 +92,8 @@ void main() {
   late Store s;
   late CardCommands cards;
   late PeopleCommands people;
-  late FakeExtractor fx;
   late FakePersonDecider decider;
-  late Runner runner;
+  late PersonResolver resolver;
   setUp(() {
     db = assembledDb(NativeDatabase.memory());
     s = assembledStore(
@@ -106,12 +103,10 @@ void main() {
     );
     cards = cardCommands(s);
     people = peopleCommands(s);
-    fx = FakeExtractor();
     decider = FakePersonDecider();
-    runner = Runner(s, fx, extractV3Schema, personDecider: decider);
+    resolver = PersonResolver(s, decider);
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
   Future<void> add(
     String id,
     String name, {
@@ -122,22 +117,12 @@ void main() {
     'INSERT INTO people(id,display_name,palette_id,confirmed_utc_ms,archived_utc_ms,is_self,merged_into) VALUES (?,?,0,?,?,?,?)',
     [id, name, s.now, archived ? s.now : null, self ? 1 : 0, merged],
   );
-  Future<String> publish(String alias, {String? text}) async {
+  Map raw(String text, String alias) => extraction(text, [person('p', alias)], [[mention('p')]]);
+  Future<String> publish(String alias, {String? text, bool resolve = true}) async {
     final content = text ?? '$alias陪我去医院。',
         card = await cards.writeCard(content);
-    fx.script.add(
-      (_) => (
-        error: null,
-        raw: extraction(
-          content,
-          [person('p', alias)],
-          [
-            [mention('p')],
-          ],
-        ),
-      ),
-    );
-    expect(await runner.runNext(), RunResult.done);
+    await publishSource(s, card, raw(content, alias));
+    if (resolve) await enqueuePeopleResolutions(s, cardId: card); // 按天认人发布后也是这样接着排
     return card;
   }
 
@@ -149,8 +134,18 @@ void main() {
       ((jsonDecode((await pending(card))['payload_json'] as String)
               as Map)['pending_person_key']
           as String);
+  /// 一张观察标识（没）被抽中的卡，已排好判断。
+  Future<String> audited(bool hit) async {
+    final card = await publish('晓萌', resolve: false), k = await key(card);
+    while (shouldAuditCalibration(card, k, 'person_resolve', (await versionOf(s, card)).observationId) != hit) {
+      await republishSource(s, card, raw('晓萌陪我去医院。', '晓萌'));
+    }
+    expect(await enqueuePeopleResolutions(s, cardId: card), 1);
+    return card;
+  }
+
   Future<void> process() async {
-    expect(await runner.runPeopleNext(), JobRunResult.done);
+    expect(await resolver.runNext(), JobRunResult.done);
   }
 
   test('晓萌预选林晓萌，不绑定、不写拒绝；读取可按pendingKey筛选且阈值为0.85', () async {
@@ -164,7 +159,7 @@ void main() {
       p: .94,
     ));
     expect((await pending(card))['state'], 'open');
-    expect(await s.q('SELECT * FROM user_overrides'), isEmpty);
+    expect(await s.q('SELECT * FROM card_person_overrides'), isEmpty);
     expect(await s.q('SELECT * FROM rejection_rules'), isEmpty);
     expect(
       (await s.q('SELECT person_id FROM card_people')).single['person_id'],
@@ -297,7 +292,7 @@ void main() {
         );
         if (action == 'undo') await UndoCommands(s).undo(result.commandId);
       };
-      expect(await runner.runPeopleNext(), JobRunResult.superseded);
+      expect(await resolver.runNext(), JobRunResult.superseded);
       expect(await s.q('SELECT * FROM person_resolution_suggestions'), isEmpty);
       if (action == 'undo') expect((await pending(card))['state'], 'open');
     });
@@ -305,55 +300,49 @@ void main() {
   test('无注入或空凭据不请求；唤醒后完成；失败重试不写建议，不阻塞确认', () async {
     await add('p', '林晓萌');
     final card = await publish('晓萌');
-    final offline = Runner(s, fx, extractV3Schema);
-    expect(await offline.runPeopleNext(), JobRunResult.waiting);
+    expect(await PersonResolver(s, null).runNext(), JobRunResult.waiting);
     final http = PersonHttp();
     addTearDown(http.close);
-    expect(await runner.wakePeople(), 1);
-    final empty = Runner(
+    expect(await wakeCredentialWaits(s, const ['resolve_people']), 1);
+    final empty = PersonResolver(
       s,
-      fx,
-      extractV3Schema,
-      personDecider: ClefPersonDecider(
-        CloudflareAi(http, account: 'a', token: ''),
-      ),
+      ClefPersonDecider(CloudflareAi(http, account: 'a', token: '')),
     );
-    expect(await empty.runPeopleNext(), JobRunResult.waiting);
+    expect(await empty.runNext(), JobRunResult.waiting);
     expect(http.calls, 0);
-    expect(await runner.wakePeople(), 1);
+    expect(await wakeCredentialWaits(s, const ['resolve_people']), 1);
     decider.error = ProviderErrorKind.unavailable;
-    expect(await runner.runPeopleNext(), JobRunResult.retry);
+    expect(await resolver.runNext(), JobRunResult.retry);
     expect(await readPersonResolutionHints(s), isEmpty);
     expect((await pending(card))['state'], 'open');
     (s.clock as FakeClock).advance(const Duration(seconds: 30));
     decider.error = null;
     await process();
   });
-  test('重复排队去重，重建/新run同上下文保留建议；改候选或人工撤销后旧建议失效', () async {
+  test('重复排队去重，重建后建议照旧；重新认人后即使上下文相同也失效，要重新判断；人工撤销后失效', () async {
     await add('p', '林晓萌');
     final card = await publish('晓萌'), k = await key(card);
     await process();
-    final before = await s.q('SELECT * FROM person_resolution_suggestions');
+    final before = await s.q('SELECT * FROM person_resolution_suggestions'),
+        hash = (await readPersonResolutionContext(s, k))!.hash;
     expect(await enqueuePeopleResolutions(s, cardId: card), 0);
-    await s.tx(() => rebuildProjection(s, card));
+    await s.tx(() => rebuildCardPeople(s, card));
     expect(await readPersonResolutionHints(s), isNotEmpty);
-    await cards.reanalyze(card);
-    fx.script.add(
-      (text) => (
-        error: null,
-        raw: extraction(
-          text,
-          [person('p', '晓萌')],
-          [
-            [mention('p')],
-          ],
-        ),
-      ),
-    );
-    expect(await runner.runNext(), RunResult.done);
-    expect(await readPersonResolutionHints(s), isNotEmpty);
-    expect(await s.q('SELECT * FROM person_resolution_suggestions'), before);
     expect(decider.questions, hasLength(1));
+
+    await republishSource(s, card, raw('晓萌陪我去医院。', '晓萌'));
+    expect((await readPersonResolutionContext(s, k))!.hash, hash);
+    expect(await readPersonResolutionHints(s), isEmpty);
+    expect(await enqueuePeopleResolutions(s, cardId: card), 1);
+    expect(await enqueuePeopleResolutions(s, cardId: card), 0);
+    await process();
+    expect(decider.questions, hasLength(2));
+    expect((await readPersonResolutionHints(s))[k]!.personId, 'p');
+    final rows = await s.q('SELECT * FROM person_resolution_suggestions ORDER BY rowid');
+    expect(rows.first, before.single);
+    final now = await versionOf(s, card);
+    expect((rows.last['observation_id'], rows.last['generation']), (now.observationId, now.generation));
+
     final p = await pending(card),
         confirmed = await people.confirmPerson(
           p['id'] as String,
@@ -362,6 +351,19 @@ void main() {
         );
     await UndoCommands(s).undo(confirmed.commandId);
     expect(await readPersonResolutionHints(s, pendingKeys: [k]), isEmpty);
+  });
+  test('只提出重新认人、还没认完：代际已变，旧建议不再显示；在途的判断也丢弃', () async {
+    await add('p', '林晓萌');
+    final card = await publish('晓萌');
+    decider.after = () => recognizeCardPeople(s, card);
+    expect(await resolver.runNext(), JobRunResult.superseded);
+    expect(await s.q('SELECT * FROM person_resolution_suggestions'), isEmpty);
+    await s.tx(() => rebuildCardPeople(s, card)); // 待确认按新代际重开
+    await enqueuePeopleResolutions(s, cardId: card);
+    await process();
+    expect(await readPersonResolutionHints(s), isNotEmpty);
+    await recognizeCardPeople(s, card);
+    expect(await readPersonResolutionHints(s), isEmpty);
   });
   test('候选最多5个且去重；同姓候选必须有本句共同人物的历史上下文才排在近期交集之前', () async {
     await add('p', '王晨');
@@ -374,19 +376,7 @@ void main() {
     }
     Future<String> together(String alias) async {
       final text = '$alias和乔宁讨论资料。', card = await cards.writeCard(text);
-      fx.script.add(
-        (_) => (
-          error: null,
-          raw: extraction(
-            text,
-            [person('a', alias), person('b', '乔宁')],
-            [
-              [mention('a'), mention('b')],
-            ],
-          ),
-        ),
-      );
-      expect(await runner.runNext(), RunResult.done);
+      await publishSource(s, card, extraction(text, [person('a', alias), person('b', '乔宁')], [[mention('a'), mention('b')]]));
       return card;
     }
 
@@ -432,7 +422,7 @@ void main() {
           );
       await UndoCommands(s).undo(confirmed.commandId);
     };
-    expect(await runner.runPeopleNext(), JobRunResult.superseded);
+    expect(await resolver.runNext(), JobRunResult.superseded);
     expect((await pending(a))['state'], 'open');
     expect(await readPersonResolutionHints(s), isEmpty);
   });
@@ -466,25 +456,9 @@ void main() {
   });
   for (final hit in [true, false]) {
     test('一致确认仅按1/20抽检（命中=$hit），确认前不计正确，撤销后样本归零', () async {
-      // 挑选确定性的 UUID 替身作为输入，真实运行抽检函数，而不是让假模型伪造样本。
-      String prefix = '';
-      for (var i = 0; ; i++) {
-        prefix = 'audit$i-';
-        final cardId = '${prefix}1',
-            runId = '${prefix}4',
-            k = pendingPersonKey(cardId, '晓萌', '');
-        if (shouldAuditCalibration(cardId, k, 'person_resolve', runId) == hit) {
-          break;
-        }
-      }
-      s = assembledStore(db, s.clock, newId: sequentialIds(prefix));
-      cards = cardCommands(s);
-      people = peopleCommands(s);
-      fx = FakeExtractor();
-      decider = FakePersonDecider();
-      runner = Runner(s, fx, extractV3Schema, personDecider: decider);
+      // 重新认人换观察标识，直到（没）抽中：真实运行抽检函数，不让假模型伪造样本
       await add('p', '林晓萌');
-      final card = await publish('晓萌');
+      final card = await audited(hit);
       await process();
       expect((await readCalibrationStats(s)).total, 0);
       final p = await pending(card),
@@ -503,22 +477,8 @@ void main() {
   }
 
   test('不一致即使命中抽检也只记一条纠正，不增加random_audit，撤销一并恢复', () async {
-    String prefix = '';
-    for (var i = 0; ; i++) {
-      prefix = 'wrong-audit$i-';
-      final cardId = '${prefix}1',
-          runId = '${prefix}4',
-          k = pendingPersonKey(cardId, '晓萌', '');
-      if (shouldAuditCalibration(cardId, k, 'person_resolve', runId)) break;
-    }
-    s = assembledStore(db, s.clock, newId: sequentialIds(prefix));
-    cards = cardCommands(s);
-    people = peopleCommands(s);
-    fx = FakeExtractor();
-    decider = FakePersonDecider();
-    runner = Runner(s, fx, extractV3Schema, personDecider: decider);
     await add('p', '林晓萌');
-    final card = await publish('晓萌');
+    final card = await audited(true);
     await process();
     final p = await pending(card);
     final command = await people.confirmPerson(

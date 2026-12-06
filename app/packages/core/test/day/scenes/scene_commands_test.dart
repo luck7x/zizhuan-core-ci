@@ -10,7 +10,7 @@ import 'package:zizhuan_core/day/src/scenes/scene_read.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 
 import '../../support/sample.dart';
 

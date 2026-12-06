@@ -1,8 +1,11 @@
-// 人物对卡片变更的反应（docs/people-plan.md S2）：改正文时人物纠正的锚点跟着搬。装配里排在最前（恢复卡片时逐卡识别会重建投影，要读到搬好的纠正）。
+// 人物对卡片变更的反应（docs/extraction-retire-plan.md §7）：要不要认人（代际）、纠正的锚点、删除时待确认过期、恢复时重建。
 import '../../base/src/text/text_mapping.dart';
 import '../../cards/src/card_collaboration.dart';
+import '../../infra/src/db/confirmations.dart';
 import '../../infra/src/db/store.dart';
 import 'commands/person_overrides.dart';
+import 'projection/card_people_rebuild.dart';
+import 'projection/card_people_source.dart';
 
 class PeopleCardCollaborator extends CardCollaborator {
   PeopleCardCollaborator(this.s);
@@ -10,8 +13,30 @@ class PeopleCardCollaborator extends CardCollaborator {
 
   @override
   Future<void> apply(CardChange change, Object? prepared) async {
-    if (change.kind != CardChangeKind.editText) return;
-    await remapPersonOverrides(s, change.cardIds.single,
-        TextMapping(change.before.single['content'] as String, change.after.single['content'] as String));
+    if (change.kind == CardChangeKind.purge) return; // 随卡片外键级联删除
+    final id = change.cardIds.single;
+    switch (change.kind) {
+      case CardChangeKind.create:
+        await requestCardPeople(s, id, paused: change.saveOnly);
+      case CardChangeKind.editText:
+        await remapPersonOverrides(s, id, TextMapping(change.before.single['content'] as String, change.after.single['content'] as String));
+        await requestCardPeople(s, id); // 用户的暂停不变：选了"先只保存原文"，改几个字不会把内容发出去
+      case CardChangeKind.editInputTime:
+        await requestCardPeople(s, id);
+      case CardChangeKind.delete:
+        await expireOpenConfirmations(s, id);
+      case CardChangeKind.restore:
+        // 当前版本认过人：直接重建，过期的待确认会重新打开（原来要求的重新认人照旧有效）；没认过就重新认
+        if (!await rebuildCardPeople(s, id)) await requestCardPeople(s, id);
+      case CardChangeKind.purge:
+        break;
+    }
   }
 }
+
+/// 手动认人（记录页、失败列表）：马上认，不等到期；同时取消用户的暂停。已删除或没有这张卡时返回 false。
+Future<bool> recognizeCardPeople(Store s, String cardId) => s.tx(() async {
+      if ((await s.q('SELECT 1 FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [cardId])).isEmpty) return false;
+      await requestCardPeople(s, cardId, urgent: true, paused: false);
+      return true;
+    });

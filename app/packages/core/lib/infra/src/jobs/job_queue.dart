@@ -11,6 +11,11 @@ const backoffMs = [30000, 120000, 600000, 3600000, 21600000];
 /// 执行一个任务的结果。
 enum JobRunResult { done, waiting, retry, dead, superseded, lost }
 
+/// 启动时调用一次（打开数据库后、启动执行器前）：上次进程留下的 running 任务，执行者已经不在了，放回队列续跑，
+/// 不用等租约过期。所有种类都管。返回放回的个数。
+Future<int> requeueInterruptedJobs(Store s) =>
+    s.x("UPDATE processing_jobs SET state='queued', lease_token=NULL, lease_until_utc_ms=NULL WHERE state='running'");
+
 /// 一种任务的队列。[claim] 领到的行带 lease_token；之后的写操作都先校验令牌。
 class KindJobQueue {
   KindJobQueue(this.s, {required this.kind});

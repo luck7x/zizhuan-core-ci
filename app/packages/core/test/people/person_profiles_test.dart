@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';

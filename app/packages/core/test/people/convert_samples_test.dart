@@ -1,15 +1,17 @@
-// 用固定样本检查转换（docs/extraction-retire-plan.md §2.1 第 1 块）：把样本装进真正的 v14 库，转换结果必须与对拍通过时相同。
-// 不依赖逐卡识别的代码。E2 的升级步骤写好后，这里改成真正执行 v14 → v15 升级，再核对升级后的表。
+// 用固定样本检查 v14 → v15 升级（docs/extraction-retire-plan.md §2.1 第 1、2 块）：样本装进真正的 v14 库，执行升级，
+// 升级后的表必须与当时和逐卡识别对拍通过的结果相同；没有转换的数据逐行不变。样本怎么来的见 support/convert_samples.dart。
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
+import 'package:zizhuan_core/base/src/ids.dart';
+import 'package:zizhuan_core/infra/src/db/store.dart';
 
 import '../drift/app_db/generated/schema_v14.dart' show DatabaseAtV14;
 import '../support/convert_samples.dart';
@@ -42,7 +44,7 @@ void main() {
   });
 
   for (final MapEntry(key: name, value: sample) in samples.entries) {
-    test('样本 $name：从 v14 库转换，结果与对拍时相同', () async {
+    test('样本 $name：从 v14 升级，结果与对拍时相同，其余数据不变', () async {
       final raw = sqlite3.openInMemory();
       addTearDown(raw.close);
       final old = DatabaseAtV14(NativeDatabase.opened(raw, closeUnderlyingOnClose: false));
@@ -50,10 +52,52 @@ void main() {
       await old.close();
       expect(raw.userVersion, 14);
 
-      final db = assembledDb(NativeDatabase.opened(raw, closeUnderlyingOnClose: false));
+      final clock = FakeClock(sample['now_utc_ms'] as int);
+      final db = assembledDb(NativeDatabase.opened(raw, closeUnderlyingOnClose: false), clock: clock);
       addTearDown(db.close);
-      final s = assembledStore(db, FakeClock(sample['now_utc_ms'] as int));
-      expect(await convertedResult(s), sample['expected']);
+      final s = assembledStore(db, clock, newId: sequentialIds('check'));
+      final expected = sample['expected'] as Map;
+      expect(await upgradedTables(s, sample), {...expected}..remove('rebuilt'));
+      expect(raw.userVersion, greaterThanOrEqualTo(15));
+      expect(await s.q('PRAGMA foreign_key_check'), isEmpty);
+
+      // 没有转换的数据逐行不变；只换列名的、升级要收尾的分别核对
+      final tables = (sample['tables'] as Map).cast<String, List>();
+      Future<List<Row>> now(String table) => s.q('SELECT * FROM $table ORDER BY rowid');
+      List<Map> without(List rows, String column) => [for (final r in rows.cast<Map>()) {...r}..remove(column)];
+      for (final t in tables.keys.where((t) => !changedTables.contains(t))) {
+        expect(await now(t), tables[t], reason: t);
+      }
+      expect([for (final r in await now('card_people')) {...r, 'run_id': r['observation_id']}..remove('observation_id')],
+          tables['card_people'], reason: '人物结果逐行不变，只换了标识列的名字');
+      expect(without(await now('card_person_overrides'), 'segment_local'), without(tables['card_person_overrides']!, 'segment_local'));
+      final keys = {for (final r in tables['user_relations']!.cast<Map>()) r['relation_key']};
+      expect([for (final r in await now('user_relations')) if (keys.contains(r['relation_key'])) r], tables['user_relations']);
+      for (final t in ['milestone_people', 'milestones', 'relations', 'candidate_relations']) {
+        expect(await now(t), isEmpty, reason: t);
+      }
+      expect([for (final r in await now('processing_jobs')) if (r['kind'] == 'analyze_card') r['state']], everyElement(isIn(['done', 'dead', 'cancelled'])));
+
+      // 待确认：仍有效的带上当前代际与标识，其它打开的都过期；已处理的不动
+      final before = {for (final r in tables['pending_confirmations']!.cast<Map>()) r['id']: r};
+      final states = {for (final r in await now('card_people_state')) r['card_id']: r}, cards = {for (final r in await now('cards')) r['id']: r};
+      for (final r in await now('pending_confirmations')) {
+        final was = before[r['id']]!, state = states[r['card_id']], card = cards[r['card_id']];
+        if (was['state'] != 'open') {
+          expect(r, was);
+          continue;
+        }
+        final valid = const {'new_person', 'person_choice'}.contains(was['kind']) && state?['observation_id'] != null &&
+            was['card_revision'] == card?['revision'] && was['generation'] == card?['analysis_generation'];
+        expect(r['state'], valid ? 'open' : 'expired', reason: '${was['kind']} ${was['card_id']}');
+        if (!valid) continue;
+        expect(r['generation'], state!['generation']);
+        expect(jsonDecode(r['payload_json'] as String),
+            {...jsonDecode(was['payload_json'] as String) as Map, 'generation': state['generation'], 'observation_id': state['observation_id']});
+      }
+
+      // 升级后第一次重建：人物结果、待确认与纠正，都与当时逐卡识别重建的相同
+      expect(await rebuiltResult(s), comparableRebuild(expected['rebuilt'] as Map));
     });
   }
 }

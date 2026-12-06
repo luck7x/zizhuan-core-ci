@@ -11,30 +11,31 @@ abstract interface class GroupNamePlanner {
   Future<String?> name(List<String> summaries, List<String> threadTitles);
 }
 
+/// 一次大家在一起的经历（全天整理时间线里的一个条目）：[people] 是一起参与的人。
+typedef SharedMoment = ({String id, String title, Set<String> cards, Set<String> people});
+
+/// 两个日期（含）之间的共同经历；由装配注入 day 的实现，people 不直接依赖 day（extraction-retire-plan §6）。
+typedef SharedMoments = Future<List<SharedMoment>> Function(Store s, String from, String to);
+
 /// 给一组卡片返回它们所属的事的名字（分组起名的候选名，docs/milestones-plan.md §8）；由装配注入 time 的实现，people 不直接依赖 time。
 typedef CardTitles = Future<List<String>> Function(Store s, Set<String> cardIds);
 
 class _GroupEvidence {
   _GroupEvidence(this.members, this.summaries, this.titles);
-  final List<String> members, summaries, titles;
+  final List<String> members, summaries, titles; // summaries：共同经历的标题
   String get key => jsonEncode(members);
 }
 
-Future<List<_GroupEvidence>> _groupCandidates(Store s, String day, CardTitles? titlesOf) async {
+Future<List<_GroupEvidence>> _groupCandidates(Store s, String day, SharedMoments momentsOf, CardTitles? titlesOf) async {
   final from = plusDays(
     DateTime.parse('${day}T00:00:00Z'),
     -179,
   ).toIso8601String().substring(0, 10);
-  final rows = await s.q(
-    'SELECT DISTINCT e.event_key,e.summary,e.card_id,m.person_id FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
-    'JOIN cards c ON c.id=e.card_id JOIN people p ON p.id=m.person_id WHERE p.is_self=0 AND p.archived_utc_ms IS NULL AND p.merged_into IS NULL '
-    'AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id AND c.record_date>=? AND c.record_date<=? ORDER BY e.event_key,m.person_id',
-    [from, day],
-  );
-  final events = <String, Set<String>>{};
-  for (final row in rows) {
-    (events[row['event_key'] as String] ??= {}).add(row['person_id'] as String);
-  }
+  final known = {
+    for (final p in await s.q('SELECT id FROM people WHERE is_self=0 AND archived_utc_ms IS NULL AND merged_into IS NULL')) p['id'] as String,
+  };
+  final moments = await momentsOf(s, from, day);
+  final events = {for (final m in moments) m.id: m.people.intersection(known)};
   final groups = <String, Set<String>>{};
   for (final row in await s.q(
     'SELECT m.group_id,m.person_id FROM person_group_members m JOIN person_groups g ON g.id=m.group_id JOIN people p ON p.id=m.person_id '
@@ -72,14 +73,10 @@ Future<List<_GroupEvidence>> _groupCandidates(Store s, String day, CardTitles? t
     result.add(
       _GroupEvidence(
         clique,
-        {
-          for (final row in rows)
-            if (common.contains(row['event_key']) && row['summary'] is String)
-              row['summary'] as String,
-        }.toList(),
+        {for (final m in moments) if (common.contains(m.id) && m.title.isNotEmpty) m.title}.toList(),
         titlesOf == null
             ? const []
-            : await titlesOf(s, {for (final row in rows) if (common.contains(row['event_key'])) row['card_id'] as String}),
+            : await titlesOf(s, {for (final m in moments) if (common.contains(m.id)) ...m.cards}),
       ),
     );
   }
@@ -89,6 +86,7 @@ Future<List<_GroupEvidence>> _groupCandidates(Store s, String day, CardTitles? t
 /// 启动/回前台入口；不调用抽取模型。名字服务缺失或失败时使用“常一起的人”。
 Future<int> enqueueGroupSuggestions(
   Store s, {
+  required SharedMoments momentsOf,
   GroupNamePlanner? planner,
   String tzName = 'Asia/Shanghai',
   CardTitles? titlesOf,
@@ -112,7 +110,7 @@ Future<int> enqueueGroupSuggestions(
       key,
       'true',
     ]);
-    return (day: day, candidates: await _groupCandidates(s, day, titlesOf));
+    return (day: day, candidates: await _groupCandidates(s, day, momentsOf, titlesOf));
   });
   if (claim == null) return 0;
   final proposals = <({String members, String name})>[];
@@ -132,7 +130,7 @@ Future<int> enqueueGroupSuggestions(
   }
   return s.tx(() async {
     final current = {
-      for (final candidate in await _groupCandidates(s, claim.day, titlesOf))
+      for (final candidate in await _groupCandidates(s, claim.day, momentsOf, titlesOf))
         candidate.key,
     };
     final open =

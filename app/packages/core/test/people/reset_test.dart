@@ -1,37 +1,30 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/projection/rebuild.dart';
 
-import '../../../people/people_test.dart' show extraction, person, mention;
-import '../pipeline_test.dart' show FakeExtractor;
-import 'targets.dart';
+import '../support/people_source.dart';
+import '../support/person_targets.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../../../support/convert_check.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_rebuild.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final schema = jsonDecode(File('../../../lab/model-contract/extract_v3.schema.json').readAsStringSync()) as Map;
   late AppDb db;
   late Store s;
   late FakeClock clock;
   late CardCommands cards;
-  late CorrectionCommands corrections;
-  late FakeExtractor fx;
-  late Runner runner;
 
   setUp(() {
     db = assembledDb(NativeDatabase.memory());
@@ -39,46 +32,33 @@ void main() {
     var serial = 0;
     s = assembledStore(db, clock, newId: () => 'r${(++serial).toString().padLeft(6, '0')}');
     cards = cardCommands(s);
-    corrections = CorrectionCommands(s);
-    fx = FakeExtractor();
-    runner = Runner(s, fx, schema);
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(String text, Map raw) async {
     final c = await cards.writeCard(text);
-    fx.script.add((_) => (error: null, raw: raw));
-    expect(await runner.runNext(), RunResult.done);
+    await publishSource(s, c, raw);
     return c;
   }
   Future<String> simple() => publish('小张来了。', extraction('小张来了。', [person('p', '小张')], [[mention('p')]]));
-  Future<Row> card(String c) async => (await s.q('SELECT * FROM cards WHERE id=?', [c])).single;
-  Future<List<String>> keys(String c) async => [for (final e in await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal', [c])) e['event_key'] as String];
-  Future<List<Row>> ms(String c) => s.q('SELECT e.ordinal, m.person_id, m.pending_key AS pending_person_key, m.role, m.surface, m.source FROM card_people m JOIN events e ON e.event_key=m.evidence_key '
-      'WHERE e.card_id=? ORDER BY e.ordinal, m.surface, m.person_id', [c]);
+  Future<List<String>> keys(String c) => segmentKeys(s, c);
+  Future<List<Row>> ms(String c) => s.q('SELECT segment AS ordinal, person_id, pending_key AS pending_person_key, role, surface, source FROM card_people '
+      'WHERE card_id=? ORDER BY segment, surface, person_id', [c]);
   Future<List<Row>> ovs(String c) => s.q('SELECT * FROM card_person_overrides WHERE card_id=? ORDER BY created_utc_ms, id', [c]);
   Future<Row> pending(String c) async => (await s.q('SELECT * FROM pending_confirmations WHERE card_id=?', [c])).single;
   Future<void> addPerson(String id) => s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, '人物$id', s.now]);
   Future<void> alias(String id, String name) => s.x("INSERT INTO person_aliases (id, person_id, alias, alias_norm, source, created_utc_ms) VALUES (?, ?, ?, ?, 'user', ?)",
       [s.newId(), id, name, normalizePersonText(name), s.now]);
-  Future<String> change(String c, String sig, {String? role, String? personId, bool delete = false, List<String>? events}) async {
-    final k = await card(c);
-    return personCorrections(s).overrideMention(c, await rowTargets(s, events ?? await keys(c), sig), role: role, personId: personId, delete: delete,
-        expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
-  }
-  Future<String> add(String c, String id, String role) async {
-    final k = await card(c);
-    return personCorrections(s).addMention(c, (await keys(c)).first, id, role, expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
-  }
-  Future<String> reset(String c, String kind, String sig, {List<String>? events}) async {
-    final k = await card(c);
-    return personCorrections(s).resetOverrides(c, await rowTargets(s, events ?? await keys(c), sig),
-        expectedRevision: k['revision'] as int, expectedRunId: k['current_run_id'] as String);
-  }
-  Future<List<({String kind, String key})>> preview(String c, String kind, String sig, {List<String>? events}) async =>
-      personCorrections(s).previewReset(c, await rowTargets(s, events ?? await keys(c), sig));
-  Future<void> rebuild(String c) => s.tx(() => rebuildProjection(s, c));
+  Future<String> change(String c, String sig, {String? role, String? personId, bool delete = false, List<String>? at}) async =>
+      personCorrections(s).overrideMention(c, await rowTargets(s, at ?? await keys(c), sig),
+          role: role, personId: personId, delete: delete, expected: await versionOf(s, c));
+  Future<String> add(String c, String id, String role) async =>
+      personCorrections(s).addMention(c, (await keys(c)).first, id, role, expected: await versionOf(s, c));
+  Future<String> reset(String c, String sig, {List<String>? at, PeopleVersion? expected}) async =>
+      personCorrections(s).resetOverrides(c, await rowTargets(s, at ?? await keys(c), sig), expected: expected ?? await versionOf(s, c));
+  Future<List<({String kind, String key})>> preview(String c, String sig, {List<String>? at}) async =>
+      personCorrections(s).previewReset(c, await rowTargets(s, at ?? await keys(c), sig));
+  Future<void> rebuild(String c) => s.tx(() => rebuildCardPeople(s, c));
   Future<String> dump() async {
     final tables = await s.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB 'search_index*' AND name<>'search_dirty' ORDER BY name");
     return jsonEncode({for (final t in tables) t['name'] as String: await s.q('SELECT * FROM "${t['name']}" ORDER BY rowid')});
@@ -91,7 +71,7 @@ void main() {
   }
 
   for (final operation in ['role', 'person', 'delete', 'add']) {
-    test('reset $operation：回到 AI 结果，重识别保持，撤销 reset 还原原修改', () async {
+    test('reset $operation：回到 AI 结果，重新认人保持，撤销 reset 还原原修改', () async {
       await addPerson('P');
       await addPerson('Q');
       await alias('P', '小张');
@@ -106,24 +86,22 @@ void main() {
       }
       final corrected = await ms(c), old = (await ovs(c)).single;
       if (operation == 'delete') {
-        await unchanged(() => preview(c, 'mention', 'alias:小张'), 'not_found');
-        await unchanged(() => reset(c, 'mention', 'alias:小张'), 'not_found');
+        await unchanged(() => preview(c, 'alias:小张'), 'not_found');
+        await unchanged(() => reset(c, 'alias:小张'), 'not_found');
         await UndoCommands(s).undo(old['origin_command_id'] as String);
         expect(await ms(c), ai);
         return;
       }
       final sig = operation == 'person' ? 'person:Q' : 'person:P';
       final beforePreview = await dump();
-      expect(await preview(c, operation == 'add' ? 'mention_add' : 'mention', sig), isEmpty);
+      expect(await preview(c, sig), isEmpty);
       expect(await dump(), beforePreview);
-      final id = await reset(c, operation == 'add' ? 'mention_add' : 'mention', sig);
+      final id = await reset(c, sig);
       expect(await ms(c), ai);
       final rows = await ovs(c);
       expect(rows.first['revoked_by_command_id'], id);
       expect([rows.last['operation'], rows.last['value_json'], rows.last['origin_command_id']], ['reset', null, id]);
-      await cards.reanalyze(c);
-      fx.script.add((_) => (error: null, raw: raw));
-      expect(await runner.runNext(), RunResult.done);
+      await republishSource(s, c, raw);
       expect(await ms(c), ai);
       await UndoCommands(s).undo(id);
       expect(await ms(c), corrected);
@@ -135,8 +113,8 @@ void main() {
     final a = await simple(), b = await simple(), p = await pending(a);
     final result = await peopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
     expect((await ovs(a)).single['remap_state'], 'ok');
-    await unchanged(() => preview(a, 'mention', 'alias:小张'), 'not_found');
-    await unchanged(() => reset(a, 'mention', 'alias:小张'), 'not_found');
+    await unchanged(() => preview(a, 'alias:小张'), 'not_found');
+    await unchanged(() => reset(a, 'alias:小张'), 'not_found');
     await UndoCommands(s).undo(result.commandId);
     expect((await ms(a)).single['person_id'], isNull);
     expect((await ms(b)).single['person_id'], isNull);
@@ -161,8 +139,8 @@ void main() {
     expect(await s.q('SELECT id FROM pending_confirmations WHERE card_id=?', [b]), isEmpty);
     final beforeOther = await s.q("SELECT * FROM person_aliases WHERE id IN ('oldAlias','otherAlias') ORDER BY id");
     final beforeEffects = [await s.q("SELECT * FROM person_aliases WHERE id='alias'"), await s.q('SELECT * FROM rejection_rules'), await s.q('SELECT * FROM user_relations')];
-    expect(await preview(a, 'mention', 'person:P'), [(kind: 'not_a_person', key: '小李'), (kind: 'person_alias', key: '小张'), (kind: 'user_relation', key: 'relation')]);
-    final id = await reset(a, 'mention', 'person:P');
+    expect(await preview(a, 'person:P'), [(kind: 'not_a_person', key: '小李'), (kind: 'person_alias', key: '小张'), (kind: 'user_relation', key: 'relation')]);
+    final id = await reset(a, 'person:P');
     expect((await ms(b)).single['person_id'], isNull);
     expect((await pending(b))['state'], 'open');
     expect((await s.q("SELECT revoked_by_command_id FROM person_aliases WHERE id='alias'")).single['revoked_by_command_id'], id);
@@ -179,7 +157,7 @@ void main() {
     await add(c, 'P', 'mentioned');
     await change(c, 'person:P', role: 'participant');
     final corrected = await ms(c), old = await ovs(c);
-    final id = await reset(c, 'mention_add', 'person:P');
+    final id = await reset(c, 'person:P');
     expect(await ms(c), isEmpty);
     for (final row in old) {
       expect((await s.q('SELECT revoked_by_command_id FROM card_person_overrides WHERE id=?', [row['id']])).single['revoked_by_command_id'], id);
@@ -195,7 +173,7 @@ void main() {
     final p = await pending(c);
     final confirmation = await peopleCommands(s).confirmPerson(p['id'] as String, const ExistingPerson('P', remember: false), generation: 1);
     final binding = await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [confirmation.commandId]);
-    await reset(c, 'mention', 'person:P');
+    await reset(c, 'person:P');
     expect((await ms(c)).single['person_id'], 'P');
     expect((await ms(c)).single['role'], 'mentioned');
     expect(await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [confirmation.commandId]), binding);
@@ -208,7 +186,7 @@ void main() {
     await change(c, 'person:A', role: 'participant');
     await s.x("UPDATE people SET merged_into='B' WHERE id='A'");
     await rebuild(c);
-    await reset(c, 'mention', 'person:B');
+    await reset(c, 'person:B');
     expect((await ms(c)).single['person_id'], 'B');
     expect((await ms(c)).single['role'], 'mentioned');
   });
@@ -220,7 +198,7 @@ void main() {
       final signature = adding ? 'person:P' : 'alias:小张';
       if (adding) { await add(c, 'P', 'mentioned'); } else { await change(c, signature, role: 'participant'); }
       final corrected = await ms(c);
-      final resetId = await reset(c, adding ? 'mention_add' : 'mention', signature);
+      final resetId = await reset(c, signature);
       final later = adding ? await add(c, 'P', 'participant') : await change(c, signature, role: 'mentioned');
       if (adding) {
         final undoId = await UndoCommands(s).undo(resetId);
@@ -242,7 +220,7 @@ void main() {
     await addPerson('Q');
     final c = await simple(), signature = 'alias:小张';
     await change(c, signature, role: 'participant');
-    final id = await reset(c, 'mention', signature);
+    final id = await reset(c, signature);
     await add(c, 'Q', 'mentioned');
     final marker = (await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [id])).single;
     expect(marker['revoked_utc_ms'], isNull);
@@ -251,13 +229,13 @@ void main() {
     expect((await ms(c)).singleWhere((m) => m['person_id'] == 'Q')['role'], 'mentioned');
   });
 
-  test('批量 reset：一条日志、每事件一条 marker，一次撤销恢复两个事件', () async {
+  test('批量 reset：一条日志、每段一条 marker，一次撤销恢复两段', () async {
     const text = '小张来了。小张走了。';
     final c = await publish(text, extraction(text, [person('p', '小张')], [[mention('p')], [mention('p')]]));
     final sig = 'alias:小张';
     await change(c, sig, role: 'participant');
     final corrected = await ms(c);
-    final id = await reset(c, 'mention', sig);
+    final id = await reset(c, sig);
     expect((await ms(c)).map((m) => m['role']), ['mentioned', 'mentioned']);
     expect(await s.q('SELECT id FROM card_person_overrides WHERE origin_command_id=?', [id]), hasLength(2));
     expect((await s.q('SELECT kind FROM command_log WHERE id=?', [id])).single['kind'], 'resetOverrides');
@@ -273,7 +251,7 @@ void main() {
     final second = (await keys(c)).last;
     await db.customStatement("CREATE TRIGGER fail_reset BEFORE INSERT ON card_person_overrides WHEN NEW.operation='reset' AND NEW.event_key='$second' BEGIN SELECT RAISE(ABORT, 'reset failed'); END");
     final before = await dump();
-    await expectLater(reset(c, 'mention', sig), throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('reset failed'))));
+    await expectLater(reset(c, sig), throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('reset failed'))));
     expect(await dump(), before);
   });
 
@@ -284,7 +262,7 @@ void main() {
     await s.x("UPDATE card_person_overrides SET remap_state='needs_review' WHERE card_id=?", [c]);
     await rebuild(c);
     final before = await ovs(c), ids = [for (final o in before) o['id'] as String];
-    final id = await corrections.discardOverride(c, ids);
+    final id = await personCorrections(s).discardOverride(c, ids);
     expect(await s.q("SELECT id FROM card_person_overrides WHERE card_id=? AND revoked_utc_ms IS NULL AND remap_state='needs_review'", [c]), isEmpty);
     for (final o in await ovs(c)) { expect(o['revoked_by_command_id'], id); }
     expect((await s.q('SELECT kind FROM command_log WHERE id=?', [id])).single['kind'], 'discardOverride');
@@ -298,7 +276,7 @@ void main() {
     await s.x("UPDATE card_person_overrides SET remap_state='orphaned' WHERE card_id=?", [c]);
     await CommandJournal(s).insertOwned('rejection_rules', source, {'id': 'side', 'kind': 'not_a_person', 'rule_key': '其它', 'rejected_utc_ms': s.now});
     final before = await s.q('SELECT * FROM rejection_rules'), row = (await ovs(c)).single;
-    final id = await corrections.discardOverride(c, [row['id'] as String]);
+    final id = await personCorrections(s).discardOverride(c, [row['id'] as String]);
     expect(await s.q('SELECT * FROM rejection_rules'), before);
     await UndoCommands(s).undo(id);
     expect((await ovs(c)).single, row);
@@ -310,7 +288,7 @@ void main() {
     await cards.editCard(c, '天气好。', expectedRevision: 1);
     final o = (await ovs(c)).single;
     expect(o['remap_state'], 'needs_review');
-    final id = await corrections.discardOverride(c, [o['id'] as String]);
+    final id = await personCorrections(s).discardOverride(c, [o['id'] as String]);
     expect((await ovs(c)).single['revoked_by_command_id'], id);
   });
 
@@ -319,14 +297,14 @@ void main() {
     await change(a, 'alias:小张', role: 'participant');
     await change(b, 'alias:小张', role: 'participant');
     final aid = (await ovs(a)).single['id'] as String, bid = (await ovs(b)).single['id'] as String;
-    await unchanged(() => corrections.discardOverride(a, []), 'not_found');
-    await unchanged(() => corrections.discardOverride(a, [aid, 'missing']), 'stale');
-    await unchanged(() => corrections.discardOverride(a, [aid, bid]), 'stale');
-    await corrections.discardOverride(a, [aid]);
-    await unchanged(() => corrections.discardOverride(a, [aid]), 'stale');
-    await unchanged(() => corrections.discardOverride('missing', [bid]), 'stale');
+    await unchanged(() => personCorrections(s).discardOverride(a, []), 'not_found');
+    await unchanged(() => personCorrections(s).discardOverride(a, [aid, 'missing']), 'stale');
+    await unchanged(() => personCorrections(s).discardOverride(a, [aid, bid]), 'stale');
+    await personCorrections(s).discardOverride(a, [aid]);
+    await unchanged(() => personCorrections(s).discardOverride(a, [aid]), 'stale');
+    await unchanged(() => personCorrections(s).discardOverride('missing', [bid]), 'stale');
     await cards.deleteCard(b);
-    await unchanged(() => corrections.discardOverride(b, [bid]), 'stale');
+    await unchanged(() => personCorrections(s).discardOverride(b, [bid]), 'stale');
   });
 
   test('批量丢弃第二条 SQL 失败时，第一条标记与日志也回滚', () async {
@@ -336,53 +314,53 @@ void main() {
     final ids = [for (final o in await ovs(c)) o['id'] as String];
     await db.customStatement("CREATE TRIGGER fail_discard BEFORE UPDATE OF revoked_utc_ms ON card_person_overrides WHEN OLD.id='${ids[1]}' BEGIN SELECT RAISE(ABORT, 'discard failed'); END");
     final before = await dump();
-    await expectLater(corrections.discardOverride(c, ids), throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('discard failed'))));
+    await expectLater(personCorrections(s).discardOverride(c, ids), throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('discard failed'))));
     expect(await dump(), before);
   });
 
   test('preview 不更新临时 needs_review，reset 拒绝路径也完全不写库', () async {
     const text = '小张来了。天气好。';
     final c = await publish(text, extraction(text, [person('p', '小张')], [[mention('p')], []]));
-    final sig = 'alias:小张', events = await keys(c), k = await card(c);
-    await change(c, sig, events: [events.first], role: 'participant');
-    // 人工层的行必须有锚点（v7）：用第一件事的范围，定位到的段与原来按事件键找到的相同
+    final sig = 'alias:小张', all = await keys(c), now = await versionOf(s, c);
+    await change(c, sig, at: [all.first], role: 'participant');
+    // 人工层的行必须有锚点（v7）：用第一段的范围
     await s.x("INSERT INTO card_person_overrides (id, card_id, base_revision, target_kind, event_key, anchor_start, anchor_end, anchor_text, anchor_before, anchor_after, target_signature, operation, value_json, created_utc_ms) "
-        "VALUES ('unmatched', ?, 1, 'mention', ?, 0, 5, '小张来了。', '', '天气好。', 'pending:missing', 'set', '{\"role\":\"participant\"}', ?)", [c, events.first, s.now]);
+        "VALUES ('unmatched', ?, 1, 'mention', ?, 0, 5, '小张来了。', '', '天气好。', 'pending:missing', 'set', '{\"role\":\"participant\"}', ?)", [c, all.first, s.now]);
     final before = await dump();
-    expect(await preview(c, 'mention', sig, events: [events.first]), isEmpty);
+    expect(await preview(c, sig, at: [all.first]), isEmpty);
     expect(await dump(), before);
-    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: 'invalid')], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
-    await unchanged(() => personCorrections(s).resetOverrides(c, [], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
-    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: '')], expectedRevision: 1, expectedRunId: k['current_run_id'] as String), 'not_found');
-    await unchanged(() => reset(c, 'mention', sig, events: events), 'not_found');
-    await unchanged(() => reset(c, 'mention', 'pending:missing'), 'not_found');
-    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: sig)], expectedRevision: 2, expectedRunId: k['current_run_id'] as String), 'stale');
-    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: events.first, selector: sig)], expectedRevision: 1, expectedRunId: 'old'), 'stale');
-    await unchanged(() => personCorrections(s).previewReset('missing', [(eventKey: events.first, selector: sig)]), 'not_found');
-    await unchanged(() => personCorrections(s).previewReset(c, [for (final e in events) (eventKey: e, selector: sig)]), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: all.first, selector: 'invalid')], expected: now), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [], expected: now), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: all.first, selector: '')], expected: now), 'not_found');
+    await unchanged(() => reset(c, sig, at: all), 'not_found');
+    await unchanged(() => reset(c, 'pending:missing'), 'not_found');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: all.first, selector: sig)], expected: (revision: 2, observationId: now.observationId, generation: 1)), 'stale');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: all.first, selector: sig)], expected: (revision: 1, observationId: 'old', generation: 1)), 'stale');
+    await unchanged(() => personCorrections(s).resetOverrides(c, [(eventKey: all.first, selector: sig)], expected: (revision: 1, observationId: now.observationId, generation: 2)), 'stale');
+    await unchanged(() => personCorrections(s).previewReset('missing', [(eventKey: all.first, selector: sig)]), 'not_found');
+    await unchanged(() => personCorrections(s).previewReset(c, [for (final e in all) (eventKey: e, selector: sig)]), 'not_found');
     await cards.deleteCard(c);
-    await unchanged(() => reset(c, 'mention', sig), 'stale');
-    await unchanged(() => preview(c, 'mention', sig), 'stale');
+    await unchanged(() => reset(c, sig, expected: now), 'stale');
+    await unchanged(() => preview(c, sig), 'stale');
   });
 
   for (final stillPresent in [true, false]) {
-    test('第 8 轮：旧轮次重建的 gen2 open 在新轮次发布时${stillPresent ? '同 ID 更新 payload' : '同 ID 过期'}', () async {
+    test('第 8 轮：要求重新认人后重开的待确认，在新结果发布时${stillPresent ? '同 ID 更新 payload' : '同 ID 过期'}', () async {
       const text = '开场。小张来了。';
       final c = await publish(text, extraction(text, [person('p', '小张')], [[], [mention('p')]]));
       final original = await pending(c);
-      await cards.reanalyze(c);
+      await recognizeCardPeople(s, c);
       await rebuild(c);
       final reopened = await pending(c);
       expect([reopened['id'], reopened['state'], reopened['generation']], [original['id'], 'open', 2]);
-      expect((await s.q('SELECT generation FROM analysis_runs WHERE id=(SELECT current_run_id FROM cards WHERE id=?)', [c])).single['generation'], 1);
+      expect((await cardPeopleState(s, c))!['observed_generation'], 1);
       final raw = extraction(text, stillPresent ? [person('p', '小张')] : [], [[], stillPresent ? [mention('p')] : []]);
       if (stillPresent) {
         raw['segments'] = [{'text': text}];
         raw['events'] = [{...((raw['events'] as List)[1] as Map), 'segment': 0}];
       }
       clock.advance(const Duration(seconds: 5));
-      fx.script.add((_) => (error: null, raw: raw));
-      expect(await runner.runNext(), RunResult.done);
+      await publishSource(s, c, raw);
       final updated = await pending(c);
       expect([updated['id'], updated['created_utc_ms'], updated['generation']], [original['id'], original['created_utc_ms'], 2]);
       if (stillPresent) {

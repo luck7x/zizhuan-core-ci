@@ -126,6 +126,22 @@ Future<List<EffectiveScene>> readEffectiveScenes(Store s, String date, {bool inc
   return out;
 }
 
+/// 两个日期（含）之间大家在一起的时间线条目，给分组建议用（由装配注入 people，extraction-retire-plan §6）。
+/// 只算当前有效、没隐藏、内容没改过、出处卡片都还在这一天的条目；只取一起参与（with）且已确认的人。同一条目只算一次。
+Future<List<({String id, String title, Set<String> cards, Set<String> people})>> readSharedScenes(Store s, String from, String to) async {
+  final gone = {
+    for (final r in await s.q('SELECT DISTINCT x.scene_id FROM day_scene_sources x JOIN day_scenes d ON d.id = x.scene_id JOIN cards c ON c.id = x.card_id '
+        'WHERE d.logical_date>=? AND d.logical_date<=? AND (c.deleted_utc_ms IS NOT NULL OR c.record_date<>d.logical_date)', [from, to]))
+      r['scene_id'],
+  };
+  return [
+    for (final d in await s.q("SELECT DISTINCT logical_date FROM day_scenes WHERE state='active' AND kind='timeline' AND logical_date>=? AND logical_date<=? ORDER BY logical_date", [from, to]))
+      for (final scene in await readEffectiveScenes(s, d['logical_date'] as String))
+        if (scene.kind == 'timeline' && !scene.stale && !gone.contains(scene.id))
+          (id: scene.id, title: scene.title, cards: scene.cardIds.toSet(), people: {for (final p in scene.people) if (p.role == 'with') ?p.personId}),
+  ];
+}
+
 /// 人物页：这个人在哪些日子的有效条目里（先算有效条目再过滤）。候选日子 = 他在 card_people 出现过的日子 ∪ 人工把他写进条目的日子。
 Future<List<({String date, EffectiveScene scene, String role})>> readPersonScenes(Store s, String personId) async {
   final seen = await s.q('SELECT DISTINCT c.record_date, m.person_id FROM card_people m JOIN cards c ON c.id = m.card_id '

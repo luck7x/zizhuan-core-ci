@@ -10,7 +10,6 @@ import 'package:zizhuan_core/day/src/ai/day_summary_v1_assets.dart';
 import 'package:zizhuan_core/day/src/ai/day_summary_v2_assets.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/model_extractor.dart';
 import 'package:zizhuan_core/base/src/clauses.dart';
 import 'package:zizhuan_core/base/src/time_rules.dart' show dayClockMinutes;
 import 'package:zizhuan_core/day/src/day_summary_check.dart';
@@ -22,7 +21,7 @@ const _trap = '晚上 6 点和阿杰去吃火锅，吃到 7.40 左右。然后�
     '只好去便利店买了饮料，在路边聊到 9 点多。阿杰说他月底要搬去杭州，我说到时候帮他搬。回来洗了个澡就躺下了。';
 
 /// 一张卡（上海 11/12 22:40 写）的快照。
-DayInput _input(String text, {List<DayFix> fixes = const []}) {
+DayInput _input(String text) {
   final input = DateTime.parse('2026-11-12T22:40:00+08:00').millisecondsSinceEpoch;
   return DayInput('2026-11-12', 'h', [
     DayCard(key: 'c1', id: 'card1', revision: 1, text: text, tz: 'Asia/Shanghai', boundaryMin: 240, inputUtcMs: input),
@@ -30,7 +29,7 @@ DayInput _input(String text, {List<DayFix> fixes = const []}) {
     for (final (i, (a, b)) in splitClauses(text).indexed) DayClause('c1.${i + 1}', 'c1', a, b, text.substring(a, b)),
   ], const [
     DayPerson('P1', '阿杰', null, [{'card': 'card1', 'pending': 'k1', 'surface': '阿杰'}]),
-  ], fixes: fixes);
+  ]);
 }
 
 Map _scene(String title, List<String> src, {String slot = '晚上', String basis = 'stated', String start = '', String end = ''}) => {
@@ -115,12 +114,6 @@ void main() {
     const text = '晚上买了 2.50 元的水，在操场散步。';
     final a = buildDayItems(_out([_scene('买水', ['c1.1'], start: '2.50')]), _input(text), model: 'm');
     expect((a['timeline'] as List).single['time'], {'start_text': '2.50'});
-    final one = _input(_trap, fixes: [const DayFix('c1', 0, 10, 18 * 60 + 30, 20 * 60)]);
-    final b = buildDayItems(_out([_scene('和阿杰吃火锅', ['c1.1'], start: '晚上 6 点')]), one, model: 'm');
-    expect((b['timeline'] as List).single['time'], {'start': 18 * 60 + 30, 'end': 20 * 60, 'fixed': true});
-    final two = _input(_trap, fixes: [const DayFix('c1', 0, 5, 1, 2), const DayFix('c1', 5, 10, 3, 4)]);
-    final c = buildDayItems(_out([_scene('和阿杰吃火锅', ['c1.1'])]), two, model: 'm');
-    expect((c['timeline'] as List).single['time'], {'see_card': true});
   });
 
   group('请求', () {
@@ -182,11 +175,5 @@ void main() {
       expect([http.calls.length, (c.items!['others'] as List).length], [2, 1]);
     });
 
-    test('卡片识别的请求体不变：2048、reasoning_effort none', () async {
-      http.outcome = ok({'ok': true});
-      await ModelExtractor(http, cfg, key: 'secret').extract('今天很好。', '2026-11-12T22:40:00+08:00');
-      final body = http.calls.single.body as Map;
-      expect([body['max_tokens'], body['reasoning_effort']], [2048, 'none']);
-    });
   });
 }

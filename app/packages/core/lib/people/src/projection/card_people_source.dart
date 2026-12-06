@@ -1,11 +1,21 @@
-// 卡级人物来源的读写与认人状态（docs/extraction-retire-plan.md §3.2、§4）。表归 people；E2 起由人物宿主、卡片协作者和按天认人使用。
+// 卡级人物来源的读写与认人状态（docs/extraction-retire-plan.md §3.2、§4）。表归 people；求值、重建、命令、卡片协作者和按天认人都用这里。
 // 都在调用方的事务里执行。
 import 'dart:convert';
 
 import '../../../infra/src/db/store.dart';
-import '../card_people_host.dart' show CardPeopleSource;
+import '../domain/day_people_check.dart';
 import '../domain/identity.dart';
 import 'person_input.dart';
+
+/// 认人来源的内容。证据键、段范围（卡片原文坐标）与 [input] 的段按段序一一对应。
+typedef CardPeopleContent = ({CardPersonInput input, List<String> evidenceKeys, List<(int, int)> segments});
+
+/// 打开面板时看到的卡片版本、观察标识与代际；命令执行时三样都要还是它，否则拒绝（stale）。
+typedef PeopleVersion = ({int revision, String observationId, int generation});
+
+/// 一张卡当前有效的认人来源。求值（选目标、恢复预览）、重建、命令核对都从同一份取，不会各读各的。
+/// [wholeCard] = 整卡一段（按天认人）：启用绑定延续，只针对一段的旧纠正不套用。老卡是升级时的有效切段。
+typedef CardPeopleSource = ({CardPeopleContent content, PeopleVersion version, bool wholeCard});
 
 /// 同一代际失败满这么多次就不再自动认（改正文或手动重试后重新计）。
 const maxPeopleFailures = 3;
@@ -20,8 +30,15 @@ const peopleGivenUpSql = 'st.failed_generation IS st.generation AND (st.failures
 Future<Row?> cardPeopleState(Store s, String cardId) async =>
     (await s.q('SELECT * FROM card_people_state WHERE card_id=?', [cardId])).firstOrNull;
 
-/// 整卡替换认人来源。[segments] 是卡片坐标的段范围，[evidenceKeys] 与它一一对应。
-Future<void> writeCardPeopleSource(Store s, String cardId, CardPeopleSource source) async {
+/// 一张卡的认人输出（name / note / role）→ 来源内容：核对原文、算好位置，整卡一段。按天认人、示例数据和测试都用它。
+CardPeopleContent dayPeopleContent(String cardId, String text, List<Map> raw) => (
+      input: dayPeopleInput(text, resolveDayPeople(text, raw).people),
+      evidenceKeys: ['card:$cardId'],
+      segments: [(0, text.length)],
+    );
+
+/// 整卡替换认人来源。
+Future<void> writeCardPeopleContent(Store s, String cardId, CardPeopleContent source) async {
   if (source.segments.length != source.evidenceKeys.length || source.segments.length != source.input.segmentTexts.length) {
     throw ArgumentError('段范围、证据标识与段原文的个数不一致');
   }
@@ -42,8 +59,21 @@ Future<void> writeCardPeopleSource(Store s, String cardId, CardPeopleSource sour
   }
 }
 
-/// 读回认人来源。[content] 是观察对应的那个版本的正文；没有段（没认过）返回 null。
-Future<CardPeopleSource?> readCardPeopleSource(Store s, String cardId, String content) async {
+/// 卡片 [card]（cards 的当前行）现在有效的认人来源：没删，而且观察就是当前版本的；否则返回 null。
+Future<CardPeopleSource?> currentCardPeople(Store s, Row card) async {
+  final id = card['id'] as String, revision = card['revision'] as int, st = await cardPeopleState(s, id);
+  if (card['deleted_utc_ms'] != null || st == null || st['observation_id'] == null || st['card_revision'] != revision) return null;
+  final content = await readCardPeopleContent(s, id, card['content'] as String);
+  if (content == null) return null;
+  return (
+    content: content,
+    version: (revision: revision, observationId: st['observation_id'] as String, generation: st['generation'] as int),
+    wholeCard: st['source'] == 'day_people',
+  );
+}
+
+/// 读回认人来源的内容。[content] 是观察对应的那个版本的正文；没有段（没认过）返回 null。
+Future<CardPeopleContent?> readCardPeopleContent(Store s, String cardId, String content) async {
   final segments = await s.q('SELECT segment_start, segment_end, evidence_key FROM card_person_segments WHERE card_id=? ORDER BY segment', [cardId]);
   if (segments.isEmpty) return null;
   final spans = [for (final r in segments) (r['segment_start'] as int, r['segment_end'] as int)];
@@ -75,20 +105,11 @@ Future<void> requestCardPeople(Store s, String cardId, {bool urgent = false, boo
       [cardId, urgent ? 0 : s.now, (paused ?? false) ? 1 : 0, paused == null ? null : (paused ? 1 : 0)],
     );
 
-/// 从回收站恢复时，旧观察仍是卡片当前版本就直接复用，并记为已满足当前代际。返回 true = 复用了（调用方接着重建）。
-Future<bool> reuseCardPeople(Store s, String cardId) async =>
-    await s.x(
-      'UPDATE card_people_state SET observed_generation=generation WHERE card_id=? AND observation_id IS NOT NULL '
-      'AND card_revision=(SELECT revision FROM cards WHERE id=?)',
-      [cardId, cardId],
-    ) ==
-    1;
-
 /// 发布一次认人：换掉来源，写新的观察标识，清掉失败记录。调用方已核对卡片没删、[revision] 与 [generation] 都还是当前值、没暂停，
 /// 并接着重建这张卡的人物结果。返回新的观察标识。
 Future<String> publishCardPeople(Store s, String cardId,
-    {required CardPeopleSource source, required int revision, required int generation, required String from}) async {
-  await writeCardPeopleSource(s, cardId, source);
+    {required CardPeopleContent source, required int revision, required int generation, required String from}) async {
+  await writeCardPeopleContent(s, cardId, source);
   final id = s.newId();
   final n = await s.x(
     'UPDATE card_people_state SET observation_id=?, card_revision=?, source=?, observed_generation=?, observed_utc_ms=?, '

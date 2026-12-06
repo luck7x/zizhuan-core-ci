@@ -1,11 +1,13 @@
 import '../../../infra/src/db/schema.drift';
 
 -- v4：AI 建议不进入 user_overrides，不绑定人物，也不写拒绝规则。
+-- v15：source_run_id 改成不带外键的 observation_id，加 generation。只有两个都与这张卡的当前状态相同才能用：同一份正文重新认人后指纹可能不变。
 CREATE TABLE person_resolution_suggestions (
   id TEXT PRIMARY KEY,
   card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   pending_key TEXT NOT NULL,
-  source_run_id TEXT NOT NULL REFERENCES analysis_runs(id) ON DELETE CASCADE,
+  observation_id TEXT NOT NULL,
+  generation INTEGER NOT NULL,
   context_hash TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('preselect','fold')),
   person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
@@ -15,6 +17,6 @@ CREATE TABLE person_resolution_suggestions (
   model TEXT NOT NULL,
   created_utc_ms INTEGER NOT NULL,
   CHECK ((kind='preselect') = (person_id IS NOT NULL)),
-  UNIQUE (pending_key,source_run_id,context_hash)
+  UNIQUE (pending_key,observation_id,generation,context_hash)
 );
 CREATE INDEX person_resolution_lookup ON person_resolution_suggestions(pending_key,context_hash,created_utc_ms);

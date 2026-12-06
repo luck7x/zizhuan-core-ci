@@ -1,5 +1,6 @@
 import 'tokenizer.dart';
 import '../../infra/src/db/store.dart';
+import '../../people/src/read/current_people.dart';
 import '../../time/src/read/big_events.dart' show searchBigEvents;
 import 'search_index_store.dart' show searchKinds, refreshSearchIndex;
 
@@ -25,7 +26,7 @@ typedef SearchCard = ({
   double score,
 });
 
-/// 三组均按相关度升序。卡片含原文 / 事件摘要命中，以及提到命中人物的卡片。
+/// 三组均按相关度升序。卡片含原文命中，以及提到命中人物的卡片。
 /// 日期和偏移保留数据库语义，由界面按 recordDate / inputOffsetMin 显示。
 class SearchResults {
   const SearchResults({
@@ -112,10 +113,7 @@ Future<SearchResults> searchAll(Store s, String query) => s.tx(() async {
       score: hit.score,
     ));
     for (final row in await s.q(
-      'SELECT DISTINCT e.card_id FROM card_people m '
-      'JOIN events e ON e.event_key=m.evidence_key JOIN cards c ON c.id=e.card_id '
-      'WHERE m.person_id=? AND c.deleted_utc_ms IS NULL AND e.source_revision=c.revision '
-      'AND e.source_run_id=c.current_run_id',
+      'SELECT DISTINCT m.card_id FROM $currentPeopleSql WHERE m.person_id=?',
       [hit.id],
     )) {
       scoreCard(row['card_id'] as String, hit.score);
@@ -123,12 +121,6 @@ Future<SearchResults> searchAll(Store s, String query) => s.tx(() async {
   }
   for (final hit in await searchIndex(s, query, kinds: {'card'}, limit: 200)) {
     scoreCard(hit.id, hit.score);
-  }
-  for (final hit in await searchIndex(s, query, kinds: {'event'}, limit: 200)) {
-    final rows = await s.q('SELECT card_id FROM events WHERE event_key=?', [
-      hit.id,
-    ]);
-    if (rows.isNotEmpty) scoreCard(rows.single['card_id'] as String, hit.score);
   }
   final ordered = cardScores.keys.toList()
     ..sort((a, b) {

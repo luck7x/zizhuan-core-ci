@@ -5,7 +5,7 @@ import 'package:drift/drift.dart';
 
 import 'tokenizer.dart';
 
-const searchKinds = {'card', 'event', 'person'}; // 大事不进索引，按名字和说明直接查表
+const searchKinds = {'card', 'person'}; // 大事不进索引，按名字和说明直接查表；事件文档 v15 起没有了
 const searchIndexVersion = 'bigrams_nfkc_v1';
 const searchIndexVersionSetting = 'search_index_version';
 
@@ -44,18 +44,6 @@ Future<_Document?> _document(
       return rows.isEmpty
           ? null
           : (title: '', body: rows.single['content'] as String);
-    case 'event':
-      final rows = await _query(
-        db,
-        'SELECT e.summary FROM events e JOIN cards c ON c.id=e.card_id '
-        'JOIN event_identities i ON i.event_key=e.event_key '
-        "WHERE e.event_key=? AND i.state='active' AND c.deleted_utc_ms IS NULL "
-        'AND e.source_revision=c.revision AND e.source_run_id=c.current_run_id',
-        [id],
-      );
-      return rows.isEmpty
-          ? null
-          : (title: rows.single['summary'] as String? ?? '', body: '');
     case 'person':
       final rows = await _query(
         db,
@@ -72,6 +60,8 @@ Future<_Document?> _document(
         title: rows.single['display_name'] as String,
         body: aliases.map((r) => r['alias'] as String).join('\n'),
       );
+    case 'event' || 'thread': // 已退役：万一还有残留的脏项，只清掉索引。抛错会让之后每一次提交都失败
+      return null;
     default:
       throw ArgumentError.value(kind, 'kind');
   }
@@ -151,7 +141,6 @@ Future<void> rebuildSearchIndex(GeneratedDatabase db) async {
   await _write(db, 'search_dirty', 'DELETE FROM search_dirty', []);
   for (final (kind, table, key) in [
     ('card', 'cards', 'id'),
-    ('event', 'events', 'event_key'),
     ('person', 'people', 'id'),
   ]) {
     await _write(

@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
-import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
@@ -13,28 +11,24 @@ import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/people/src/domain/generic_terms.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/queue.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/validate.dart';
-import 'package:zizhuan_core/legacy/extraction/src/projection/rebuild.dart';
+import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
+import 'package:zizhuan_core/people/src/projection/card_people_rebuild.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
-import 'people_test.dart' show extraction, person, mention;
+import '../support/people_source.dart';
+import 'day_people_runner_test.dart' show FakePeople;
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final schema = jsonDecode(File('../../../lab/model-contract/extract_v3.schema.json').readAsStringSync()) as Map;
   late AppDb db;
   late Store s;
   late FakeClock clock;
   late CardCommands cards;
   late PeopleCommands people;
-  late FakeExtractor fx;
-  late Runner runner;
 
   setUp(() {
     db = assembledDb(NativeDatabase.memory());
@@ -42,19 +36,15 @@ void main() {
     s = assembledStore(db, clock, newId: sequentialIds('n'));
     cards = cardCommands(s);
     people = peopleCommands(s);
-    fx = FakeExtractor();
-    runner = Runner(s, fx, schema);
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(String alias, {String? context}) async {
     final text = context == null ? '$alias来了。' : '$alias和$context聊天。';
     final c = await cards.writeCard(text);
-    fx.script.add((_) => (error: null, raw: extraction(text,
+    await publishSource(s, c, extraction(text,
         [person('p', alias), if (context != null) person('x', context)],
-        [[mention('p'), if (context != null) mention('x')]])));
-    expect(await runner.runNext(), RunResult.done);
+        [[mention('p'), if (context != null) mention('x')]]));
     return c;
   }
 
@@ -62,7 +52,8 @@ void main() {
     final rows = await s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY rowid', [card]);
     return alias == null ? rows.single : rows.singleWhere((r) => (jsonDecode(r['payload_json'] as String) as Map)['alias'] == alias);
   }
-  Future<List<Row>> mentions(String card) => s.q('SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=? ORDER BY e.ordinal, m.surface', [card]);
+  Future<List<Row>> mentions(String card) => s.q('SELECT id, evidence_key, person_id, pending_key AS pending_person_key, role, surface, descriptor, source, selectors '
+      'FROM card_people WHERE card_id=? ORDER BY rowid', [card]);
   Future<String?> confirm(String card, PersonChoice choice, {String? alias}) async {
     final p = await pending(card, alias: alias);
     return (await people.confirmPerson(p['id'] as String, choice, generation: p['generation'] as int)).personId;
@@ -86,22 +77,17 @@ void main() {
     await expectLater(action(), rejected(reason));
     expect(await dump(), before);
   }
-  Future<void> reanalyze(String card, String alias) async {
-    await cards.reanalyze(card);
-    final text = '$alias来了。';
-    fx.script.add((_) => (error: null, raw: extraction(text, [person('p', alias)], [[mention('p')]])));
-    expect(await runner.runNext(), RunResult.done);
-  }
+  Map raw(String alias) => extraction('$alias来了。', [person('p', alias)], [[mention('p')]]);
 
-  Future<void> failedReanalysis(String card) async {
-    final current = (await s.q('SELECT current_run_id FROM cards WHERE id=?', [card])).single['current_run_id'];
-    await cards.reanalyze(card);
-    fx.fail(ProviderErrorKind.badRequest);
-    expect(await runner.runNext(), RunResult.dead);
-    expect((await s.q('SELECT state, generation FROM processing_jobs WHERE subject_id=? ORDER BY rowid DESC LIMIT 1', [card])).single, {'state': 'dead', 'generation': 2});
-    expect((await s.q('SELECT current_run_id, analysis_generation, analysis_state FROM cards WHERE id=?', [card])).single,
-        {'current_run_id': current, 'analysis_generation': 2, 'analysis_state': 'failed'});
-    expect((await s.q('SELECT generation FROM analysis_runs WHERE id=?', [current])).single['generation'], 1);
+  /// 手动重新认人失败满 3 次：要的代际到了 2，当前结果仍是代际 1 的那次观察。
+  Future<void> failedRecognition(String card) async {
+    final before = await versionOf(s, card);
+    await recognizeCardPeople(s, card);
+    for (var i = 0; i < maxPeopleFailures; i++) {
+      await s.tx(() => failCardPeople(s, card, generation: 2, error: 'missing'));
+    }
+    expect((await cardPeopleState(s, card))!, allOf(containsPair('failures', maxPeopleFailures), containsPair('observed_generation', 1)));
+    expect(await versionOf(s, card), (revision: before.revision, observationId: before.observationId, generation: 2));
   }
 
   test('06 §6.2 v1.5 泛称判定表', () {
@@ -150,7 +136,6 @@ void main() {
     expect(await s.q("SELECT * FROM pending_confirmations WHERE state='open'"), isEmpty);
     expect(command, allOf(containsPair('kind', 'confirmPerson'), containsPair('card_id', a), containsPair('expected_revision', 1)));
     expect(binding['origin_command_id'], command['id']);
-    expect(fx.calls, hasLength(2), reason: '确认只重建，不发模型请求');
   });
 
   test('NewPerson 自定义显示名仍用原写法记录别名', () async {
@@ -160,26 +145,26 @@ void main() {
     expect((await s.q('SELECT alias FROM person_aliases')).single['alias'], '小王');
   });
 
-  test('B 重识别 dead 后，A 确认全局别名仍在同一事务更新 B 的旧轮次投影', () async {
+  test('B 重新认人失败后，A 确认全局别名仍在同一事务更新 B 的旧结果', () async {
     final b = await publish('小王'), oldPending = await pending(b);
-    await failedReanalysis(b);
+    await failedRecognition(b);
     final a = await publish('小王');
     final id = await confirm(a, const NewPerson());
     expect((await mentions(b)).single, allOf(containsPair('person_id', id), containsPair('pending_person_key', null), containsPair('source', 'ai')));
     expect(await pending(b), allOf(containsPair('id', oldPending['id']), containsPair('state', 'expired'), containsPair('resolved_utc_ms', s.now)));
     expect((await pending(a))['state'], 'accepted');
-    expect((await s.q('SELECT generation FROM analysis_runs WHERE id=(SELECT current_run_id FROM cards WHERE id=?)', [b])).single['generation'], 1);
+    expect((await cardPeopleState(s, b))!['observed_generation'], 1);
   });
 
-  test('B 重识别 dead 后，A 拒绝人名仍更新 B：提及消失、待确认过期', () async {
+  test('B 重新认人失败后，A 拒绝人名仍更新 B：提及消失、待确认过期', () async {
     final b = await publish('小王'), oldPending = await pending(b);
-    await failedReanalysis(b);
+    await failedRecognition(b);
     final a = await publish('小王');
     expect(await confirm(a, const NotAPerson()), isNull);
     expect(await mentions(b), isEmpty);
     expect(await pending(b), allOf(containsPair('id', oldPending['id']), containsPair('state', 'expired'), containsPair('resolved_utc_ms', s.now)));
     expect((await pending(a))['state'], 'rejected');
-    expect((await s.q('SELECT generation FROM analysis_runs WHERE id=(SELECT current_run_id FROM cards WHERE id=?)', [b])).single['generation'], 1);
+    expect((await cardPeopleState(s, b))!['observed_generation'], 1);
   });
 
   test('人物色板按非我人数循环，第 13 人回到 0', () async {
@@ -257,7 +242,7 @@ void main() {
     }
   });
 
-  test('NotAPerson：规则、mention delete、rejected、跨卡消失，重识别不再问', () async {
+  test('NotAPerson：规则、mention delete、rejected、跨卡消失，重新认人不再问', () async {
     final a = await publish('小王'), b = await publish('小王');
     final p = await pending(a);
     expect(await confirm(a, const NotAPerson()), isNull);
@@ -273,7 +258,7 @@ void main() {
     expect(await mentions(b), isEmpty);
     final closed = await pending(a);
     clock.advance(const Duration(seconds: 3));
-    await reanalyze(a, '小王');
+    await republishSource(s, a, raw('小王'));
     expect(await mentions(a), isEmpty);
     expect(await pending(a), closed);
     expect((await pending(a))['id'], p['id']);
@@ -281,18 +266,18 @@ void main() {
     expect(await s.q('SELECT * FROM people'), isEmpty);
   });
 
-  test('NotAPerson 按 alias 给每个相关事件写 delete，不受不同说明影响', () async {
+  test('NotAPerson 按 alias 给每个相关的段写 delete，不受不同说明影响', () async {
     const text = '小王来了。小王走了。';
     final c = await cards.writeCard(text);
-    fx.script.add((_) => (error: null, raw: extraction(text, [person('a', '小王', '同事'), person('b', '小王', '同学')], [[mention('a')], [mention('b')]])));
-    expect(await runner.runNext(), RunResult.done);
+    await publishSource(s, c, extraction(text, [person('a', '小王', '同事'), person('b', '小王', '同学')], [[mention('a')], [mention('b')]]));
     final rows = await s.q('SELECT * FROM pending_confirmations WHERE card_id=? ORDER BY rowid', [c]);
     await people.confirmPerson(rows.last['id'] as String, const NotAPerson(), generation: 1);
     final deletions = await s.q('SELECT * FROM card_person_overrides ORDER BY anchor_start');
     expect(deletions.map((o) => [o['anchor_start'], o['anchor_end']]), [[0, 2], [5, 7]]);
     expect(deletions.map((o) => o['target_signature']).toSet(), {'alias:小王'});
     expect(deletions.map((o) => o['remap_state']).toSet(), {'ok'});
-    expect(await s.q('SELECT e.ordinal FROM events e JOIN card_person_overrides o ON o.event_key=e.event_key ORDER BY e.ordinal'), [{'ordinal': 0}, {'ordinal': 1}]);
+    expect(deletions.map((o) => o['event_key']), await segmentKeys(s, c));
+    expect(deletions.map((o) => o['segment_local']), [1, 1], reason: '分成多段的卡：只针对一段的纠正，换成整卡一段后不能再套用');
   });
 
   test('已有活动别名不重复写，也不重建其它卡片', () async {
@@ -386,10 +371,9 @@ void main() {
     final a = await publish('小王'), b = await publish('小王');
     await db.customStatement('''
       CREATE TRIGGER fail_related BEFORE INSERT ON card_people
-      WHEN NEW.evidence_key IN (SELECT event_key FROM events WHERE card_id='$b')
+      WHEN NEW.card_id='$b'
       BEGIN SELECT RAISE(ABORT, 'cross-card rebuild failed'); END
     ''');
-    expectedRebuildFailure = 'cross-card rebuild failed';
     final before = await dump();
     await expectLater(confirm(a, const NewPerson()), throwsA(allOf(
       isNot(isA<CommandRejected>()),
@@ -404,10 +388,8 @@ void main() {
     await addAlias('A', '小李');
     const text = '小王和小李聊天。';
     final c = await cards.writeCard(text);
-    fx.script.add((_) => (error: null, raw: extraction(text, [person('a', '小王'), person('b', '小李')], [[mention('a'), mention('b')]])));
-    expect(await runner.runNext(), RunResult.done);
+    await publishSource(s, c, extraction(text, [person('a', '小王'), person('b', '小李')], [[mention('a'), mention('b')]]));
     await s.x("UPDATE people SET merged_into='B' WHERE id='A'");
-    expectedRebuildFailure = '人物合并链存在环';
     final before = await dump();
     await expectLater(confirm(c, const NewPerson(remember: false)), throwsA(allOf(
       isNot(isA<CommandRejected>()),
@@ -456,10 +438,19 @@ void main() {
     expect(await s.q('SELECT id FROM people'), [{'id': 'P'}]);
   });
 
-  test('重识别 queued 时旧确认 stale：同一行以 gen2 重开，再确认成功，新轮次保留绑定', () async {
+  test('观察标识不符（例如回退过数据）：过期后按当前结果重新打开，再抛 stale；新的能确认', () async {
+    final c = await publish('小王'), p = await pending(c), payload = jsonDecode(p['payload_json'] as String) as Map;
+    await s.x('UPDATE pending_confirmations SET payload_json=? WHERE id=?', [jsonEncode({...payload, 'observation_id': 'old'}), p['id']]);
+    await expectLater(people.confirmPerson(p['id'] as String, const NewPerson(), generation: 1), rejected('stale'));
+    expect(await pending(c), p);
+    expect(await s.q('SELECT * FROM people'), isEmpty);
+    final id = await confirm(c, const NewPerson());
+    expect((await mentions(c)).single['person_id'], id);
+  });
+
+  test('要求重新认人后旧确认 stale：同一行以代际 2 重开，再确认成功，新结果保留绑定', () async {
     final c = await publish('小王'), p = await pending(c);
-    await cards.reanalyze(c);
-    expect((await s.q('SELECT state FROM processing_jobs WHERE subject_id=? ORDER BY rowid DESC LIMIT 1', [c])).single['state'], 'queued');
+    await recognizeCardPeople(s, c);
     await expectLater(people.confirmPerson(p['id'] as String, const NewPerson(), generation: 1), rejected('stale'));
     final reopened = await pending(c);
     expect([reopened['id'], reopened['state'], reopened['generation'], reopened['resolved_utc_ms']], [p['id'], 'open', 2, null]);
@@ -469,70 +460,47 @@ void main() {
     expect(await s.q('SELECT * FROM card_person_overrides'), isEmpty);
     final id = (await people.confirmPerson(p['id'] as String, const NewPerson(remember: false), generation: 2)).personId;
     expect((await mentions(c)).single['person_id'], id);
-    final accepted = await pending(c);
+    final accepted = await pending(c), old = await versionOf(s, c);
     expect(accepted['state'], 'accepted');
-    fx.script.add((_) => (error: null, raw: extraction('小王来了。', [person('p', '小王')], [[mention('p')]])));
-    expect(await runner.runNext(), RunResult.done);
+    expect(await publishSource(s, c, raw('小王')), isNot(old.observationId));
     expect((await mentions(c)).single['person_id'], id);
     expect(await pending(c), accepted);
     expect(await s.q("SELECT * FROM pending_confirmations WHERE card_id=? AND state='open'", [c]), isEmpty);
-    expect((await s.q('SELECT generation FROM analysis_runs WHERE id=(SELECT current_run_id FROM cards WHERE id=?)', [c])).single['generation'], 2);
+    expect((await cardPeopleState(s, c))!['observed_generation'], 2);
   });
 
-  test('同连接交错：确认先提交，已在途的新轮次随后发布仍按 pending key 绑定', () async {
+  test('认人请求在途时确认：确认先提交，随后发布的新结果仍按待确认键绑定', () async {
     final c = await publish('小王');
-    await cards.reanalyze(c);
-    await s.tx(() => rebuildProjection(s, c)); // 按当前卡片代际恢复可确认的行
-    final p = await pending(c), order = <String>[];
+    await recognizeCardPeople(s, c);
+    await s.tx(() => rebuildCardPeople(s, c)); // 按当前代际恢复可确认的行
+    final p = await pending(c), old = await versionOf(s, c);
     expect(p['generation'], 2);
-    final reply = Completer<void>(), confirmationWritten = Completer<void>(), allowCommit = Completer<void>();
-    fx.script.add((_) async {
-      await reply.future;
-      return (error: null, raw: extraction('小王来了。', [person('p', '小王')], [[mention('p')]]));
-    });
-    final called = fx.nextCall;
-    final publishing = runner.runNext().then((result) { order.add('publish'); return result; });
-    await called;
-    // 测试外层事务只作提交屏障；此时模型请求在另一执行路径等待，确认事务不等模型。
-    final confirming = s.tx(() async {
-      final id = (await people.confirmPerson(p['id'] as String, const NewPerson(remember: false), generation: 2)).personId;
-      confirmationWritten.complete();
-      await allowCommit.future;
-      return id;
-    }).then((id) { order.add('confirm'); return id; });
-    await confirmationWritten.future;
-    reply.complete(); // 两条执行路径同时在途，新轮次的数据库操作排在确认事务之后
-    await pumpEventQueue();
-    allowCommit.complete();
-    final id = await confirming;
-    expect(await publishing, RunResult.done);
-    expect(order, ['confirm', 'publish']);
+    String? id;
+    final model = FakePeople()
+      ..replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '小王', 'note': '', 'role': 'mentioned'}]}]})
+      ..during = () async => id = (await people.confirmPerson(p['id'] as String, const NewPerson(remember: false), generation: 2)).personId;
+    expect(await dayPeopleRunner(s, model).runNext(), JobRunResult.done);
+    expect(id, isNotNull);
+    expect((await versionOf(s, c)).observationId, isNot(old.observationId), reason: '确认不影响在途的认人发布');
     expect((await mentions(c)).single['person_id'], id);
     expect((await pending(c))['state'], 'accepted');
     expect(await s.q('SELECT target_signature FROM card_person_overrides'), [{'target_signature': 'pending:${pendingPersonKey(c, '小王', '')}'}]);
     expect(await s.q('SELECT * FROM person_aliases'), isEmpty, reason: '发布后的绑定只来自本卡覆盖');
-    expect((await s.q('SELECT generation FROM analysis_runs WHERE id=(SELECT current_run_id FROM cards WHERE id=?)', [c])).single['generation'], 2);
   });
 
-  test('同连接交错：新轮次先提交，旧 generation 确认 stale 且不误改新待确认', () async {
+  test('同连接交错：新结果先提交，旧代际的确认 stale，不误改新的待确认', () async {
     final c = await publish('小王'), old = await pending(c);
-    await cards.reanalyze(c);
-    final queue = JobQueue(s), job = (await queue.claim())!;
-    final prepared = prepareExtraction('小王来了。', extraction('小王来了。', [person('p', '小王')], [[mention('p')]]), schema);
-    expect(prepared.fatal, isEmpty);
-    expect(await queue.checkpoint(job, 'extract', prepared.payload), isTrue);
-    final publicationWritten = Completer<void>(), allowCommit = Completer<void>(), order = <String>[];
+    final written = Completer<void>(), allowCommit = Completer<void>(), order = <String>[];
     late Row afterPublish;
     late String databaseAfterPublish;
-    // 已有 extract 检查点，屏障内只执行数据库/纯代码，不等待任何模型请求。
     final publishing = s.tx(() async {
-      expect(await runner.run(job), RunResult.done);
+      await republishSource(s, c, raw('小王'));
       afterPublish = await pending(c);
       databaseAfterPublish = await dump();
-      publicationWritten.complete();
+      written.complete();
       await allowCommit.future;
     }).then((_) { order.add('publish'); });
-    await publicationWritten.future;
+    await written.future;
     final confirming = expectLater(people.confirmPerson(old['id'] as String, const NewPerson(), generation: 1), rejected('stale'))
         .then((_) { order.add('stale'); });
     await pumpEventQueue();
@@ -542,7 +510,6 @@ void main() {
     expect([afterPublish['id'], afterPublish['generation'], afterPublish['state']], [old['id'], 2, 'open']);
     expect(await pending(c), afterPublish, reason: 'payload、状态、resolved、created 等整行保持发布后的值');
     expect(await dump(), databaseAfterPublish);
-    expect(fx.calls, hasLength(1), reason: '新轮次从检查点发布，没有再调用抽取服务');
   });
 
   for (final state in ['accepted', 'rejected', 'dismissed', 'expired']) {
@@ -587,11 +554,11 @@ void main() {
     }
   });
 
-  test('确认后重识别：本卡 binding 保留，accepted 行逐字段不变', () async {
+  test('确认后重新认人：本卡 binding 保留，accepted 行逐字段不变', () async {
     final c = await publish('小王');
     final id = await confirm(c, const NewPerson(remember: false)), before = await pending(c);
     clock.advance(const Duration(seconds: 5));
-    await reanalyze(c, '小王');
+    await republishSource(s, c, raw('小王'));
     expect((await mentions(c)).single['person_id'], id);
     expect(await pending(c), before);
     expect(await s.q("SELECT * FROM pending_confirmations WHERE state='open'"), isEmpty);
@@ -601,8 +568,7 @@ void main() {
     final c = await publish('小王');
     final id = await confirm(c, const NewPerson(remember: false));
     await cards.editCard(c, '今天小王来了。', expectedRevision: 1);
-    fx.script.add((_) => (error: null, raw: extraction('今天小王来了。', [person('p', '小王')], [[mention('p')]])));
-    expect(await runner.runNext(), RunResult.done);
+    await publishSource(s, c, extraction('今天小王来了。', [person('p', '小王')], [[mention('p')]]));
     expect((await mentions(c)).single['person_id'], id);
     final binding = (await s.q('SELECT * FROM card_person_overrides')).single;
     expect([binding['anchor_start'], binding['anchor_end'], binding['remap_state']], [2, 4, 'remapped']);

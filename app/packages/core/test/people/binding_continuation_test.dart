@@ -10,6 +10,7 @@ import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 import 'package:zizhuan_core/people/src/projection/people.dart';
 import 'package:zizhuan_core/people/src/projection/person_input.dart';
 
@@ -37,9 +38,13 @@ void main() {
         refs: [for (final (i, p) in people.indexed) PersonRef('p$i', p.$1, p.$2)],
         occurrences: [for (final (i, p) in people.indexed) PersonOccurrence.mention('p$i', 0, 'participant', p.$3 ?? spansOf(p.$1))],
       );
+  CardPeopleSource source(List<(String, String, List<(int, int)>?)> people, {bool wholeCard = true}) => (
+        content: (input: input(people), evidenceKeys: ['card:$card'], segments: const [(0, text.length)]),
+        version: (revision: 1, observationId: 'obs', generation: 1),
+        wholeCard: wholeCard,
+      );
   Future<void> rebuild(List<(String, String, List<(int, int)>?)> people, {bool wholeCard = true, bool persist = true}) async {
-    final row = (await s.q('SELECT * FROM cards WHERE id=?', [card])).single;
-    await s.tx(() => rebuildPeople(s, row, input(people), ['card:$card'], const [(0, text.length)], wholeCard: wholeCard, persist: persist));
+    await s.tx(() => rebuildPeople(s, card, source(people, wholeCard: wholeCard), persist: persist));
   }
 
   // 用户当时的确认：绑定行 + 一直保留的待确认记录（[pending] = false 时没有这条记录）
@@ -187,12 +192,11 @@ void main() {
 
     test('只求值时也不套用，但不改状态', () async {
       await remove(local: 1);
-      final row = (await s.q('SELECT * FROM cards WHERE id=?', [card])).single;
-      final drafts = await s.tx(() => rebuildPeople(s, row, input([('小郝', '', null)]), ['card:$card'], const [(0, text.length)], wholeCard: true, persist: false));
+      final drafts = await s.tx(() => rebuildPeople(s, card, source([('小郝', '', null)]), persist: false));
       expect([drafts.single.exists, await states()], [true, ['ok']]);
     });
 
-    test('本来就是整卡范围的纠正照常套用；逐卡识别按段套用，不看这个标记', () async {
+    test('本来就是整卡范围的纠正照常套用；老卡（来源仍是分段的）按段套用，不看这个标记', () async {
       await remove(local: 0);
       await rebuild([('小郝', '', null), ('若溪', '', null)]);
       expect([await people(), await states()], [['若溪→待确认'], ['ok']]);

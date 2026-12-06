@@ -64,11 +64,22 @@ class DaySummaryRunner {
       if (input == null || input.hash != job['stage']) return await settle('cancelled', JobRunResult.superseded, error: 'content_changed');
       final service = summarizer;
       if (service == null || !service.hasCredentials) return await settle('waiting_dependency', JobRunResult.waiting, error: 'credentials');
+      // 先认人再整理：判断和进入等待在同一个事务里，不会错过认人结束的通知；就算错过，到截止时间也会被领取
+      final waiting = await s.tx(() async {
+        if (!await valid()) return JobRunResult.lost;
+        final until = await waitForDayPeople(s, date, input.hash);
+        if (until == null) return null;
+        await queue.settle(job, 'retry_wait', error: dayPeopleWaitError, next: until); // 不算失败次数
+        return JobRunResult.waiting;
+      });
+      if (waiting != null) return waiting;
+      final snapshot = await readDayInput(s, date); // 等过之后人物可能变了，重新读；内容变了就作废
+      if (snapshot == null || snapshot.hash != input.hash) return await settle('cancelled', JobRunResult.superseded, error: 'content_changed');
       Future<void> before() async {
         if (!await valid()) throw _Lost();
       }
 
-      final out = await service.summarize(input, beforeRequest: before);
+      final out = await service.summarize(snapshot, beforeRequest: before);
       if (!await valid()) return JobRunResult.lost;
       final error = out.error ?? (out.items == null ? ProviderErrorKind.badResponse : null);
       if (error != null) {
@@ -88,6 +99,7 @@ class DaySummaryRunner {
         await publishDayScenes(s, date, out.items!, sourceHash: input.hash, model: out.model, jobId: job['id'] as String,
             refreshOthers: out.items!['others'] is List);
         await s.x('DELETE FROM settings WHERE name=?', ['$dayDirtyPrefix$date']);
+        await s.x('DELETE FROM day_summary_waits WHERE logical_date=?', [date]);
         await queue.settle(job, 'done');
         return JobRunResult.done;
       });

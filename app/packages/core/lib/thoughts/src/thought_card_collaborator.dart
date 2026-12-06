@@ -48,7 +48,7 @@ class ThoughtCardCollaborator extends CardCollaborator {
         final after = change.after.single;
         await markThoughtDayDirty(s, after['record_date'] as String);
         await _reopenDeleted(after);
-      case CardChangeKind.reanalyze || CardChangeKind.purge:
+      case CardChangeKind.purge:
         break;
     }
   }

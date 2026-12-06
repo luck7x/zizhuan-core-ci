@@ -4,9 +4,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/corrections.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/backup/backup.dart';
@@ -14,12 +12,9 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/search/src/search.dart';
 import 'package:zizhuan_core/search/src/search_index_store.dart'
     show refreshSearchIndex;
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../support/convert_check.dart';
 
 Future<void> observeWrites(AppDb db) async {
   await db.customStatement(
@@ -42,8 +37,6 @@ void main() {
   late AppDb db;
   late Store s;
   late CardCommands cards;
-  late FakeExtractor fx;
-  late Runner runner;
   setUp(() {
     temp = Directory.systemTemp.createTempSync('search-incremental-');
     db = assembledDb(NativeDatabase(File('${temp.path}/db')));
@@ -53,31 +46,11 @@ void main() {
       newId: sequentialIds('incremental'),
     );
     cards = cardCommands(s);
-    fx = FakeExtractor();
-    runner = Runner(s, fx, extractV3Schema);
   });
   tearDown(() async {
     await db.close();
     temp.deleteSync(recursive: true);
   });
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
-  Future<String> publish(String text) async {
-    final id = await cards.writeCard(text);
-    fx.script.add((content) {
-      final raw = fakeV3(content);
-      ((raw['events'] as List).single as Map)['summary'] = content;
-      return (error: null, raw: raw);
-    });
-    expect(await runner.runNext(), RunResult.done);
-    return id;
-  }
-
-  Future<String> event(String card) async =>
-      (await s.q('SELECT event_key FROM events WHERE card_id=?', [
-            card,
-          ])).single['event_key']
-          as String;
-
   test('正常再次开库零索引重写；版本失配才全量重建', () async {
     final card = await cards.writeCard('正常启动不会重切分', autoAnalyze: false);
     await observeWrites(db);
@@ -96,42 +69,33 @@ void main() {
     expect(await s.q('SELECT * FROM index_writes'), isNotEmpty);
   });
 
-  test('写卡只插入自己的索引；摘要纠正只重写该事件，不碰其它卡', () async {
-    final a = await publish('光谱测量。');
-    await publish('测量水温。');
-    final ea = await event(a);
+  test('写卡只插入自己的索引；改正文只重写那张卡，改人名只重写那个人', () async {
+    final a = await cards.writeCard('光谱测量。');
+    await cards.writeCard('测量水温。');
+    for (final id in ['p', 'q']) {
+      await s.x("INSERT INTO people(id,display_name,palette_id,confirmed_utc_ms) VALUES (?,?,0,1)", [id, '人物$id']);
+    }
     await observeWrites(db);
+    Future<List<Row>> written() async {
+      final rows = await s.q('SELECT DISTINCT kind,owner_id FROM index_writes ORDER BY kind,owner_id');
+      await db.customStatement('DELETE FROM index_writes');
+      return rows;
+    }
+
     final c = await cards.writeCard('单独的一张新卡', autoAnalyze: false);
-    expect(await s.q('SELECT DISTINCT kind,owner_id FROM index_writes'), [
-      {'kind': 'card', 'owner_id': c},
-    ]);
-    await db.customStatement('DELETE FROM index_writes');
-    await CorrectionCommands(s).overrideSummary(a, ea, '光学分析');
-    expect(
-      (await s.q(
-        'SELECT DISTINCT kind,owner_id FROM index_writes ORDER BY kind,owner_id',
-      )),
-      [
-        {'kind': 'event', 'owner_id': ea},
-      ],
-    );
+    expect(await written(), [{'kind': 'card', 'owner_id': c}]);
+    await cards.editCard(a, '光学分析。', expectedRevision: 1);
+    expect(await written(), [{'kind': 'card', 'owner_id': a}]);
+    await peopleCommands(s).editPerson('p', name: '新名字');
+    expect(await written(), [{'kind': 'person', 'owner_id': 'p'}]);
     expect(await s.q('SELECT * FROM search_dirty'), isEmpty);
   });
 
-  test('原始 SQL 在事务中也记脏；查询补处理外部写入，删除级联清除事件文档', () async {
-    final card = await publish('完成实验。'),
-        key = await event(card);
-    await db.customStatement(
-      "UPDATE events SET summary='原始更新' WHERE event_key=?",
-      [key],
-    );
-    expect(
-      (await s.q('SELECT kind,owner_id FROM search_dirty ORDER BY kind')),
-      [
-        {'kind': 'event', 'owner_id': key},
-      ],
-    );
-    expect((await searchIndex(s, '原始', kinds: {'event'})).single.id, key);
+  test('原始 SQL 在事务中也记脏；查询补处理外部写入，删除清掉文档', () async {
+    final card = await cards.writeCard('完成实验。');
+    await db.customStatement("UPDATE cards SET content='原始更新' WHERE id=?", [card]);
+    expect(await s.q('SELECT kind,owner_id FROM search_dirty'), [{'kind': 'card', 'owner_id': card}]);
+    expect((await searchIndex(s, '原始', kinds: {'card'})).single.id, card);
     expect(await s.q('SELECT * FROM search_dirty'), isEmpty);
     await s.tx(() async {
       await db.customStatement('DELETE FROM cards WHERE id=?', [card]);

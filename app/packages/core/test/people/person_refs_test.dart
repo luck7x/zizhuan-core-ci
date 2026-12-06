@@ -8,6 +8,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/people/src/read/person_refs.dart';
 
 import '../support/sample.dart';
+import '../support/people_source.dart' show markObserved;
 
 void main() {
   late AppDb db;
@@ -25,9 +26,12 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> row(String card, {String? person, String? pending, required String surface, required List<String> selectors, int revision = 1}) => s.x(
-      'INSERT INTO card_people (id,card_id,card_revision,segment,person_id,pending_key,role,surface,source,selectors) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      ['m${++n}', card, revision, n, person, pending, 'participant', surface, 'ai', '[${selectors.map((x) => '"$x"').join(',')}]']);
+  Future<void> row(String card, {String? person, String? pending, required String surface, required List<String> selectors, int revision = 1}) async {
+    await markObserved(s, card, revision: revision);
+    await s.x(
+        "INSERT INTO card_people (id,card_id,card_revision,observation_id,segment,person_id,pending_key,role,surface,source,selectors) VALUES (?,?,?,'obs',?,?,?,?,?,?,?)",
+        ['m${++n}', card, revision, n, person, pending, 'participant', surface, 'ai', '[${selectors.map((x) => '"$x"').join(',')}]']);
+  }
   CardPersonRef ref(String surface, List<String> selectors, {String? person, String? pending, String card = 'c1'}) =>
       CardPersonRef(card: card, cardRevision: 1, selectors: selectors, personId: person, pending: person == null ? (pending ?? 'k') : null, surface: surface);
   CardPersonRef v1(String surface, {String? person, String? pending, String card = 'c1'}) =>

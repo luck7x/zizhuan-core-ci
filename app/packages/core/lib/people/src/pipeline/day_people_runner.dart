@@ -11,8 +11,16 @@ import '../../../infra/src/jobs/request_quota.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/day_people_model.dart';
 import '../domain/day_people_check.dart';
+import '../projection/card_people_rebuild.dart';
 import '../projection/card_people_source.dart';
 import 'day_people_jobs.dart';
+import 'person_info_runner.dart' show carryPersonInfoSeen;
+import 'person_resolver.dart' show enqueuePeopleResolutions;
+
+Future<void> _rebuild(Store s, String cardId) async {
+  await rebuildCardPeople(s, cardId);
+  await enqueuePeopleResolutions(s, cardId: cardId);
+}
 
 class _Lost implements Exception {}
 
@@ -21,14 +29,14 @@ class _Quota implements Exception {}
 typedef _Item = ({String card, int revision, int generation, String text});
 
 class DayPeopleRunner {
-  DayPeopleRunner(this.s, this.model, {required this.rebuild, this.onSettled, this.renewEvery = const Duration(seconds: 20)})
+  DayPeopleRunner(this.s, this.model, {this.rebuild = _rebuild, this.onSettled, this.renewEvery = const Duration(seconds: 20)})
       : queue = dayPeopleQueue(s);
   final Store s;
   final DayPeopleModel? model;
   final KindJobQueue queue;
   final Duration renewEvery;
 
-  /// 发布后重建这张卡的人物结果与待确认，并补排后续任务（装配注入，在发布事务里调用）。
+  /// 发布后在同一事务里重建这张卡的人物结果与待确认，并补排认人把关（测试可替换）。人物资料由它自己的执行者检查要不要更新。
   final Future<void> Function(Store s, String cardId) rebuild;
 
   /// 一个任务结束后（成功、放弃或作废），在结算的同一事务里调用：全天整理据此接着等或被唤醒（装配注入）。
@@ -139,11 +147,10 @@ class DayPeopleRunner {
             await failCardPeople(s, x.card, generation: x.generation, error: usable ? 'missing' : ProviderErrorKind.schemaViolation.name);
             continue;
           }
-          await publishCardPeople(s, x.card, revision: x.revision, generation: x.generation, from: 'day_people', source: (
-            input: dayPeopleInput(x.text, resolveDayPeople(x.text, raw).people),
-            evidenceKeys: ['card:${x.card}'],
-            segments: [(0, x.text.length)],
-          ));
+          final old = {for (final r in await s.q('SELECT evidence_key FROM card_person_segments WHERE card_id=?', [x.card])) r['evidence_key'] as String};
+          await publishCardPeople(s, x.card, revision: x.revision, generation: x.generation, from: 'day_people',
+              source: dayPeopleContent(x.card, x.text, raw));
+          await carryPersonInfoSeen(s, old, 'card:${x.card}');
           await rebuild(s, x.card);
         }
         await queue.settle(job, usable ? 'done' : 'dead', error: usable ? null : ProviderErrorKind.schemaViolation.name);

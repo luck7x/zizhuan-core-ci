@@ -71,7 +71,8 @@ void main() {
   tearDown(() => db.close());
 
   Future<String> write(String text, {bool urgent = false}) async {
-    final id = await cards.writeCard(text, inputUtcMs: clock.ms, autoAnalyze: false);
+    final id = await cards.writeCard(text, inputUtcMs: clock.ms);
+    await s.x('DELETE FROM card_people_state WHERE card_id=?', [id]); // 写卡时自动登记的先清掉，由测试登记（代际从 1 开始）
     await s.tx(() => requestCardPeople(s, id, urgent: urgent));
     return id;
   }
@@ -147,11 +148,11 @@ void main() {
           ]});
       expect(await runner.runNext(), JobRunResult.done);
       expect(model.requests.single.single['content'], '[c1] 和小郝吃饭，小郝买单\n\n[c2] 一个人看书');
-      final source = (await readCardPeopleSource(s, a, '和小郝吃饭，小郝买单'))!;
+      final source = (await readCardPeopleContent(s, a, '和小郝吃饭，小郝买单'))!;
       expect([source.evidenceKeys, source.segments], [['card:$a'], [(0, 10)]]);
       expect([for (final r in source.input.refs) (r.surface, r.descriptor)], [('小郝', '同事')]);
       expect(source.input.occurrences.single.spans, [(1, 3), (6, 8)]);
-      final empty = (await readCardPeopleSource(s, b, '一个人看书'))!;
+      final empty = (await readCardPeopleContent(s, b, '一个人看书'))!;
       expect([empty.input.refs, empty.input.occurrences, empty.evidenceKeys], [isEmpty, isEmpty, ['card:$b']], reason: '没有人也算认过');
       for (final id in [a, b]) {
         final st = await state(id);
@@ -196,7 +197,7 @@ void main() {
       var broken = true;
       runner = DayPeopleRunner(s, model, rebuild: (_, id) async => broken ? throw StateError('重建失败') : rebuilt.add(id));
       expect(await runner.runNext(), JobRunResult.retry);
-      expect([await observed(a), await readCardPeopleSource(s, a, '和小郝吃饭'), (await lastJob())['state']], [false, null, 'retry_wait']);
+      expect([await observed(a), await readCardPeopleContent(s, a, '和小郝吃饭'), (await lastJob())['state']], [false, null, 'retry_wait']);
       broken = false;
       clock.ms += backoffMs.first;
       expect([await runner.runNext(), rebuilt], [JobRunResult.done, [a]]);

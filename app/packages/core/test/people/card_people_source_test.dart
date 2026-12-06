@@ -8,7 +8,6 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/people/src/card_people_host.dart';
 import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 import 'package:zizhuan_core/people/src/projection/person_input.dart';
 
@@ -23,11 +22,12 @@ void main() {
     db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 30, 4).millisecondsSinceEpoch);
     s = assembledStore(db, clock, newId: sequentialIds('src'));
-    card = await cardCommands(s).writeCard(text, autoAnalyze: false);
+    card = await cardCommands(s).writeCard(text);
+    await s.x('DELETE FROM card_people_state'); // 写卡时自动登记的先清掉，各测试自己登记
   });
   tearDown(() => db.close());
 
-  CardPeopleSource whole(List<String> names) => (
+  CardPeopleContent whole(List<String> names) => (
         input: CardPersonInput(
           segmentTexts: const [text],
           refs: [for (final n in names) PersonRef('r-$n', n, '')],
@@ -58,25 +58,25 @@ void main() {
         evidenceKeys: const ['e1', 'e2'],
         segments: [(0, 8), (8, text.length)],
       );
-      await s.tx(() => writeCardPeopleSource(s, card, source));
-      final back = (await readCardPeopleSource(s, card, text))!;
-      Object show(CardPeopleSource x) => [
+      await s.tx(() => writeCardPeopleContent(s, card, source));
+      final back = (await readCardPeopleContent(s, card, text))!;
+      Object show(CardPeopleContent x) => [
             x.input.segmentTexts, x.evidenceKeys, x.segments,
             [for (final r in x.input.refs) (r.ref, r.surface, r.descriptor)],
             [for (final o in x.input.occurrences) (o.ref, o.origin, o.segment, o.role, '${o.spans}')],
           ];
       expect(show(back), show(source));
 
-      await s.tx(() => writeCardPeopleSource(s, card, whole(['若溪'])));
-      expect(show((await readCardPeopleSource(s, card, text))!), show(whole(['若溪'])));
+      await s.tx(() => writeCardPeopleContent(s, card, whole(['若溪'])));
+      expect(show((await readCardPeopleContent(s, card, text))!), show(whole(['若溪'])));
     });
 
     test('没认过返回 null；段与证据标识个数不一致时拒绝，不留下半份', () async {
-      expect(await readCardPeopleSource(s, card, text), isNull);
-      await s.tx(() => writeCardPeopleSource(s, card, whole(['小郝'])));
+      expect(await readCardPeopleContent(s, card, text), isNull);
+      await s.tx(() => writeCardPeopleContent(s, card, whole(['小郝'])));
       final bad = (input: whole(['若溪']).input, evidenceKeys: const <String>[], segments: [(0, text.length)]);
-      await expectLater(s.tx(() => writeCardPeopleSource(s, card, bad)), throwsArgumentError);
-      expect((await readCardPeopleSource(s, card, text))!.input.refs.single.surface, '小郝');
+      await expectLater(s.tx(() => writeCardPeopleContent(s, card, bad)), throwsArgumentError);
+      expect((await readCardPeopleContent(s, card, text))!.input.refs.single.surface, '小郝');
     });
 
     test('彻底删除卡片时一起删掉', () async {
@@ -102,7 +102,7 @@ void main() {
       expect([again['generation'], again['observation_id'], again['requested_utc_ms'], await matches(peopleWantedSql)], [2, first, 0, true]);
       final second = await publish(names: ['若溪']);
       expect(second, isNot(first));
-      expect((await readCardPeopleSource(s, card, text))!.input.refs.single.surface, '若溪');
+      expect((await readCardPeopleContent(s, card, text))!.input.refs.single.surface, '若溪');
       expect(await matches(peopleWantedSql), isFalse);
     });
 
@@ -113,7 +113,7 @@ void main() {
       final before = await state();
       await expectLater(publish(generation: 1, names: ['若溪']), throwsStateError);
       expect(await state(), before);
-      expect((await readCardPeopleSource(s, card, text))!.input.refs.single.surface, '小郝');
+      expect((await readCardPeopleContent(s, card, text))!.input.refs.single.surface, '小郝');
     });
 
     test('用户暂停和恢复都换代际；暂停、在回收站的都不认', () async {
@@ -127,16 +127,23 @@ void main() {
       expect(await matches(peopleWantedSql), isFalse);
     });
 
-    test('恢复：旧观察还是当前版本就复用、不再要认；没认过或版本变了就仍要认', () async {
+    test('来源只在观察就是当前版本、卡片没删时有效；带上版本、标识、请求的代际，以及是不是整卡一段', () async {
+      Future<CardPeopleSource?> current() async => currentCardPeople(s, (await s.q('SELECT * FROM cards WHERE id=?', [card])).single);
+      expect(await current(), isNull);
       await s.tx(() => requestCardPeople(s, card));
-      expect(await s.tx(() => reuseCardPeople(s, card)), isFalse);
-      await publish();
+      expect(await current(), isNull, reason: '还没认过');
+      final first = await publish();
+      expect(((await current())!.version, (await current())!.wholeCard), ((revision: 1, observationId: first, generation: 1), true));
       await s.tx(() => requestCardPeople(s, card));
-      expect(await s.tx(() => reuseCardPeople(s, card)), isTrue);
-      expect(await matches(peopleWantedSql), isFalse);
+      expect((await current())!.version, (revision: 1, observationId: first, generation: 2), reason: '重新认人时旧观察仍有效，但打开着的面板不能再提交');
+      await s.x("UPDATE card_people_state SET source='legacy'");
+      expect((await current())!.wholeCard, isFalse);
+      await cardCommands(s).deleteCard(card);
+      expect(await current(), isNull);
+      await cardCommands(s).restoreCard(card);
+      expect(await current(), isNotNull);
       await cardCommands(s).editCard(card, '$text改了', expectedRevision: 1);
-      await s.tx(() => requestCardPeople(s, card));
-      expect([await s.tx(() => reuseCardPeople(s, card)), await matches(peopleWantedSql)], [false, true]);
+      expect(await current(), isNull, reason: '改过正文立即失效');
     });
   });
 

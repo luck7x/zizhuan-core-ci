@@ -1,12 +1,17 @@
-// 逐卡识别 → 按天认人（docs/extraction-retire-plan.md §5）：冻结转换器，只读旧表、算出要写的东西；v14 → v15（E2）写入并收尾。
+// 逐卡识别 → 按天认人（docs/extraction-retire-plan.md §5）：冻结转换器只读旧表、算出要写的东西；
+// [migrateCardPeople] 在 v14 → v15 里写入并收尾（§4、§5.4）。
 // 迁移专用、冻结：切段重定位和输入转换照搬当时 segmentation.dart 与 person_input_from_extract.dart 里认人用到的部分
 // （不含发生时间的计算），不调用会继续演进的业务代码。测试逐项对拍（§5.5）。
 import 'dart:convert';
 import 'dart:math' show max;
 
+import '../../../base/src/clock.dart';
+import '../../../base/src/ids.dart';
 import '../../../base/src/logical_day.dart' show utcMsToWall;
 import '../../../base/src/text/spans.dart';
+import '../../../infra/src/db/database.dart';
 import '../../../infra/src/db/store.dart';
+import '../domain/identity.dart' show normalizePersonText;
 
 typedef FrozenRef = ({String ref, String surface, String descriptor});
 typedef FrozenOccurrence = ({String ref, String origin, int segment, String? role, List<(int, int)> spans});
@@ -27,6 +32,90 @@ typedef ConvertedPeople = ({List<ConvertedCard> cards, Map<String, String> skipp
 
 /// 升级后只自动认最近这么多天里还没有当前结果的卡，避免一次性大量请求。
 const convertRecentDays = 7;
+
+/// v14 → v15：写入转换结果，再收尾。在 card_people 与认人建议换列之前调用（建议的取舍要看旧的 source_run_id）。
+/// 升级链整体是一个事务（database.dart），这里直接写库。外键关着，级联删除不生效：子表要先自己删。
+Future<void> migrateCardPeople(AppDb db, {required int nowUtcMs, IdGen newId = uuidV7}) async {
+  final s = Store(db, FakeClock(nowUtcMs)); // 只用来读
+  final people = await convertCardPeople(s);
+  final observed = {for (final c in people.cards) c.cardId: c};
+  final states = await convertPeopleStates(s, {for (final c in people.cards) c.cardId: c.observedGeneration}, nowUtcMs: nowUtcMs);
+  final segmentLocal = await convertSegmentLocal(s), relations = await convertRelations(s);
+
+  // v14 的这几张表还没有代码写过，应当是空的；先清空，免得万一有残留撞主键、整次升级失败
+  for (final table in const ['card_people_state', 'card_person_refs', 'card_person_occurrences', 'card_person_segments']) {
+    await db.customStatement('DELETE FROM $table');
+  }
+  for (final st in states) {
+    final c = observed[st.cardId];
+    await db.customStatement(
+      'INSERT INTO card_people_state (card_id, generation, requested_utc_ms, observed_generation, observation_id, card_revision, source, '
+      'paused, failed_generation, failures, last_error) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        st.cardId, st.generation, c?.observedGeneration, c?.observationId, c?.revision, c == null ? null : 'legacy', st.paused ? 1 : 0,
+        // 老卡等用户编辑或手动点：写成当前代际已封顶（card_people_source.dart 的 maxPeopleFailures，冻结为 3）
+        if (st.capped) ...[st.generation, 3, 'upgrade'] else ...[null, 0, null],
+      ],
+    );
+  }
+  for (final c in people.cards) {
+    for (final (i, r) in c.source.refs.indexed) {
+      await db.customStatement('INSERT INTO card_person_refs (card_id, ordinal, ref, surface, descriptor, alias_norm) VALUES (?, ?, ?, ?, ?, ?)',
+          [c.cardId, i, r.ref, r.surface, r.descriptor, normalizePersonText(r.surface)]); // 与查询时用同一个规范化，不冻结
+    }
+    for (final (i, o) in c.source.occurrences.indexed) {
+      await db.customStatement('INSERT INTO card_person_occurrences (card_id, ordinal, ref, origin, segment, role, spans_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [c.cardId, i, o.ref, o.origin, o.segment, o.role, jsonEncode([for (final a in o.spans) [a.$1, a.$2]])]);
+    }
+    for (final (i, a) in c.source.segments.indexed) {
+      await db.customStatement('INSERT INTO card_person_segments (card_id, segment, segment_start, segment_end, evidence_key) VALUES (?, ?, ?, ?, ?)',
+          [c.cardId, i, a.$1, a.$2, c.source.evidenceKeys[i]]);
+    }
+  }
+  for (final id in segmentLocal) {
+    await db.customStatement('UPDATE card_person_overrides SET segment_local=1 WHERE id=?', [id]);
+  }
+  for (final r in relations) {
+    await db.customStatement(
+        'INSERT INTO user_relations (relation_key, a_person_id, b_person_id, kind, directed, period, state, created_utc_ms) '
+        "VALUES (?, ?, ?, ?, ?, ?, 'active', ?)",
+        [newId(), r.a, r.b, r.kind, r.directed, r.period, nowUtcMs]);
+  }
+
+  // 大事、关系的旧结果不再重建，留着会一直引用人物，撤销"确认新人物"时收不掉这个人。关系已在上面转好；先删子表
+  for (final table in const ['milestone_people', 'milestones', 'relations', 'candidate_relations']) {
+    await db.customStatement('DELETE FROM $table');
+  }
+  // 没做完的逐卡识别任务取消，清租约
+  await db.customStatement(
+      "UPDATE processing_jobs SET state='cancelled', lease_token=NULL, lease_until_utc_ms=NULL, last_error_class='extraction_retired', finished_utc_ms=? "
+      "WHERE kind='analyze_card' AND state NOT IN ('done','dead','cancelled')",
+      [nowUtcMs]);
+  // 打开的待确认：只有版本、代际都和卡片当前值相同，而且卡片有观察的人物待确认留下，写入新的代际与标识；其余过期，不能让本来过期的重新生效。
+  // payload 坏了（不是 JSON 对象）的也过期：json_set 遇到坏 JSON 会报错，CASE 保证先判断
+  await db.customStatement(
+      "UPDATE pending_confirmations SET state='expired', resolved_utc_ms=? WHERE state='open' AND (kind IN ('occasion','time') "
+      "OR (kind IN ('new_person','person_choice') AND NOT EXISTS (SELECT 1 FROM cards c JOIN card_people_state st ON st.card_id=c.id "
+      'WHERE c.id=pending_confirmations.card_id AND st.observation_id IS NOT NULL AND c.revision=pending_confirmations.card_revision '
+      'AND c.analysis_generation=pending_confirmations.generation '
+      "AND CASE WHEN json_valid(pending_confirmations.payload_json) THEN json_type(pending_confirmations.payload_json)='object' ELSE 0 END)))",
+      [nowUtcMs]);
+  await db.customStatement(
+      'UPDATE pending_confirmations SET generation=(SELECT st.generation FROM card_people_state st WHERE st.card_id=pending_confirmations.card_id), '
+      "payload_json=(SELECT json_set(pending_confirmations.payload_json, '\$.generation', st.generation, '\$.observation_id', st.observation_id) "
+      'FROM card_people_state st WHERE st.card_id=pending_confirmations.card_id) '
+      "WHERE state='open' AND kind IN ('new_person','person_choice')");
+  // 认人建议只是缓存：只留下来自当前观察、又没有新的认人在等的，其余以后重新生成
+  await db.customStatement('DELETE FROM person_resolution_suggestions WHERE NOT EXISTS (SELECT 1 FROM card_people_state st '
+      'WHERE st.card_id=person_resolution_suggestions.card_id AND st.observation_id=person_resolution_suggestions.source_run_id '
+      'AND st.observed_generation=st.generation)');
+  // 搜索不再有事件文档：全部搜索触发器先删，换完列再按新定义建回来
+  for (final r in await db.customSelect("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'search_dirty_*'").get()) {
+    await db.customStatement('DROP TRIGGER "${r.data['name']}"');
+  }
+  await db.customStatement("DELETE FROM search_index WHERE kind='event'");
+  await db.customStatement("DELETE FROM search_dirty WHERE kind='event'");
+}
 
 /// 老卡片的人物观察（§5.1）：轮次版本 = 卡片版本、两份阶段输出齐全、算出的段与 events 一致（含回收站里的卡）。
 Future<ConvertedPeople> convertCardPeople(Store s) async {
