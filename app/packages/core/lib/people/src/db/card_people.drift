@@ -32,12 +32,12 @@ CREATE INDEX card_person_overrides_origin ON card_person_overrides (origin_comma
 
 -- 卡级人物结果（投影，每次重建整卡替换）：挂卡片与段序而不是事件。v8 由 mentions 原样回填，v9 起 mentions 删除、人物出现都读这里。
 -- segment / segment_start / segment_end：当前有效切段的段序与范围；evidence_key：不透明的证据标识（现在是这一段的事件键，人物资料的"新增"按它计）。
--- 读取方只认 card_revision = cards.revision 且 run_id = cards.current_run_id 的行（同 events.source_revision / source_run_id 的规则）。
+-- observation_id（v15 由 run_id 改名、去掉外键）：生成这些行的那次观察。读取方只认与 card_people_state 的版本、标识都相同，且版本就是卡片当前版本的行。
 CREATE TABLE card_people (
   id TEXT PRIMARY KEY,
   card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   card_revision INTEGER NOT NULL,
-  run_id TEXT REFERENCES analysis_runs(id) ON DELETE SET NULL,
+  observation_id TEXT,
   segment INTEGER CHECK (segment >= 0),
   segment_start INTEGER, segment_end INTEGER,
   evidence_key TEXT,

@@ -10,6 +10,7 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
 import '../../support/sample.dart';
+import '../../support/people_source.dart' show markObserved;
 
 const day = '2026-11-14';
 
@@ -32,9 +33,12 @@ void main() {
 
   Map<String, Object?> ref(String surface, {String? person, String? pending, String card = 'c1'}) =>
       {'card': card, 'card_revision': 1, 'selectors': ['alias:$surface'], 'person_id': ?person, 'pending': ?pending, 'surface': surface};
-  Future<void> cardPerson(String surface, {String? person, String? pending, String card = 'c1'}) => s.x(
-      'INSERT INTO card_people (id,card_id,card_revision,segment,person_id,pending_key,role,surface,source,selectors) VALUES (?,?,1,?,?,?,?,?,?,?)',
-      ['m${++n}', card, n, person, pending, 'participant', surface, 'ai', jsonEncode(['alias:$surface'])]);
+  Future<void> cardPerson(String surface, {String? person, String? pending, String card = 'c1'}) async {
+    await markObserved(s, card);
+    await s.x(
+        "INSERT INTO card_people (id,card_id,card_revision,observation_id,segment,person_id,pending_key,role,surface,source,selectors) VALUES (?,?,1,'obs',?,?,?,?,?,?,?)",
+        ['m${++n}', card, n, person, pending, 'participant', surface, 'ai', jsonEncode(['alias:$surface'])]);
+  }
   Future<void> scene(String id, {String title = '吃饭', String kind = 'timeline', int ordinal = 0, List<(String, int, int)> sources = const [('c1', 0, 7)],
       List<(List<Map<String, Object?>>, String)> people = const []}) async {
     await s.x("INSERT INTO day_scenes (id,logical_date,kind,ordinal,title,time_json,publish_id,state) VALUES (?,?,?,?,?,'{\"slot\":\"晚上\"}','pub','active')",

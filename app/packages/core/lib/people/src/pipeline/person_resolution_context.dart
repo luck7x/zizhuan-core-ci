@@ -5,14 +5,18 @@ import '../../../base/src/content_hash.dart';
 import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
 import '../../../infra/src/db/store.dart';
+import '../projection/card_people_source.dart' show PeopleVersion;
+import '../read/current_people.dart';
 
 class PersonResolutionContext {
-  PersonResolutionContext(this.pending, this.card, this.question, this.hash);
+  PersonResolutionContext(this.pending, this.card, this.version, this.question, this.hash);
   final Row pending, card;
+
+  /// 待确认所属的观察。同一份正文重新认人后 [hash] 可能不变，所以缓存、任务幂等和发布都要连它一起核对。
+  final PeopleVersion version;
   final PersonQuestion question;
   final String hash;
   String get pendingKey => question.pendingKey;
-  String get runId => card['current_run_id'] as String;
 }
 
 const _surnames =
@@ -52,9 +56,10 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
   String pendingKey,
 ) async {
   final rows = await s.q(
-    "SELECT p.* FROM pending_confirmations p JOIN cards c ON c.id=p.card_id JOIN analysis_runs r ON r.id=c.current_run_id "
+    'SELECT p.*, st.observation_id, st.generation AS current_generation FROM pending_confirmations p JOIN cards c ON c.id=p.card_id '
+    'JOIN card_people_state st ON st.card_id=c.id AND st.card_revision=c.revision '
     "WHERE p.dedupe_key=? AND p.kind IN ('new_person','person_choice') AND p.state='open' AND c.deleted_utc_ms IS NULL "
-    'AND p.card_revision=c.revision AND p.generation=c.analysis_generation AND r.card_revision=c.revision',
+    'AND p.card_revision=c.revision AND p.generation=st.generation AND st.observation_id IS NOT NULL',
     ['person:$pendingKey'],
   );
   if (rows.isEmpty) return null;
@@ -63,6 +68,12 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
         pending['card_id'],
       ])).single;
   final payload = jsonDecode(pending['payload_json'] as String) as Map;
+  if (payload['observation_id'] != pending['observation_id']) return null; // 上一次观察留下的，等重建
+  final version = (
+    revision: card['revision'] as int,
+    observationId: pending['observation_id'] as String,
+    generation: pending['current_generation'] as int,
+  );
   final alias = payload['alias'] as String,
       norm = normalizePersonText(alias),
       descriptor = payload['descriptor'] as String;
@@ -97,9 +108,8 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
   }
   final recent = <String, Row>{};
   for (final r in await s.q(
-    'SELECT m.person_id,COUNT(DISTINCT c.id) AS n,MAX(c.input_utc_ms) AS at FROM card_people m '
-    'JOIN cards c ON c.id=m.card_id WHERE m.person_id IS NOT NULL AND c.deleted_utc_ms IS NULL AND m.card_revision=c.revision '
-    'AND m.run_id=c.current_run_id AND c.input_utc_ms>=? GROUP BY m.person_id',
+    'SELECT m.person_id,COUNT(DISTINCT c.id) AS n,MAX(c.input_utc_ms) AS at FROM $currentPeopleSql '
+    'WHERE m.person_id IS NOT NULL AND c.input_utc_ms>=? GROUP BY m.person_id',
     [s.now - const Duration(days: 90).inMilliseconds],
   )) {
     recent[r['person_id'] as String] = r;
@@ -108,10 +118,8 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
   if (contextPeople.isNotEmpty) {
     final marks = List.filled(contextPeople.length, '?').join(',');
     for (final r in await s.q(
-      'SELECT m.person_id,COUNT(DISTINCT m.evidence_key) AS n FROM card_people m JOIN card_people x ON x.evidence_key=m.evidence_key '
-      'JOIN cards c ON c.id=m.card_id WHERE x.person_id IN ($marks) '
-      'AND c.deleted_utc_ms IS NULL AND m.card_revision=c.revision AND m.run_id=c.current_run_id '
-      'AND m.person_id IS NOT NULL GROUP BY m.person_id',
+      'SELECT m.person_id,COUNT(DISTINCT m.evidence_key) AS n FROM $currentPeopleSql JOIN card_people x ON x.evidence_key=m.evidence_key '
+      'WHERE x.person_id IN ($marks) AND m.person_id IS NOT NULL GROUP BY m.person_id',
       [...contextPeople],
     )) {
       cooccurrence[r['person_id'] as String] = r['n'] as int;
@@ -217,15 +225,16 @@ Future<PersonResolutionContext?> readPersonResolutionContext(
       history,
     ]),
   );
-  return PersonResolutionContext(pending, card, question, hash);
+  return PersonResolutionContext(pending, card, version, question, hash);
 }
 
 Future<Row?> validPersonResolutionSuggestion(Store s, String pendingKey) async {
   final context = await readPersonResolutionContext(s, pendingKey);
   if (context == null) return null;
   final rows = await s.q(
-    'SELECT * FROM person_resolution_suggestions WHERE pending_key=? AND context_hash=? ORDER BY created_utc_ms DESC,rowid DESC LIMIT 1',
-    [pendingKey, context.hash],
+    'SELECT * FROM person_resolution_suggestions WHERE pending_key=? AND observation_id=? AND generation=? AND context_hash=? '
+    'ORDER BY created_utc_ms DESC,rowid DESC LIMIT 1',
+    [pendingKey, context.version.observationId, context.version.generation, context.hash],
   );
   return rows.firstOrNull;
 }

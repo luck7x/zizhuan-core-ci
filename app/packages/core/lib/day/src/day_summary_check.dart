@@ -118,23 +118,13 @@ DayOthersCheck checkDayOthers(Object? others, DayInput input) {
 /// [others]：v2 的"他自己的事"校验结果；合格就写进 others，不合格只记 warning（发布时不刷新这一组）。
 Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model, String prompt = daySummaryV1PromptVersion, DayOthersCheck? others}) {
   final by = {for (final c in input.clauses) c.id: c}, card = {for (final c in input.cards) c.key: c};
-  final warnings = <String>[if (input.recognizing > 0) '有 ${input.recognizing} 张卡片还没识别完，人物可能不全'];
+  final warnings = <String>[if (input.recognizing > 0) '有 ${input.recognizing} 张卡片还没认人，人物可能不全'];
   int cardMin(String key) => dayMinutesOf(input.date, card[key]!.inputUtcMs, card[key]!.tz);
 
   Map<String, Object?> scene(Map it) {
     final src = (it['sources'] as List).cast<String>(), title = it['title'] as String;
     var slot = it['slot'] as String, basis = it['slot_basis'] as String;
     final out = {'title': title, 'sources': src, 'people': it['people']};
-    // 人工改过时间：锚点与出处小句重叠的那条更正优先（多于一条就只说"见卡片"）
-    final fixes = [
-      for (final f in input.fixes)
-        if (src.any((x) => by[x] != null && by[x]!.card == f.card && by[x]!.start < f.end && f.start < by[x]!.end)) f,
-    ];
-    if (fixes.isNotEmpty) {
-      final f = fixes.single0;
-      return {...out, 'slot': slot, 'slot_basis': basis,
-        'time': f == null || f.startMin == null ? {'see_card': true} : {'start': f.startMin, 'end': f.endMin, 'fixed': true}};
-    }
     final time = <String, Object?>{};
     var dropped = false, approx = false;
     for (final (f, k) in const [('time_text', 'start'), ('time_end_text', 'end')]) {
@@ -181,6 +171,3 @@ Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model
   };
 }
 
-extension<T> on List<T> {
-  T? get single0 => length == 1 ? first : null;
-}

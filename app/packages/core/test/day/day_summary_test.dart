@@ -6,7 +6,6 @@ import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
@@ -15,14 +14,14 @@ import 'package:zizhuan_core/base/src/clauses.dart';
 import 'package:zizhuan_core/day/src/day_summary_context.dart';
 import 'package:zizhuan_core/day/src/day_summary_jobs.dart';
 import 'package:zizhuan_core/day/src/day_summary_runner.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
+import '../people/day_people_runner_test.dart' show FakePeople;
+import '../support/people_source.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../support/convert_check.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 
 class FakeSummarizer implements DaySummarizer {
   @override
@@ -52,12 +51,11 @@ void main() {
 
   /// 把时钟拨到上海 11/[d] 的 h:m。
   void at(int h, [int m = 0, int d = 14]) => clock.ms = DateTime.utc(2026, 11, d, h, m).subtract(const Duration(hours: 8)).millisecondsSinceEpoch;
+  /// 不要认人的卡（用户选了只保存原文）：整理不用等认人，改了之后也一样。
   Future<String> write(String text) => cmd.writeCard(text, autoAnalyze: false);
   Future<List<Row>> summaryJobs() => s.q("SELECT state, stage, last_error_class FROM processing_jobs WHERE kind='day_summary' ORDER BY rowid");
   Future<Row?> summary([String d = day]) async => (await s.q('SELECT * FROM day_summaries WHERE logical_date=?', [d])).firstOrNull;
   Future<bool> dirty([String d = day]) async => (await s.q('SELECT 1 FROM settings WHERE name=?', ['$dayDirtyPrefix$d'])).isNotEmpty;
-  // 改正文、改输入时间会排卡片识别；这里没有识别执行者，直接当作识别已结束
-  Future<void> recognized() => s.x("UPDATE processing_jobs SET state='cancelled' WHERE kind='analyze_card' AND state<>'cancelled'");
   Future<void> drain() async {
     while (await runner.runNext() != null) {}
   }
@@ -72,7 +70,6 @@ void main() {
     runner = DaySummaryRunner(s, fake);
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   test('时间条件：满 1 小时，或改动之后经过 12/17/23 点', () {
     int t(int h, [int m = 0]) => DateTime.utc(2026, 11, 14, h, m).subtract(const Duration(hours: 8)).millisecondsSinceEpoch;
@@ -111,7 +108,6 @@ void main() {
     at(13);
     await cmd.editCard(c, '上午九点去图书馆，改了综述。', expectedRevision: 1);
     await cmd.editCard(c, '上午九点去图书馆，改了综述。', expectedRevision: 2); // 正文相同：命令直接返回，不改时刻
-    await recognized();
     at(13, 59);
     await drain();
     expect(fake.calls, hasLength(1));
@@ -140,7 +136,6 @@ void main() {
     at(12, 10);
     await cmd.deleteCard(c);
     await cmd.restoreCard(c);
-    await recognized();
     expect(await dirty(), isTrue);
     at(13, 30);
     await drain();
@@ -160,9 +155,6 @@ void main() {
     await drain();
     expect(await summary(), isNull);
     expect(await dirty(), isFalse);
-    expect(fake.calls.map((x) => x.date), [day]); // 移过去的卡还在识别：11/13 等识别（最多 2 小时）
-    await recognized();
-    await drain();
     expect(fake.calls.map((x) => x.date), [day, '2026-11-13']);
   });
 
@@ -181,7 +173,6 @@ void main() {
     await drain();
     expect(fake.calls, isEmpty);
     expect((await summaryJobs()).single['state'], 'cancelled');
-    await recognized();
     at(13);
     fake.script.add((input, _) async {
       await cmd.editCard(c, '上午去医院，开了药，然后吃饭。', expectedRevision: 2);
@@ -192,7 +183,6 @@ void main() {
     expect(await summary(), isNull);
     expect([for (final j in await summaryJobs()) (j['state'], j['last_error_class'])].last, ('cancelled', 'content_changed'));
     expect(await dirty(), isTrue);
-    await recognized();
     at(14);
     await drain();
     expect(fake.calls, hasLength(2));
@@ -282,29 +272,141 @@ void main() {
     expect(fake.calls, hasLength(1));
   });
 
-  test('等卡片识别：有识别任务在排队时不整理，超过 2 小时不再等', () async {
-    await cmd.writeCard('上午去医院。');
-    at(12, 30);
-    await drain();
-    expect(fake.calls, isEmpty);
-    at(13, 30);
-    await drain();
-    expect(fake.calls.single.recognizing, 1);
+  group('先等认人再整理', () {
+    Future<Map<String, Object?>> job() async =>
+        (await s.q("SELECT state, last_error_class, next_attempt_utc_ms, attempt FROM processing_jobs WHERE kind='day_summary' ORDER BY rowid DESC LIMIT 1")).single;
+    Future<List<Row>> waits() => s.q('SELECT logical_date, since_utc_ms FROM day_summary_waits');
+    Future<List<Object?>> peopleJobs() async =>
+        [for (final r in await s.q("SELECT state FROM processing_jobs WHERE kind='day_people' ORDER BY rowid")) r['state']];
+    Matcher waitingUntil(int ms) => allOf(
+        containsPair('state', 'retry_wait'), containsPair('last_error_class', dayPeopleWaitError), containsPair('next_attempt_utc_ms', ms));
+
+    test('有要认的卡：先排认人、整理进入等待（不算失败）；认完马上整理，用上认出来的人', () async {
+      await cmd.writeCard('上午和小郝去医院。');
+      at(12, 30);
+      expect(await runner.runNext(), JobRunResult.waiting);
+      expect(fake.calls, isEmpty);
+      final before = await job();
+      expect(before, waitingUntil(clock.ms + dayPeopleWaitMs));
+      expect(await peopleJobs(), ['queued']);
+      await drain();
+      expect(fake.calls, isEmpty);
+      expect(await dayPeopleRunner(s, FakePeople()).runNext(), JobRunResult.done);
+      await drain();
+      expect([for (final p in fake.calls.single.people) p.name], ['小郝']);
+      expect([fake.calls.single.recognizing, (await job())['state'], (await job())['attempt']], [0, 'done', before['attempt']]);
+      expect([await waits(), await dirty()], [isEmpty, isFalse]);
+    });
+
+    test('"现在整理"也等，反复点、重启都不重新计时；到截止时间照样整理，并标出人物可能不全', () async {
+      await cmd.writeCard('上午和小郝去医院。');
+      at(11, 40);
+      expect(await enqueueDaySummaries(s, manual: day), 1);
+      await drain();
+      final until = clock.ms + dayPeopleWaitMs;
+      expect(await job(), waitingUntil(until));
+      for (final (h, m) in [(12, 0), (13, 0), (13, 39)]) {
+        at(h, m);
+        expect(await enqueueDaySummaries(s, manual: day), 1);
+        await DaySummaryRunner(s, fake).runNext();
+        expect(await job(), waitingUntil(until), reason: '$h:$m');
+      }
+      expect(fake.calls, isEmpty);
+      expect(await peopleJobs(), ['queued'], reason: '认人任务只有一个');
+      at(13, 40);
+      await drain();
+      expect(fake.calls.single.recognizing, 1);
+      expect(await waits(), isEmpty);
+    });
+
+    test('等待中又写了卡：原来的任务作废；新内容重新计时', () async {
+      await cmd.writeCard('上午和小郝去医院。');
+      at(12);
+      await drain();
+      expect(await job(), waitingUntil(clock.ms + dayPeopleWaitMs));
+      at(13);
+      await cmd.writeCard('下午和小郝喝咖啡。');
+      expect(await enqueueDaySummaries(s, manual: day), 1); // 提前领取旧任务：内容已变
+      await drain();
+      expect(await job(), allOf(containsPair('state', 'cancelled'), containsPair('last_error_class', 'content_changed')));
+      at(14);
+      await drain();
+      expect(await job(), waitingUntil(clock.ms + dayPeopleWaitMs));
+      expect(await waits(), [{'logical_date': day, 'since_utc_ms': clock.ms}]);
+      expect(fake.calls, isEmpty);
+    });
+
+    test('一天分几批认：有整理在等就马上排下一批（不等到期），全部认完才整理', () async {
+      for (var i = 0; i < 11; i++) {
+        await cmd.writeCard('第$i次见到小郝。');
+      }
+      at(11, 35); // 认人和整理都还没到期
+      await enqueueDaySummaries(s, manual: day);
+      await drain();
+      final people = dayPeopleRunner(s, FakePeople());
+      expect(await people.runNext(), JobRunResult.done);
+      expect(await peopleJobs(), ['done', 'queued']);
+      await drain();
+      expect(fake.calls, isEmpty);
+      expect(await people.runNext(), JobRunResult.done);
+      expect(await peopleJobs(), ['done', 'done']);
+      await drain();
+      expect([fake.calls.single.cards.length, fake.calls.single.recognizing], [11, 0]);
+    });
+
+    test('没有整理在等：一批认完不提前排下一批，也不动整理', () async {
+      final ids = [for (var i = 0; i < 11; i++) await cmd.writeCard('第$i次见到小郝。')];
+      await recognizeCardPeople(s, ids.first);
+      expect(await dayPeopleRunner(s, FakePeople()).runNext(), JobRunResult.done);
+      expect(await peopleJobs(), ['done']);
+      expect(await summaryJobs(), isEmpty);
+      await drain();
+      expect(fake.calls, isEmpty);
+    });
+
+    test('暂停、失败封顶、服务失败的卡不挡整理', () async {
+      final ids = [for (var i = 0; i < 3; i++) await cmd.writeCard('第$i次见到小郝。')];
+      await s.x('UPDATE card_people_state SET paused=1 WHERE card_id=?', [ids[0]]);
+      await s.x("UPDATE card_people_state SET failed_generation=generation, failures=3, last_error='missing' WHERE card_id=?", [ids[1]]);
+      await s.x("UPDATE card_people_state SET failed_generation=generation, service_failed=1, last_error='badRequest' WHERE card_id=?", [ids[2]]);
+      at(12);
+      await drain();
+      expect([fake.calls.length, await peopleJobs()], [1, isEmpty]);
+    });
+
+    test('认人认不出来（失败封顶）：每次失败都接着重试，到顶后照样整理，不必等满 2 小时', () async {
+      await cmd.writeCard('上午和小郝去医院。');
+      at(12);
+      await drain();
+      final model = FakePeople();
+      for (var i = 0; i < 6; i++) {
+        model.replies.add((ids) => {'cards': 'bad'}); // 每个批次连同返修各用掉一次
+      }
+      final people = dayPeopleRunner(s, model);
+      for (var i = 0; i < 3; i++) {
+        await drain();
+        expect(fake.calls, isEmpty);
+        expect(await people.runNext(), JobRunResult.dead);
+      }
+      await drain();
+      expect(fake.calls, hasLength(1));
+      expect(model.requests, hasLength(6));
+    });
+
+    test('请求前没有密钥：先等密钥，不排认人', () async {
+      await cmd.writeCard('上午和小郝去医院。');
+      at(12);
+      fake.hasCredentials = false;
+      await drain();
+      expect((await job())['last_error_class'], 'credentials');
+      expect([await peopleJobs(), await waits()], [isEmpty, isEmpty]);
+    });
   });
 
   test('快照：小句编号与位置、人物名单（待确认的同名称呼按卡片分开）、user 消息', () async {
-    final fx = FakeExtractor(), extract = Runner(s, fx, extractV3Schema);
-    Map withWang(String text) => fakeV3(text)
-      ..['people'] = [{'ref': 'p1', 'surface': '小王', 'descriptor': ''}]
-      ..['events'] = [
-        {'segment': 0, 'summary': '和小王吃饭', 'tense': 'past', 'self_project_hint': 'none', 'time_mentions': [],
-          'mentions': [{'person': 'p1', 'role': 'participant'}]},
-      ];
     for (final (i, t) in ['中午和小王吃饭。', '晚上小王打电话来。'].indexed) {
       at(11, 30 + i);
-      await cmd.writeCard(t);
-      fx.script.add((x) => (error: null, raw: withWang(x)));
-      expect(await extract.runNext(), RunResult.done);
+      await publishSource(s, await cmd.writeCard(t), extraction(t, [person('p1', '小王')], [[mention('p1', 'participant')]]));
     }
     at(0, 40, 15);
     await cmd.writeCard('今天挺累的……早点睡吧\n\n明天 8.30 开组会。', autoAnalyze: false);

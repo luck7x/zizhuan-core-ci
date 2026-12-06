@@ -13,13 +13,10 @@ import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/time/src/db/big_events_migration.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
+import '../support/legacy_db.dart';
 import '../support/legacy_threads.dart';
-import '../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -27,7 +24,6 @@ void main() {
   late Store s;
   late FakeClock clock;
   late CardCommands cards;
-  late Runner runner;
   int day(int d, [int h = 12]) => DateTime.utc(2026, 11, d, h - 8).millisecondsSinceEpoch; // 上海时间
   setUp(() async {
     db = assembledDb(NativeDatabase.memory());
@@ -35,16 +31,10 @@ void main() {
     clock = FakeClock(day(18));
     s = assembledStore(db, clock, newId: sequentialIds('m'));
     cards = cardCommands(s);
-    runner = Runner(s, FakeExtractor(), extractV3Schema);
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
-  Future<String> publish(String text) async {
-    final card = await cards.writeCard(text, inputUtcMs: clock.nowUtcMs());
-    expect(await runner.runNext(), RunResult.done);
-    return card;
-  }
+  Future<String> publish(String text) => writeLegacyCard(s, text: text); // 逐卡识别过的旧卡：一件事
 
   Future<String> event(String card) async => (await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal', [card])).first['event_key'] as String;
   Future<String> runOf(String card) async => (await s.q('SELECT current_run_id FROM cards WHERE id=?', [card])).single['current_run_id'] as String;

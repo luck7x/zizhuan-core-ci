@@ -4,8 +4,9 @@ import 'dart:convert';
 import '../../base/src/clauses.dart';
 import '../../base/src/logical_day.dart';
 import '../../cards/src/day_cards.dart';
-import 'day_summary_jobs.dart';
 import '../../infra/src/db/store.dart';
+import '../../people/src/pipeline/day_people_jobs.dart' show dayPeopleCards;
+import '../../people/src/read/current_people.dart';
 
 class DayCard {
   const DayCard({required this.key, required this.id, required this.revision, required this.text, required this.tz,
@@ -28,23 +29,13 @@ class DayPerson {
   final List<Map<String, Object?>> refs; // {card, person_id | pending, surface}
 }
 
-/// 用户在卡片里手动改过的事件时间（§4.4）：[start]/[end] 是事件在原文里的位置；[startMin]/[endMin] 从这一天 0 点算，
-/// 改到别的日子或只有日期精度时为 null。
-class DayFix {
-  const DayFix(this.card, this.start, this.end, this.startMin, this.endMin);
-  final String card;
-  final int start, end;
-  final int? startMin, endMin;
-}
-
 class DayInput {
-  const DayInput(this.date, this.hash, this.cards, this.clauses, this.people, {this.recognizing = 0, this.fixes = const []});
+  const DayInput(this.date, this.hash, this.cards, this.clauses, this.people, {this.recognizing = 0});
   final String date, hash;
   final List<DayCard> cards;
   final List<DayClause> clauses;
   final List<DayPerson> people;
-  final int recognizing; // 快照时还在识别的卡片数（人物名单可能不全）
-  final List<DayFix> fixes;
+  final int recognizing; // 快照时还没认人的卡片数（人物名单可能不全）
 
   /// 某个时刻（utc ms，按 [tz] 的墙上时间）从这一天 0 点起的分钟数。
   int minutesOf(int utcMs, String tz) => dayMinutesOf(date, utcMs, tz);
@@ -88,8 +79,7 @@ Future<DayInput?> readDayInput(Store s, String date) async {
   final key = {for (final c in cards) c.id: c.key};
   final ms = await s.q(
     'SELECT m.card_id, m.card_revision, m.selectors, m.person_id, m.pending_key AS pending_person_key, m.surface, m.descriptor, p.display_name '
-    'FROM card_people m JOIN cards c ON c.id = m.card_id AND m.card_revision = c.revision '
-    'LEFT JOIN people p ON p.id = m.person_id '
+    'FROM $currentPeopleSql LEFT JOIN people p ON p.id = m.person_id '
     'WHERE c.id IN (${List.filled(cards.length, '?').join(',')}) AND COALESCE(p.is_self, 0) = 0 '
     'ORDER BY c.input_utc_ms, c.id, m.segment, m.rowid',
     [for (final c in cards) c.id],
@@ -114,20 +104,5 @@ Future<DayInput?> readDayInput(Store s, String date) async {
         pendingIn: g.first['person_id'] == null ? key[g.first['card_id']] : null,
       ),
   ];
-  final byId = {for (final c in cards) c.id: c};
-  final fixes = [
-    for (final e in await s.q(
-      'SELECT e.card_id, e.span_start, e.span_end, e.occurs_start_utc_ms, e.occurs_end_utc_ms, e.occurs_precision, e.occurrence_date '
-      "FROM events e JOIN cards c ON c.id = e.card_id AND e.source_revision = c.revision WHERE e.occurs_source='user' "
-      'AND c.id IN (${List.filled(cards.length, '?').join(',')})',
-      [for (final c in cards) c.id],
-    ))
-      () {
-        final c = byId[e['card_id']]!, start = e['occurs_start_utc_ms'] as int?, end = e['occurs_end_utc_ms'] as int?;
-        final clock = e['occurrence_date'] == date && const {'minute', 'hour', 'part_of_day'}.contains(e['occurs_precision']) && start != null;
-        return DayFix(c.key, e['span_start'] as int, e['span_end'] as int, clock ? dayMinutesOf(date, start, c.tz) : null,
-            clock && end != null ? dayMinutesOf(date, end, c.tz) : null);
-      }(),
-  ];
-  return DayInput(date, dayHashOf(rows), cards, clauses, people, recognizing: await dayCardsRecognizing(s, rows), fixes: fixes);
+  return DayInput(date, dayHashOf(rows), cards, clauses, people, recognizing: (await dayPeopleCards(s, date)).length);
 }

@@ -5,6 +5,8 @@ import 'package:characters/characters.dart';
 import '../commands/person_profiles.dart' show readPersonFields;
 import '../../../base/src/content_hash.dart';
 import '../../../infra/src/db/store.dart';
+import '../read/current_people.dart';
+import '../read/person_clauses.dart';
 
 class PersonInfoContext {
   PersonInfoContext(this.personId, this.input, this.allEventKeys, this.hash);
@@ -23,29 +25,28 @@ Future<PersonInfoContext?> readPersonInfoContext(
   );
   if (people.isEmpty) return null;
   final observations = await s.q(
-    'SELECT DISTINCT m.evidence_key AS event_key,m.card_id,m.card_revision AS source_revision,m.run_id AS source_run_id,m.segment_start AS span_start,'
-    'm.segment_end AS span_end,c.content,c.input_utc_ms,m.surface,m.descriptor '
-    'FROM card_people m JOIN cards c ON c.id=m.card_id WHERE m.person_id=? AND c.deleted_utc_ms IS NULL '
-    'AND m.card_revision=c.revision AND m.run_id=c.current_run_id ORDER BY c.input_utc_ms DESC,m.card_id,m.segment,m.surface',
+    'SELECT m.evidence_key,m.card_id,m.card_revision,m.observation_id,m.segment_start,m.segment_end,m.spans_json,st.source AS people_source,'
+    'c.content,m.surface,m.descriptor FROM $currentPeopleSql WHERE m.person_id=? ORDER BY c.input_utc_ms DESC,m.card_id,m.segment,m.surface',
     [personId],
   );
   final seen = <String>{},
       evidence = <Map<String, Object?>>[],
       sources = <Object?>[];
   for (final row in observations) {
-    final key = row['event_key'] as String;
+    final key = row['evidence_key'] as String;
     if (!seen.add(key)) continue;
     if (evidence.length >= 30) continue;
+    final content = row['content'] as String;
     evidence.add({
       'card_id': row['card_id'],
-      'text': (row['content'] as String).substring(
-        row['span_start'] as int,
-        row['span_end'] as int,
-      ),
+      // 老卡给那一段；整卡一段时只给提到这个人的小句（人工补的人没有位置，给全文）
+      'text': row['people_source'] == 'day_people'
+          ? personClauses(content, (jsonDecode(row['spans_json'] as String) as List).cast<List>()) ?? content
+          : content.substring(row['segment_start'] as int, row['segment_end'] as int),
       'surface': row['surface'],
       'descriptor': row['descriptor'],
     });
-    sources.add([key, row['source_revision'], row['source_run_id']]);
+    sources.add([key, row['card_revision'], row['observation_id']]);
   }
   final fields = await readPersonFields(s, personId);
   final input = <String, Object?>{
@@ -118,6 +119,8 @@ Future<int> publishPersonInfoSuggestions(
   if (current == null || current.hash != context.hash) return 0;
   var count = 0;
   for (final item in validatedPersonInfoSuggestions(context, proposed)) {
+    // 给模型的是挑出来的小句，拼在一起的两句在原文里未必相连：引文必须是原文里连续的一段
+    if ((await s.q('SELECT 1 FROM cards WHERE id=? AND instr(content, ?) > 0', [item.cardId, item.quote])).isEmpty) continue;
     if ((await s.q(
       'SELECT 1 FROM person_fields WHERE person_id=? AND label=? AND value=? AND revoked_utc_ms IS NULL',
       [context.personId, item.label, item.value],

@@ -14,6 +14,7 @@ import 'package:zizhuan_core/time/src/commands/big_events.dart';
 import 'package:zizhuan_core/time/src/commands/time_blocks.dart';
 import 'package:zizhuan_core/time/src/domain/weeks.dart';
 import 'package:zizhuan_core/time/src/read/big_events.dart';
+import '../support/people_source.dart' show markObserved;
 
 const tz = 'Asia/Shanghai', red = 0xFFE0576A, blue = 0xFF0F83DE;
 
@@ -195,7 +196,8 @@ void main() {
       await s.x('INSERT INTO people (id, display_name, palette_id, merged_into, confirmed_utc_ms) VALUES (?, ?, 0, ?, 1)', [id, name, into]);
     }
     for (final (card, person) in [(cards[0], 'p1'), (cards[1], 'p2'), (cards[1], 'p1')]) {
-      await s.x("INSERT INTO card_people (id, card_id, card_revision, person_id, role, surface, source) VALUES (?, ?, 1, ?, 'participant', '小王', 'ai')",
+      await markObserved(s, card);
+      await s.x("INSERT INTO card_people (id, card_id, card_revision, observation_id, person_id, role, surface, source) VALUES (?, ?, 1, 'obs', ?, 'participant', '小王', 'ai')",
           [s.newId(), card, person]);
     }
     for (final (card, ev) in [(cards[0], a), (cards[1], a), (cards[1], b), (cards[2], b)]) {

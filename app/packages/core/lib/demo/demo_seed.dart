@@ -2,20 +2,17 @@ import 'dart:convert';
 
 import 'package:timezone/timezone.dart' as tz;
 
-import '../infra/src/ai/envelope.dart';
-import '../legacy/extraction/src/ai/extract_v3_assets.dart';
-import '../legacy/extraction/src/corrections/corrections.dart';
 import '../people/src/commands/people.dart';
 import '../infra/src/commands/command_log.dart';
 import '../base/src/clock.dart';
 import '../base/src/logical_day.dart' show logicalDate, utcMsToWall;
-import '../legacy/extraction/src/ai/extractor.dart';
-import '../legacy/extraction/src/pipeline/runner.dart';
 import '../infra/src/db/store.dart';
 import '../time/src/commands/big_events.dart';
 import '../time/src/domain/presets.dart';
 import '../people/src/pipeline/group_suggestions.dart';
 import '../people/src/pipeline/person_info_context.dart';
+import '../people/src/projection/card_people_rebuild.dart';
+import '../people/src/projection/card_people_source.dart';
 import 'demo_data.dart';
 import '../assembly/assembly.dart';
 
@@ -25,63 +22,34 @@ class _DemoGroupName implements GroupNamePlanner {
       '室友';
 }
 
-/// 其他两人的关系标签尚无专用界面命令，使用公开 CommandJournal 保留来源与通用撤销能力。
-Future<void> _demoRelationLabel(
-  Store s,
-  String first,
-  String second,
-  String kind,
-  String label,
-) async {
-  final pair = [first, second]..sort();
-  final fact = (await s.q(
-    "SELECT fact_key FROM relations WHERE a_person_id=? AND b_person_id=? AND kind=? AND period='current'",
-    [pair[0], pair[1], kind],
-  )).single;
-  final journal = CommandJournal(s),
-      command = await CommandJournal(s)
-          .record('demoRelationLabel', args: {'factKey': fact['fact_key']});
-  await journal.insertOwned('user_relations', command, {
+/// 两个人之间的关系尚无专用界面命令，使用公开 CommandJournal 保留来源与通用撤销能力。
+Future<void> _demoRelation(Store s, DemoRelation r, Map<String, String> personIds) async {
+  final directed = r.kind == 'teacher_student', pair = [personIds[r.a]!, personIds[r.b]!];
+  if (!directed) pair.sort(); // 无向关系两端按 id 排
+  final journal = CommandJournal(s);
+  await journal.insertOwned('user_relations', await journal.record('demoRelation'), {
     'relation_key': s.newId(),
     'a_person_id': pair[0],
     'b_person_id': pair[1],
-    'kind': kind,
-    'directed': 0,
-    'period': 'current',
-    'label': label,
-    'replaces_fact_key': fact['fact_key'],
+    'kind': r.kind,
+    'directed': directed ? 1 : 0,
+    'period': r.period,
+    'label': r.label,
     'state': 'active',
     'created_utc_ms': s.now,
   });
 }
 
-/// 示例原文固定使用预置结果；其它原文交给 fallback，无 fallback 等同没有密钥。
-class DemoExtractor implements ChatExtractor {
-  DemoExtractor([this.fallback]);
-  final ChatExtractor? fallback;
-
-  @override
-  Future<ExtractReply> extract(
-    String text,
-    String inputIso, {
-    List<String> repairErrors = const [],
-  }) async {
-    for (final card in demoCards) {
-      if (card.text == text) {
-        // 每次返回独立 JSON，避免调用方修改结果后影响示例卡片的重新识别。
-        return (error: null, raw: jsonDecode(jsonEncode(card.extraction)));
-      }
-    }
-    final next = fallback;
-    return next == null
-        ? (error: ProviderErrorKind.auth, raw: null)
-        : next.extract(text, inputIso, repairErrors: repairErrors);
-  }
-}
+/// 分组建议的证据：示例没有全天整理，用"同一张卡里一起参与的人"代替时间线条目。
+SharedMoments _demoMoments(List<String> ids, Map<String, String> personIds) => (s, from, to) async => [
+      for (final (i, card) in demoCards.indexed)
+        (id: ids[i], title: card.text.split(RegExp('[，。]')).first, cards: {ids[i]},
+            people: {for (final p in card.people) if (p['role'] == 'with') ?personIds[p['name']]}),
+    ];
 
 /// 空库才加载；按输入地逻辑日锚定，当天尚未到点的卡片取当前时刻，保持今天有三张且不在未来。
-/// 原文、识别、确认、纠正均走现有命令。
-/// 调用方先初始化 timezone 数据，并在启动常规 Runner 前等待加载完成。
+/// 原文、确认、纠正均走现有命令；认人结果是预置的，直接发布，不请求模型。
+/// 调用方先初始化 timezone 数据，并在启动后台任务前等待加载完成。
 Future<int> seedDemo(
   Store s, {
   required String tzName,
@@ -122,15 +90,12 @@ Future<int> seedDemo(
   }
 
   clock.ms = now;
-  final runner = Runner(demo, DemoExtractor(), extractV3Schema);
   final people = peopleCommands(demo), confirmed = <String>{};
-  var completed = 0;
-  while (true) {
-    final result = await runner.runNext();
-    if (result == null) break;
-    if (result != RunResult.done) throw StateError('示例识别未完成：$result');
-    completed++;
-    // 边识别边确认，后面的卡直接消费已有别名，避免最后反复重建整批卡片。
+  // 边发布边确认，后面的卡直接消费已有别名，避免最后反复重建整批卡片
+  for (final (i, card) in demoCards.indexed) {
+    await publishCardPeople(demo, ids[i],
+        source: dayPeopleContent(ids[i], card.text, card.people), revision: 1, generation: 1, from: 'day_people');
+    await rebuildCardPeople(demo, ids[i]);
     for (final pending in await demo.q(
       "SELECT * FROM pending_confirmations WHERE state='open' AND kind IN ('new_person','person_choice') ORDER BY rowid",
     )) {
@@ -145,8 +110,6 @@ Future<int> seedDemo(
       );
     }
   }
-  if (completed != demoCards.length) throw StateError('示例识别任务未全部完成');
-
   if (confirmed.length != demoConfirmedNames.length) {
     throw StateError('演示人物未全部确认');
   }
@@ -186,50 +149,18 @@ Future<int> seedDemo(
   final mentionIndex = demoCards.indexWhere(
     (card) => card.text.startsWith('食堂又换菜单了'),
   );
-  final mentionCard = (await demo.q('SELECT * FROM cards WHERE id=?', [
-    ids[mentionIndex],
-  ])).single;
-  final mention = (await demo.q(
-    'SELECT e.event_key, m.selectors FROM events e JOIN card_people m ON m.evidence_key=e.event_key WHERE e.card_id=?',
-    [mentionCard['id']],
-  )).single;
-  final corrections = CorrectionCommands(demo);
+  final mentionCard = (await demo.q('SELECT * FROM cards WHERE id=?', [ids[mentionIndex]])).single;
+  final mention = (await demo.q('SELECT evidence_key, selectors FROM card_people WHERE card_id=?', [mentionCard['id']])).single;
   await personCorrections(demo).overrideMention(
     mentionCard['id'] as String,
     [
-      for (final selector in (jsonDecode(
-        mention['selectors'] as String,
-      ) as List).cast<String>())
-        (eventKey: mention['event_key'] as String, selector: selector),
+      for (final selector in (jsonDecode(mention['selectors'] as String) as List).cast<String>())
+        (eventKey: mention['evidence_key'] as String, selector: selector),
     ],
     role: 'mentioned',
-    expectedRevision: mentionCard['revision'] as int,
-    expectedRunId: mentionCard['current_run_id'] as String,
+    expected: (await currentCardPeople(demo, mentionCard))!.version,
   );
 
-  // 把螺蛳粉这件事从“昨天晚上”细化到输入日前一天的 19:00。
-  final timeIndex = demoCards.indexWhere(
-    (card) => card.text.startsWith('昨天晚上和小张'),
-  );
-  final timeCard = (await demo.q('SELECT * FROM cards WHERE id=?', [
-    ids[timeIndex],
-  ])).single;
-  final event = (await demo.q(
-    'SELECT event_key, occurrence_date FROM events WHERE card_id=?',
-    [timeCard['id']],
-  )).single;
-  await corrections.overrideEventTime(
-    timeCard['id'] as String,
-    event['event_key'] as String,
-    (
-      date: event['occurrence_date'] as String,
-      precision: 'minute',
-      startMin: 19 * 60,
-      endMin: null,
-    ),
-    expectedRevision: timeCard['revision'] as int,
-    expectedRunId: timeCard['current_run_id'] as String,
-  );
   // 大事（docs/milestones-plan.md §7.1）：示例里的几件事建成大事，卡片按迁移的方式挂上；已结束的在最后一张卡的第二天结束
   final bigEvents = BigEventCommands(demo);
   String day(int ms) {
@@ -255,39 +186,22 @@ Future<int> seedDemo(
     }
   }
   clock.ms = now;
-  await _demoRelationLabel(
-    demo,
-    personIds['爸爸']!,
-    personIds['妈妈']!,
-    'partner',
-    '夫妻',
-  );
-  await _demoRelationLabel(
-    demo,
-    personIds['妈妈']!,
-    personIds['姐姐']!,
-    'family',
-    '母女',
-  );
-  await _demoRelationLabel(
-    demo,
-    personIds['阿杰']!,
-    personIds['大刘']!,
-    'friend',
-    '室友',
-  );
+  for (final relation in demoRelations) {
+    await _demoRelation(demo, relation, personIds);
+  }
   await enqueueGroupSuggestions(
     demo,
+    momentsOf: _demoMoments(ids, personIds),
     planner: _DemoGroupName(),
     tzName: tzName,
     titlesOf: groupCardTitles,
   );
   for (final item in [
-    (person: '小周', label: '专业', value: '计算机', prefix: '同门小周说自己的专业'),
-    (person: '林晓', label: '职业', value: '设计师', prefix: '林晓说自己的职业'),
+    (person: '小周', label: '专业', value: '计算机', quote: '同门小周说自己的专业是计算机'),
+    (person: '林晓', label: '职业', value: '设计师', quote: '林晓说自己的职业是设计师'),
   ]) {
     final index = demoCards.indexWhere(
-      (card) => card.text.startsWith(item.prefix),
+      (card) => card.text.startsWith(item.quote),
     );
     final context = (await readPersonInfoContext(
       demo,
@@ -298,7 +212,7 @@ Future<int> seedDemo(
         'label': item.label,
         'value': item.value,
         'card_id': ids[index],
-        'quote': demoCards[index].text,
+        'quote': item.quote,
       },
     ]);
   }

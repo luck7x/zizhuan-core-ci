@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
@@ -7,29 +6,23 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
-import '../../people/people_test.dart' show extraction, person, mention;
-import 'pipeline_test.dart' show FakeExtractor;
+import '../support/people_source.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../../support/convert_check.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final schema = jsonDecode(File('../../../lab/model-contract/extract_v3.schema.json').readAsStringSync()) as Map;
   late AppDb db;
   late Store s;
   late FakeClock clock;
   late CardCommands cards;
   late PeopleCommands people;
   late UndoCommands undo;
-  late FakeExtractor fx;
-  late Runner runner;
 
   setUp(() {
     db = assembledDb(NativeDatabase.memory());
@@ -38,20 +31,17 @@ void main() {
     cards = cardCommands(s);
     people = peopleCommands(s);
     undo = UndoCommands(s);
-    fx = FakeExtractor();
-    runner = Runner(s, fx, schema);
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
 
   Future<String> publish(String alias) async {
     final c = await cards.writeCard('$alias来了。');
-    fx.script.add((_) => (error: null, raw: extraction('$alias来了。', [person('p', alias)], [[mention('p')]])));
-    expect(await runner.runNext(), RunResult.done);
+    await publishSource(s, c, extraction('$alias来了。', [person('p', alias)], [[mention('p')]]));
     return c;
   }
   Future<Row> pending(String c) async => (await s.q('SELECT * FROM pending_confirmations WHERE card_id=?', [c])).single;
-  Future<List<Row>> mentions(String c) => s.q('SELECT m.id,m.evidence_key AS event_key,m.person_id,m.pending_key AS pending_person_key,m.role,m.surface,m.descriptor,m.source,m.selectors FROM card_people m JOIN events e ON e.event_key=m.evidence_key WHERE e.card_id=?', [c]);
+  Future<List<Row>> mentions(String c) => s.q('SELECT id, evidence_key, person_id, pending_key AS pending_person_key, role, surface, descriptor, source, selectors '
+      'FROM card_people WHERE card_id=? ORDER BY rowid', [c]);
   Future<({String? personId, String commandId})> confirm(String c, PersonChoice choice) async {
     final p = await pending(c);
     return people.confirmPerson(p['id'] as String, choice, generation: p['generation'] as int);
@@ -171,7 +161,6 @@ void main() {
     await assertReopened(b, pb['id']);
     expect((await s.q('SELECT archived_utc_ms FROM people WHERE id=?', [result.personId])).single['archived_utc_ms'], s.now,
         reason: '只被本命令作废的历史行引用，归档并保留人物身份');
-    expect(fx.calls, hasLength(2));
   });
 
   test('后来另一命令为新人物增加别名或关系，撤销原确认仍保持人物原样', () async {
@@ -582,13 +571,13 @@ void main() {
     expect(await dump(), before);
   });
 
-  test('重识别后撤销，待确认以当前 generation 重开，可用新代际再次确认', () async {
+  test('重新认人后撤销（观察标识和代际都换了），待确认按当前结果重开，可用新代际再次确认', () async {
     final c = await publish('小王'), p = await pending(c);
     final first = await confirm(c, const NewPerson(remember: false));
-    await cards.reanalyze(c);
-    fx.script.add((_) => (error: null, raw: extraction('小王来了。', [person('p', '小王')], [[mention('p')]])));
-    expect(await runner.runNext(), RunResult.done);
+    final observation = await republishSource(s, c, extraction('小王来了。', [person('p', '小王')], [[mention('p')]]));
+    expect(observation, isNot((jsonDecode(p['payload_json'] as String) as Map)['observation_id']));
     await undo.undo(first.commandId);
+    expect((jsonDecode((await pending(c))['payload_json'] as String) as Map)['observation_id'], observation);
     expect([(await pending(c))['id'], (await pending(c))['generation'], (await pending(c))['state']], [p['id'], 2, 'open']);
     final before = await dump();
     await expectLater(people.confirmPerson(p['id'] as String, const NewPerson(remember: false), generation: 1), rejected('stale'));

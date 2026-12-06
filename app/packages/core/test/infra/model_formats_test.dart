@@ -1,20 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:test/test.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/model_extractor.dart';
 import 'package:zizhuan_core/infra/src/ai/model_call.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/validate_v3.dart';
-import 'package:zizhuan_core/base/src/clock.dart';
-import 'package:zizhuan_core/base/src/ids.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/queue.dart';
-import 'package:zizhuan_core/assembly/assembly.dart';
 
 class FakeModelHttp extends ModelHttp {
   HttpOutcome outcome = HttpOutcome(200, {}, Duration.zero);
@@ -37,7 +27,6 @@ class FakeModelHttp extends ModelHttp {
 }
 
 void main() {
-  setUpAll(tzdata.initializeTimeZones);
   late FakeModelHttp http;
   setUp(() => http = FakeModelHttp());
   tearDown(() => http.close());
@@ -53,6 +42,13 @@ void main() {
     ]},
   };
 
+  const prompt = '只输出 JSON。', schema = {'type': 'object'}, schemaName = 'test_v1';
+  ModelCall modelOf(ModelConfig cfg) => ModelCall(http, cfg, key: 'secret', systemPrompt: prompt, jsonSchema: schema, schemaName: schemaName);
+  List<Map<String, Object?>> messages({bool repair = false}) => [
+        {'role': 'user', 'content': '今天吃饭。'},
+        if (repair) {'role': 'user', 'content': '上一次没通过：concat != text'},
+      ];
+
   void checkAuth(ApiFormat format, String bearer, Map<String, String> headers) {
     if (format == ApiFormat.messages) {
       expect(bearer, isEmpty);
@@ -66,7 +62,7 @@ void main() {
   for (final format in ApiFormat.values) {
     test('${format.name}：请求结构、认证、修复消息与成功/认证/截断/异常信封映射', () async {
       final cfg = ModelConfig(baseUrl: 'https://provider.example/v1///', format: format, model: 'custom-model');
-      final extractor = ModelExtractor(http, cfg, key: 'secret');
+      final model = modelOf(cfg);
       final cases = <({int? status, Object? body, ProviderErrorKind? transport, ProviderErrorKind? expected})>[
         (status: 200, body: response(format), transport: null, expected: null),
         (status: 401, body: {'error': 'bad key'}, transport: null, expected: ProviderErrorKind.auth),
@@ -81,7 +77,7 @@ void main() {
       ];
       for (final row in cases) {
         http.outcome = HttpOutcome(row.status, row.body, Duration.zero, row.transport);
-        final result = await extractor.extract('今天吃饭。', '2026-11-17T12:00:00+08:00', repairErrors: ['concat != text']);
+        final result = await model.requestWithFallback(messages(repair: true));
         expect(result.error, row.expected);
         expect(result.raw, row.expected == null ? {'ok': true} : null);
       }
@@ -92,23 +88,23 @@ void main() {
       checkAuth(format, call.bearer, call.headers);
       expect(body['model'], 'custom-model');
       expect(body['temperature'], 0);
-      final messages = (body[format == ApiFormat.responses ? 'input' : 'messages'] as List).cast<Map>();
-      expect(messages.last['content'], contains('concat != text'));
-      expect(messages.any((m) => (m['content'] as String).contains('今天吃饭。')), isTrue);
+      final sent = (body[format == ApiFormat.responses ? 'input' : 'messages'] as List).cast<Map>();
+      expect(sent.last['content'], contains('concat != text'));
+      expect(sent.any((m) => (m['content'] as String).contains('今天吃饭。')), isTrue);
       switch (format) {
         case ApiFormat.chat:
           expect(body['max_tokens'], 2048);
           expect(body['reasoning_effort'], 'none');
-          expect(messages.first, {'role': 'system', 'content': extractV3Prompt});
-          expect(body['response_format'], {'type': 'json_schema', 'json_schema': {'name': extractV3PromptVersion, 'strict': true, 'schema': extractV3Schema}});
+          expect(sent.first, {'role': 'system', 'content': prompt});
+          expect(body['response_format'], {'type': 'json_schema', 'json_schema': {'name': schemaName, 'strict': true, 'schema': schema}});
         case ApiFormat.responses:
           expect(body['max_output_tokens'], 2048);
-          expect(body['instructions'], extractV3Prompt);
-          expect(body['text'], {'format': {'type': 'json_schema', 'name': extractV3PromptVersion, 'strict': true, 'schema': extractV3Schema}});
+          expect(body['instructions'], prompt);
+          expect(body['text'], {'format': {'type': 'json_schema', 'name': schemaName, 'strict': true, 'schema': schema}});
         case ApiFormat.messages:
           expect(body['max_tokens'], 2048);
-          expect(body['system'], extractV3Prompt);
-          expect(((body['tools'] as List).single as Map)['input_schema'], extractV3Schema);
+          expect(body['system'], prompt);
+          expect(((body['tools'] as List).single as Map)['input_schema'], schema);
           expect(((body['tools'] as List).single as Map)['name'], 'submit_extraction');
           expect(body['tool_choice'], {'type': 'tool', 'name': 'submit_extraction'});
       }
@@ -122,7 +118,7 @@ void main() {
     final content = ' \n```json\n${jsonEncode(expected)}\n```\n后续文字 {"ignored":true}';
     for (final format in [ApiFormat.chat, ApiFormat.responses]) {
       final cfg = ModelConfig(baseUrl: 'https://provider.example/v1', format: format, model: 'gpt-oss-120b-medium');
-      final extractor = ModelExtractor(http, cfg, key: 'secret');
+      final model = modelOf(cfg);
       http.script.addAll([
         HttpOutcome(200, upstream, Duration.zero),
         HttpOutcome(200, format == ApiFormat.chat
@@ -130,49 +126,41 @@ void main() {
             : {'status': 'completed', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': content}]}]}, Duration.zero),
       ]);
       var at = http.calls.length;
-      final result = await extractor.extract('今天吃饭。', '2026-11-17T12:00:00+08:00', repairErrors: ['concat != text']);
+      final result = await model.requestWithFallback(messages(repair: true));
       expect(result.error, isNull);
       expect(result.raw, expected);
       expect(http.calls.length - at, 2);
       final first = http.calls[at].body as Map, second = http.calls[at + 1].body as Map;
-      final String prompt;
+      final String fallback;
       if (format == ApiFormat.chat) {
         expect(first, contains('response_format'));
         expect(second, isNot(contains('response_format')));
-        prompt = (((second['messages'] as List).first as Map)['content'] as String);
+        fallback = (((second['messages'] as List).first as Map)['content'] as String);
       } else {
         expect(first, contains('text'));
         expect(second, isNot(contains('text')));
-        prompt = second['instructions'] as String;
+        fallback = second['instructions'] as String;
       }
-      expect(prompt, startsWith(extractV3Prompt));
-      expect(prompt, contains(jsonEncode(extractV3Schema)));
-      expect(prompt, contains('只输出一个符合该 schema 的 JSON 对象，不要其它文字'));
-      final messages = (second[format == ApiFormat.chat ? 'messages' : 'input'] as List).cast<Map>();
-      expect(messages.last['content'], contains('concat != text'));
+      expect(fallback, startsWith(prompt));
+      expect(fallback, contains(jsonEncode(schema)));
+      expect(fallback, contains('只输出一个符合该 schema 的 JSON 对象，不要其它文字'));
+      final sent = (second[format == ApiFormat.chat ? 'messages' : 'input'] as List).cast<Map>();
+      expect(sent.last['content'], contains('concat != text'));
       // 无记忆；下一次仍先请求结构化输出，第二次失败原样返回且不能再发第三次。
       http.script.addAll([HttpOutcome(200, upstream, Duration.zero), HttpOutcome(400, {}, Duration.zero)]);
       at = http.calls.length;
-      expect((await extractor.extract('今天吃饭。', '2026-11-17T12:00:00+08:00')).error, ProviderErrorKind.badRequest);
+      expect((await model.requestWithFallback(messages())).error, ProviderErrorKind.badRequest);
       expect(http.calls.length - at, 2);
       expect(http.calls[at].body as Map, contains(format == ApiFormat.chat ? 'response_format' : 'text'));
-    }
-    // 可选实测只传回日记与模型结果，不传密钥；在 Windows 对真实响应运行同一 Dart 校验器。
-    final live = Platform.environment['ZIZHUAN_COMPAT_PROBE'];
-    if (live != null) {
-      final sample = jsonDecode(utf8.decode(base64Decode(live))) as Map;
-      final checked = classifyV3(sample['text'] as String, sample['raw'], extractV3Schema);
-      expect(checked.fatal, isEmpty, reason: '真实 gpt-oss 响应');
-      expect(checked.dropped, isEmpty, reason: '真实 gpt-oss 响应');
     }
   });
 
   test('认证错误直接返回，不发送降级请求', () async {
     for (final format in [ApiFormat.chat, ApiFormat.responses]) {
-      final extractor = ModelExtractor(http, ModelConfig(baseUrl: 'https://provider.example/v1', format: format, model: 'gpt-oss-120b-medium'), key: 'secret');
+      final model = modelOf(ModelConfig(baseUrl: 'https://provider.example/v1', format: format, model: 'gpt-oss-120b-medium'));
       http.outcome = HttpOutcome(401, {'error': 'bad key'}, Duration.zero);
       final at = http.calls.length;
-      expect((await extractor.extract('今天吃饭。', '2026-11-17T12:00:00+08:00')).error, ProviderErrorKind.auth);
+      expect((await model.requestWithFallback(messages())).error, ProviderErrorKind.auth);
       expect(http.calls.length - at, 1);
     }
   });
@@ -198,33 +186,12 @@ void main() {
     }
   });
 
-  test('ModelConfig JSON 往返、缺字段默认；hash 规范尾斜杠并区分地址/格式/模型，不含密钥', () {
+  test('ModelConfig JSON 往返、缺字段默认', () {
     const cfg = ModelConfig(baseUrl: 'https://provider.example/v1', format: ApiFormat.responses, model: 'm1');
     expect(ModelConfig.fromJson(cfg.toJson()).toJson(), cfg.toJson());
     expect(ModelConfig.fromJson({}).toJson(), ModelConfig.defaults.toJson());
     expect(ModelConfig.fromJson({'model': 'custom'}).toJson(), {...ModelConfig.defaults.toJson(), 'model': 'custom'});
     expect(ModelConfig.fromJson({'format': 'unknown'}).format, ModelConfig.defaults.format);
-    expect(extractionConfigHash(const ModelConfig(baseUrl: 'https://provider.example/v1///', format: ApiFormat.responses, model: 'm1')), extractionConfigHash(cfg));
-    expect(extractionConfigHash(const ModelConfig(baseUrl: 'https://other.example/v1', format: ApiFormat.responses, model: 'm1')), isNot(extractionConfigHash(cfg)));
-    expect(extractionConfigHash(const ModelConfig(baseUrl: 'https://provider.example/v1', format: ApiFormat.chat, model: 'm1')), isNot(extractionConfigHash(cfg)));
-    expect(extractionConfigHash(const ModelConfig(baseUrl: 'https://provider.example/v1', format: ApiFormat.responses, model: 'm2')), isNot(extractionConfigHash(cfg)));
   });
 
-  test('新任务与首次领取的 run 使用 settings 配置 hash；改配置不自动改动或重跑旧任务', () async {
-    final db = assembledDb(NativeDatabase.memory());
-    addTearDown(() => db.close());
-    final s = assembledStore(db, FakeClock(DateTime.utc(2026, 11, 17).millisecondsSinceEpoch), newId: sequentialIds('config'));
-    final cards = cardCommands(s), queue = JobQueue(s);
-    final first = await cards.writeCard('第一张。');
-    final job1 = (await queue.claim())!;
-    expect((await s.q('SELECT config_hash FROM analysis_runs WHERE id=?', [job1.runId])).single['config_hash'], extractionConfigHash(ModelConfig.defaults));
-    const cfg = ModelConfig(baseUrl: 'https://new.example/v1', format: ApiFormat.messages, model: 'new-model');
-    await s.x('INSERT INTO settings (name,value_json) VALUES (?,?)', [ModelConfig.settingName, jsonEncode(cfg.toJson())]);
-    expect(await s.q('SELECT id FROM processing_jobs WHERE subject_id=?', [first]), [{'id': job1.id}]);
-    expect((await s.q('SELECT config_hash FROM processing_jobs WHERE id=?', [job1.id])).single['config_hash'], extractionConfigHash(ModelConfig.defaults));
-    await cards.writeCard('第二张。');
-    final job2 = (await queue.claim())!;
-    expect((await s.q('SELECT config_hash FROM processing_jobs WHERE id=?', [job2.id])).single['config_hash'], extractionConfigHash(cfg));
-    expect((await s.q('SELECT config_hash FROM analysis_runs WHERE id=?', [job2.runId])).single['config_hash'], extractionConfigHash(cfg));
-  });
 }

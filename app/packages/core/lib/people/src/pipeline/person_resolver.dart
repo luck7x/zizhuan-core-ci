@@ -28,7 +28,7 @@ Future<int> enqueuePeopleResolutions(Store s, {String? cardId}) =>
           continue;
         }
         final idempotency =
-            'people:${contentHash('$key|${context.runId}|${context.hash}')}';
+            _idempotencyKey(context);
         if ((await s.q(
           "SELECT 1 FROM processing_jobs WHERE kind='resolve_people' AND idempotency_key=?",
           [idempotency],
@@ -42,7 +42,7 @@ Future<int> enqueuePeopleResolutions(Store s, {String? cardId}) =>
             s.newId(),
             context.card['id'],
             context.card['revision'],
-            context.card['analysis_generation'],
+            context.version.generation,
             context.hash,
             idempotency,
             key,
@@ -53,6 +53,9 @@ Future<int> enqueuePeopleResolutions(Store s, {String? cardId}) =>
       }
       return count;
     });
+
+String _idempotencyKey(PersonResolutionContext c) =>
+    'people:${contentHash('${c.pendingKey}|${c.version.observationId}|${c.version.generation}|${c.hash}')}';
 
 class _PersonResolutionLost implements Exception {}
 
@@ -101,16 +104,8 @@ class PersonResolver {
       );
       if (context == null ||
           context.hash != job['config_hash'] ||
-          context.card['revision'] != job['target_revision']) {
-        return await settle('cancelled', JobRunResult.superseded);
-      }
-      final source = await s.q('SELECT current_run_id FROM cards WHERE id=?', [
-        job['subject_id'],
-      ]);
-      // 来源 run 还记录在幂等键中，来源换代就使旧任务失效。
-      final expected =
-          'people:${contentHash('${context.pendingKey}|${context.runId}|${context.hash}')}';
-      if (source.isEmpty || job['idempotency_key'] != expected) {
+          // 观察标识与代际记在幂等键里：重新认人后，旧任务作废
+          job['idempotency_key'] != _idempotencyKey(context)) {
         return await settle('cancelled', JobRunResult.superseded);
       }
       final service = decider;
@@ -130,7 +125,7 @@ class PersonResolver {
         );
         if (current == null ||
             current.hash != context.hash ||
-            current.runId != context.runId) {
+            current.version != context.version) {
           throw _PersonResolutionLost();
         }
         if (!await reserveClefRequest(s)) throw _PersonResolutionQuota();
@@ -166,8 +161,7 @@ class PersonResolver {
         );
         if (current == null ||
             current.hash != context.hash ||
-            current.runId != context.runId ||
-            current.card['revision'] != context.card['revision']) {
+            current.version != context.version) {
           return settle('cancelled', JobRunResult.superseded);
         }
         final index = answer.choice.codeUnitAt(0) - 66;
@@ -183,12 +177,13 @@ class PersonResolver {
         if (kind != null &&
             (kind == 'fold' || answer.p >= personResolutionThreshold)) {
           await s.x(
-            'INSERT OR IGNORE INTO person_resolution_suggestions(id,card_id,pending_key,source_run_id,context_hash,kind,person_id,choice,p,confidence,model,created_utc_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            'INSERT OR IGNORE INTO person_resolution_suggestions(id,card_id,pending_key,observation_id,generation,context_hash,kind,person_id,choice,p,confidence,model,created_utc_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [
               s.newId(),
               context.card['id'],
               context.pendingKey,
-              context.runId,
+              context.version.observationId,
+              context.version.generation,
               context.hash,
               kind,
               person,

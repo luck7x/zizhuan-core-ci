@@ -9,6 +9,7 @@ import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/thoughts/src/commands/thoughts.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
@@ -45,12 +46,12 @@ void main() {
     return id;
   }
 
-  test('新写卡片标记那一天；重新识别、没有实际改动不再标', () async {
+  test('新写卡片标记那一天；重新认人、没有实际改动不再标', () async {
     final c = await cards.writeCard('今天。', autoAnalyze: false);
     final date = (await card(c))['record_date'] as String;
     expect(await dirty(), {date: s.now});
     clock.advance(const Duration(minutes: 5));
-    await cards.reanalyze(c);
+    await recognizeCardPeople(s, c);
     await cards.editCard(c, '今天。', expectedRevision: 1);
     expect(await dirty(), {date: s.now - 300000});
   });

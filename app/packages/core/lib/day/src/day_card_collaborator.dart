@@ -1,5 +1,5 @@
 // 全天整理对卡片变更的反应：只在真实改动时标记那一天待整理（新写、改正文、改输入时间的新旧两天、删除、恢复）。
-// 重新识别不算改动；彻底删除的卡片已软删除、不在当天指纹里，不标记。由原 cards/src/cards.dart 搬来。
+// 重新认人不是卡片变更；彻底删除的卡片已软删除、不在当天指纹里，不标记。由原 cards/src/cards.dart 搬来。
 // 全天整理 v2 的条目同时跟着变（day-layer-plan §4.5）：改正文搬来源与锚点，改到别的日子标失效，彻底删除清锚点原文。
 import '../../cards/src/card_collaboration.dart';
 import '../../infra/src/db/store.dart';
@@ -38,8 +38,6 @@ class DayCardCollaborator extends CardCollaborator {
         for (final id in change.cardIds) {
           await forgetCardInDayScenes(s, id);
         }
-      case CardChangeKind.reanalyze:
-        break;
     }
   }
 }

@@ -3,12 +3,15 @@
 // 没有实际改动不通知；识别发布、人工纠正不是卡片变更（§2.5 第 2 条），不走这里。
 import '../../infra/src/db/store.dart';
 
-enum CardChangeKind { create, editText, editInputTime, delete, restore, reanalyze, purge }
+enum CardChangeKind { create, editText, editInputTime, delete, restore, purge }
 
 /// 一次真实的卡片变更。[before] 与 [cardIds] 一一对应（新建时为空）；[after] 在应用阶段前由卡片命令填好（彻底删除时为空）。
 class CardChange {
-  CardChange(this.kind, this.cardIds, {this.before = const []});
+  CardChange(this.kind, this.cardIds, {this.before = const [], this.saveOnly = false});
   final CardChangeKind kind;
+
+  /// 新建时用户选了"先只保存原文"：不自动认人，等用户手动点。
+  final bool saveOnly;
   final List<String> cardIds;
   final List<Row> before;
   List<Row> after = const [];

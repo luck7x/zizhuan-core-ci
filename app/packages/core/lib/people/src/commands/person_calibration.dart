@@ -23,7 +23,7 @@ Future<void> recordPersonCalibration(
     cardId,
     pendingKey,
     'person_resolve',
-    hint['source_run_id'] as String,
+    hint['observation_id'] as String,
   );
   if (consistent && !audited) return;
   final predicted = jsonEncode({

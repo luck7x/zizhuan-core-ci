@@ -1,8 +1,9 @@
 // 逐卡识别 → 按天认人的冻结转换器（docs/extraction-retire-plan.md §5.1–5.3）：跳过原因、卡片状态、只针对一段的纠正、关系。
-// 认人输入与重建的对拍见 convert_parity_test.dart。全部虚构；数据直接写库，覆盖历史里可能出现的各种行。
+// 整体结果（含升级后的首次重建）见 convert_samples_test.dart。数据直接写进冻结的 v14 库，覆盖历史里可能出现的各种行；
+// 要看写入结果的走真实升级。全部虚构。
 import 'dart:convert';
 
-import 'package:drift/native.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/assembly/assembly.dart';
@@ -10,51 +11,53 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/people/src/db/card_people_source_migration.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
 import 'package:zizhuan_core/people/src/pipeline/day_people_jobs.dart';
 import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor;
-import '../support/convert_check.dart';
-import '../support/convert_samples.dart';
-import 'people_test.dart' show extraction, person, mention;
+import '../support/legacy_db.dart';
 
 void main() {
-  setUpAll(tzdata.initializeTimeZones);
+  setUpAll(() {
+    tzdata.initializeTimeZones();
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+  tearDownAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false);
+
+  late LegacyDb old;
   late AppDb db;
   late Store s;
   late FakeClock clock;
-  setUp(() {
-    db = assembledDb(NativeDatabase.memory());
+  setUp(() async {
     clock = FakeClock(DateTime.utc(2026, 11, 30, 4).millisecondsSinceEpoch); // 上海 12:00
-    s = assembledStore(db, clock, newId: sequentialIds('n'));
+    old = await LegacyDb.open(clock);
+    db = old.db;
+    s = Store(db, clock, newId: sequentialIds('n'));
   });
-  tearDown(() => db.close());
+  tearDown(() async {
+    await db.close();
+    old.dispose();
+  });
 
-  /// 发布一张卡：每段一句，每段都提到小张。[daysAgo] = 记录时间往前几天。
-  Future<String> publish([int segments = 1, int daysAgo = 0]) async {
-    final text = [for (var i = 0; i < segments; i++) '小张来了$i次。'].join();
-    final card = await cardCommands(s).writeCard(text, inputUtcMs: s.now - daysAgo * 86400000);
-    final fx = FakeExtractor()
-      ..script.add((_) => (error: null, raw: extraction(text, [person('p', '小张')], [for (var i = 0; i < segments; i++) [mention('p')]])));
-    expect(await Runner(s, fx, extractV3Schema).runNext(), RunResult.done);
-    return card;
+  /// 升级到当前版本；之后的 [db]、[s] 都是升级后的库。
+  Future<void> upgrade() async {
+    db = await old.upgrade();
+    s = assembledStore(db, clock, newId: sequentialIds('u'));
+    expect(await s.q('PRAGMA foreign_key_check'), isEmpty);
   }
 
   Future<String> runOf(String card) async => (await s.q('SELECT current_run_id FROM cards WHERE id=?', [card])).single['current_run_id'] as String;
 
   test('跳过的卡各自有原因，不影响别的卡；没识别过的不在结果里', () async {
-    final good = await publish(2), gone = await publish();
-    await cardCommands(s).deleteCard(gone);
-    final never = await cardCommands(s).writeCard('没识别过。', autoAnalyze: false);
-    final outdated = await publish();
+    final good = await writeLegacyCard(s, segments: 2), gone = await writeLegacyCard(s);
+    await s.x('UPDATE cards SET deleted_utc_ms=1, purge_after_utc_ms=2 WHERE id=?', [gone]);
+    final never = await writeLegacyCard(s, recognized: false);
+    final outdated = await writeLegacyCard(s);
     await s.x('UPDATE cards SET revision=2 WHERE id=?', [outdated]);
-    final noTime = await publish();
+    final noTime = await writeLegacyCard(s);
     await s.x("DELETE FROM run_outputs WHERE run_id=? AND stage='time'", [await runOf(noTime)]);
-    final broken = [for (var i = 0; i < 8; i++) await publish(2)];
+    final broken = [for (var i = 0; i < 8; i++) await writeLegacyCard(s, segments: 2)];
     await s.x("UPDATE run_outputs SET payload_json='不是 JSON' WHERE run_id=? AND stage='extract'", [await runOf(broken[0])]);
     await s.x('DELETE FROM events WHERE card_id=? AND ordinal=1', [broken[1]]); // 段与事件对不上
     await s.x("UPDATE cards SET content='正文被换掉了。' WHERE id=?", [broken[2]]);
@@ -64,7 +67,7 @@ void main() {
         [broken[4], jsonEncode({'boundaries': [{'event_key': 'k', 'anchor_start': 1, 'anchor_end': text.length, 'anchor_text': text}]})]);
 
     await s.x("UPDATE run_outputs SET payload_json=json_set(payload_json, '\$.events[0].segment', 9) WHERE run_id=? AND stage='extract'", [await runOf(broken[5])]);
-    // 文本列里存了二进制（SQLite 不拦）。直接写库，不触发搜索索引的提交钩子
+    // 文本列里存了二进制（SQLite 不拦）
     await db.customStatement("UPDATE run_outputs SET payload_json=x'7B7D' WHERE run_id='${await runOf(broken[6])}' AND stage='time'");
     await db.customStatement("UPDATE cards SET content=x'E5B08F' WHERE id='${broken[7]}'");
 
@@ -79,13 +82,13 @@ void main() {
   });
 
   test('SQL 出错照常抛出，不当成坏卡跳过', () async {
-    await publish();
+    await writeLegacyCard(s);
     await db.customStatement('ALTER TABLE run_outputs RENAME TO gone');
     await expectLater(convertCardPeople(s), throwsA(isA<Exception>().having((e) => '$e', '原因', contains('run_outputs'))));
   });
 
   test('作废、待复核的人工拆合不算；同时有几条时用最后一条', () async {
-    final card = await publish(2), run = await runOf(card);
+    final card = await writeLegacyCard(s, segments: 2), run = await runOf(card);
     final keys = [for (final e in await s.q('SELECT event_key FROM events WHERE card_id=? ORDER BY ordinal', [card])) e['event_key'] as String];
     final text = (await s.q('SELECT content FROM cards WHERE id=?', [card])).single['content'] as String, half = text.length ~/ 2;
     Future<void> boundary(String id, int at, {String state = 'ok', bool revoked = false, required int time}) => s.x(
@@ -117,7 +120,7 @@ void main() {
 
     test('暂停：只有同版本、同代际、没取消的任务因密钥或余额停下时不算用户暂停', () async {
       Future<String> paused(Future<void> Function(String card) jobs, {int generation = 1}) async {
-        final card = await cardCommands(s).writeCard('小张来了。', autoAnalyze: false);
+        final card = await writeLegacyCard(s, recognized: false, state: 'paused');
         await s.x('UPDATE cards SET analysis_generation=? WHERE id=?', [generation, card]);
         await jobs(card);
         return card;
@@ -135,14 +138,13 @@ void main() {
       };
       await s.x("INSERT OR REPLACE INTO settings (name, value_json) VALUES ('service_paused', '{}')"); // 全局标记不影响判断
       expect({for (final e in (await states({})).entries) e.key: e.value.$2}, expected);
-      final running = await cardCommands(s).writeCard('小张来了。');
+      final running = await writeLegacyCard(s, recognized: false, state: 'queued');
       await job(running, error: 'auth');
       expect((await states({}))[running], (1, false, false), reason: '不是暂停状态的卡不看任务');
-      await checkSample(s, 'rules_paused');
     });
 
     test('代际沿用；最近 7 天里没认过的标待认，更早的等手动', () async {
-      final recent = await publish(1, 7), old = await publish(1, 8), oldAgain = await publish(1, 30), oldDone = await publish(1, 30), today = await publish();
+      final recent = await writeLegacyCard(s, daysAgo: 7), old = await writeLegacyCard(s, daysAgo: 8), oldAgain = await writeLegacyCard(s, daysAgo: 30), oldDone = await writeLegacyCard(s, daysAgo: 30), today = await writeLegacyCard(s);
       await s.x('UPDATE cards SET analysis_generation=3 WHERE id IN (?, ?)', [oldAgain, oldDone]);
       expect(await states({oldAgain: 2, oldDone: 3}), {
         recent: (1, false, false),
@@ -151,23 +153,20 @@ void main() {
         oldDone: (3, false, false),
         today: (1, false, false),
       });
-      await s.x('UPDATE analysis_runs SET generation=3 WHERE card_id=?', [oldDone]); // 样本里让这张卡真的满足当前代际
-      await checkSample(s, 'rules_generation');
     });
 
     test('轮次的代际比卡片大（旧表不拦）：卡片代际取大的，能写进新表', () async {
-      final card = await publish(1, 30);
+      final card = await writeLegacyCard(s, daysAgo: 30);
       await s.x('UPDATE analysis_runs SET generation=5 WHERE card_id=?', [card]);
       expect(await states({card: 5}), {card: (5, false, false)});
-      await checkSample(s, 'rules_generation_larger'); // 还没写入新表
-      await s.tx(() async => writeConverted(s, await convertCardPeople(s)));
+      await upgrade();
       expect(await s.q('SELECT generation, observed_generation FROM card_people_state'), [{'generation': 5, 'observed_generation': 5}]);
     });
 
-    test('写入之后：老卡不自动认，服务恢复也不认；手动或改正文后才认；最近的没认过的卡自动认', () async {
-      final old = await cardCommands(s).writeCard('以前写的。', inputUtcMs: s.now - 30 * 86400000);
-      final recent = await cardCommands(s).writeCard('昨天写的。', inputUtcMs: s.now - 86400000);
-      await s.tx(() async => writeConverted(s, await convertCardPeople(s)));
+    test('升级之后：老卡不自动认，服务恢复也不认；手动或改正文后才认；最近的没认过的卡自动认', () async {
+      final longAgo = await writeLegacyCard(s, daysAgo: 30, recognized: false, state: 'failed');
+      final recent = await writeLegacyCard(s, daysAgo: 1, recognized: false, state: 'queued');
+      await upgrade();
       Future<List<Object?>> waiting() async => [
             for (final d in await s.q('SELECT DISTINCT record_date FROM cards ORDER BY record_date'))
               for (final c in await dayPeopleCards(s, d['record_date'] as String)) c['id'],
@@ -177,14 +176,14 @@ void main() {
       expect(await waiting(), isEmpty);
       await s.tx(() => clearServiceFailures(s));
       expect(await waiting(), [recent], reason: '服务恢复只放开因服务失败停下的');
-      await s.tx(() => requestCardPeople(s, old, urgent: true));
-      expect(await waiting(), [old, recent], reason: '手动提出新的代际后照常认');
+      await s.tx(() => requestCardPeople(s, longAgo, urgent: true));
+      expect(await waiting(), [longAgo, recent], reason: '手动提出新的代际后照常认');
       expect(await enqueueDayPeople(s), isPositive);
     });
   });
 
   test('只标多段卡（或没有事件行、分不清的卡）上针对一段的纠正，含已作废的；绑定和补人不标', () async {
-    final multi = await publish(2), single = await publish(), unknown = await cardCommands(s).writeCard('没识别过。', autoAnalyze: false);
+    final multi = await writeLegacyCard(s, segments: 2), single = await writeLegacyCard(s), unknown = await writeLegacyCard(s, recognized: false);
     await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('a', '小张', 0, 1)");
     Future<String> override(String card, String kind, {bool revoked = false}) async {
       final id = s.newId();
@@ -206,7 +205,8 @@ void main() {
     await override(single, 'mention');
     await override(single, 'mention', revoked: true);
     expect((await convertSegmentLocal(s)).toSet(), marked);
-    await checkSample(s, 'rules_segment_local');
+    await upgrade();
+    expect({for (final r in await s.q('SELECT id FROM card_person_overrides WHERE segment_local=1')) r['id']}, marked);
   });
 
   group('关系', () {
@@ -217,7 +217,7 @@ void main() {
       for (final p in ['a', 'b', 'c', 'd', 'e', 'f']) {
         await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, 1)", [p, '人物$p']);
       }
-      card = await publish();
+      card = await writeLegacyCard(s);
       event = (await s.q('SELECT event_key FROM events WHERE card_id=?', [card])).single['event_key'] as String;
     });
 
@@ -245,12 +245,11 @@ void main() {
       await relation('b', 'c', basis: 'inferred');
       await relation('a', 'c', state: 'retired');
       for (final change in ['revision=2', 'deleted_utc_ms=1, purge_after_utc_ms=2', 'current_run_id=NULL']) {
-        final other = await publish();
+        final other = await writeLegacyCard(s);
         await relation('a', 'd', on: (await s.q('SELECT event_key FROM events WHERE card_id=?', [other])).single['event_key'] as String);
         await s.x('UPDATE cards SET $change WHERE id=?', [other]);
       }
       expect(await converted(), ['a-b friend 无向 current']);
-      await checkSample(s, 'rules_relation_scope');
     });
 
     test('用户改过、删过、拒绝过的不转；这些操作作废后照常转', () async {
@@ -273,7 +272,6 @@ void main() {
         await s.x('INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms, revoked_utc_ms) VALUES (?, ?, ?, 1, ?)', [s.newId(), kind, key, revoked]);
       }
       expect(await converted(), [for (final p in ['a-c', 'a-e', 'c-e', 'c-f', 'b-d', 'b-e']) '$p friend 无向 current']);
-      await checkSample(s, 'rules_relation_undone');
     });
 
     test('两端沿合并链找到最终的人：无向的重新排序，有向的不换；同一个人、归档的人、成环的不转', () async {
@@ -285,7 +283,6 @@ void main() {
       await s.x("UPDATE people SET archived_utc_ms=1 WHERE id='f'");
       await relation('b', 'f');
       expect(await converted(), ['b-e friend 无向 current', 'e-c teacher_student 有向 current']);
-      await checkSample(s, 'rules_relation_merged');
       await s.x("UPDATE people SET merged_into='a' WHERE id='e'"); // 旧数据成环：只丢这几条，不报错也不死循环
       expect(await converted(), isEmpty);
     });
@@ -312,7 +309,6 @@ void main() {
         'a-d teacher_student 有向 current',
         'a-e friend 无向 current',
       ]);
-      await checkSample(s, 'rules_relation_dedupe');
     });
   });
 }

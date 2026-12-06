@@ -9,37 +9,25 @@ import 'package:zizhuan_core/people/src/ai/person_info_v1_assets.dart';
 import 'package:zizhuan_core/infra/src/ai/json_schema.dart' show schemaErrors;
 import 'package:zizhuan_core/demo/demo_data.dart';
 import 'package:zizhuan_core/people/src/pipeline/person_info_context.dart';
+import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
+import 'package:zizhuan_core/people/src/read/person_clauses.dart';
 
 Map<String, Object?> teacherEvidence() {
   final records = <({int day, String time, Map<String, Object?> evidence})>[];
   for (var i = 0; i < demoCards.length; i++) {
-    final card = demoCards[i], extract = card.extraction;
-    final refs = {
-      for (final p in (extract['people'] as List).cast<Map>())
-        if (p['surface'] == '陈老师') p['ref'],
-    };
-    for (final event in (extract['events'] as List).cast<Map>()) {
-      if (!(event['mentions'] as List).cast<Map>().any(
-        (m) => refs.contains(m['person']),
-      )) {
-        continue;
-      }
-      final person = (extract['people'] as List).cast<Map>().firstWhere(
-        (p) => refs.contains(p['ref']),
-      );
-      records.add((
-        day: card.dayOffset,
-        time: card.time,
-        evidence: {
-          'card_id': 'demo-card-$i',
-          'text':
-              ((extract['segments'] as List)[event['segment'] as int]
-                  as Map)['text'],
-          'surface': '陈老师',
-          'descriptor': person['descriptor'],
-        },
-      ));
-    }
+    final card = demoCards[i], raw = [for (final p in card.people) if (p['name'] == '陈老师') p];
+    if (raw.isEmpty) continue;
+    final found = dayPeopleContent('demo-card-$i', card.text, raw).input;
+    records.add((
+      day: card.dayOffset,
+      time: card.time,
+      evidence: {
+        'card_id': 'demo-card-$i',
+        'text': personClauses(card.text, [for (final a in found.occurrences.single.spans) [a.$1, a.$2]]),
+        'surface': '陈老师',
+        'descriptor': found.refs.single.descriptor,
+      },
+    ));
   }
   records.sort(
     (a, b) =>

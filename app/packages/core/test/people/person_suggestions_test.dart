@@ -6,12 +6,11 @@ import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
-import 'package:zizhuan_core/legacy/extraction/src/ai/extract_v3_assets.dart';
 import 'package:zizhuan_core/people/src/ai/person_info_planner.dart';
 import 'package:zizhuan_core/people/src/ai/person_info_v1_assets.dart';
 import 'package:zizhuan_core/people/src/ai/group_name_planner.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/legacy/extraction/src/corrections/undo.dart';
+import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
@@ -19,13 +18,13 @@ import 'package:zizhuan_core/people/src/domain/group_candidates.dart';
 import 'package:zizhuan_core/people/src/pipeline/group_suggestions.dart';
 import 'package:zizhuan_core/people/src/pipeline/person_info_context.dart';
 import 'package:zizhuan_core/people/src/pipeline/person_info_runner.dart';
-import 'package:zizhuan_core/legacy/extraction/src/pipeline/runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
-import '../legacy/extraction/pipeline_test.dart' show FakeExtractor, fakeV3;
+import '../support/people_source.dart';
+import 'day_people_runner_test.dart' show FakePeople;
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
-import '../support/convert_check.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 
 class InfoHttp extends ModelHttp {
   int calls = 0;
@@ -133,45 +132,38 @@ void main() {
     }
   });
   tearDown(() => db.close());
-  tearDown(() => checkPeopleConversion(s)); // 第 5 步对拍；后注册的先执行，在关库之前
   Future<String> publish(String text) async {
-    final fx = FakeExtractor();
-    fx.script.add((content) {
-      final raw = fakeV3(content),
-          names = [
-            '乔宁',
-            '许岚',
-            '陆青',
-            '林晓',
-            '周乔',
-          ].where(content.contains).toList();
-      raw['people'] = [
-        for (var i = 0; i < names.length; i++)
-          {'ref': 'p$i', 'surface': names[i], 'descriptor': ''},
-      ];
-      for (final event in (raw['events'] as List).cast<Map>()) {
-        final part =
-            ((raw['segments'] as List)[event['segment'] as int] as Map)['text']
-                as String;
-        event['mentions'] = [
-          for (var i = 0; i < names.length; i++)
-            if (part.contains(names[i])) {'person': 'p$i', 'role': 'mentioned'},
-        ];
-      }
-      return (error: null, raw: raw);
-    });
+    final names = ['乔宁', '许岚', '陆青', '林晓', '周乔'].where(text.contains).toList();
     final card = await cardCommands(s).writeCard(text);
-    expect(await Runner(s, fx, extractV3Schema).runNext(), RunResult.done);
+    await publishSource(s, card, extraction(
+      text,
+      [for (final (i, name) in names.indexed) person('p$i', name)],
+      [
+        for (final m in RegExp(r'[^。]*。|[^。]+$').allMatches(text))
+          [for (final (i, name) in names.indexed) if (m[0]!.contains(name)) mention('p$i')],
+      ],
+    ));
     return card;
   }
 
+  // 全天整理里一起参与的条目（真实读取见 scene_read_test）
+  final moments = <SharedMoment>[];
+  String? asked;
+  Future<int> suggestGroups({GroupNamePlanner? planner}) => enqueueGroupSuggestions(s, planner: planner, momentsOf: (_, from, to) async {
+        asked = '$from..$to';
+        return moments;
+      });
   Future<void> cooccur({bool five = false}) async {
-    final names = five ? '乔宁许岚陆青林晓周乔' : '乔宁许岚陆青';
-    await publish('$names一起讨论论文。');
-    await publish('$names又聚在一起。');
+    final people = {'乔宁', '许岚', '陆青', if (five) ...{'林晓', '周乔'}};
+    moments
+      ..clear()
+      ..addAll([
+        (id: 'one', title: '一起讨论论文', cards: {'a'}, people: people),
+        (id: 'two', title: '又聚在一起', cards: {'b'}, people: people),
+      ]);
   }
 
-  test('新增三条才排person_info，无凭据等待，公共入口唤醒后完成；重识别旧提及不重复计数', () async {
+  test('新增三条才排person_info，无凭据等待，公共入口唤醒后完成；看过的不重复计数', () async {
     await publish('乔宁在海城大学读研。');
     await publish('乔宁今天忙着写论文。');
     expect(await enqueuePersonInfo(s, personId: '乔宁'), 0);
@@ -297,7 +289,7 @@ void main() {
       s,
       CloudflareAi(http, account: '', token: 'token'),
     );
-    expect(await enqueueGroupSuggestions(s, planner: missing), 1);
+    expect(await suggestGroups(planner: missing), 1);
     expect((await readGroupSuggestions(s)).single.name, '常一起的人');
     expect(http.calls, 1);
   });
@@ -366,7 +358,7 @@ void main() {
     expect(await s.q('SELECT * FROM person_field_suggestions'), hasLength(1));
   });
 
-  test('人物证据仅取最近30事件，拒绝伪造引用/长label，最多五条，正式资产一致', () async {
+  test('人物证据仅取最近30条，拒绝伪造引用/长label，最多五条，正式资产一致', () async {
     String? latest;
     for (var i = 0; i < 31; i++) {
       latest = await publish('乔宁记录第$i次见面。');
@@ -395,6 +387,56 @@ void main() {
             .readAsStringSync(),
       ),
     );
+  });
+
+  test('整卡一段的卡：证据只给提到这个人的小句；引文必须在原文里连续', () async {
+    const text = '乔宁在海城大学读研，我在家写代码，晚上乔宁请我吃面';
+    final card = await publish(text), context = (await readPersonInfoContext(s, '乔宁'))!;
+    final evidence = ((context.input['evidence'] as List).single as Map)['text'] as String;
+    expect(evidence, contains('乔宁在海城大学读研'));
+    expect(evidence, contains('乔宁请我吃面'));
+    expect(evidence, isNot(contains('写代码')));
+    // 两个小句拼起来的引文：模型看到的文字里有，原文里没有
+    final joined = evidence.substring(evidence.indexOf('读研'), evidence.indexOf('请我'));
+    expect([evidence.contains(joined), text.contains(joined)], [true, false]);
+    expect(await publishPersonInfoSuggestions(s, context, [
+      {'label': '学校', 'value': '假的', 'card_id': card, 'quote': joined},
+      {'label': '学校', 'value': '海城大学', 'card_id': card, 'quote': '乔宁在海城大学读研'},
+    ]), 1);
+    expect((await readFieldSuggestions(s, '乔宁')).single.value, '海城大学');
+  });
+
+  test('人工补的人没有位置：证据给全文；老卡（分成几段的）只给所在的那一段', () async {
+    const whole = '今天开会，下午写论文';
+    final card = await publish(whole);
+    await personCorrections(s).addMention(card, (await segmentKeys(s, card)).single, '乔宁', 'participant', expected: await versionOf(s, card));
+    String textOf(PersonInfoContext c, String id) =>
+        (c.input['evidence'] as List).cast<Map>().singleWhere((e) => e['card_id'] == id)['text'] as String;
+    expect(textOf((await readPersonInfoContext(s, '乔宁'))!, card), whole);
+    final old = await publish('乔宁来了，聊了聊天。后来我回家了。');
+    expect(textOf((await readPersonInfoContext(s, '乔宁'))!, old), '乔宁来了，聊了聊天。');
+  });
+
+  test('老卡换成整卡一段：看过其中一段就算看过，不当成新增；没看过的照旧算', () async {
+    final card = await publish('乔宁来了。后来乔宁走了。'), keys = await segmentKeys(s, card);
+    expect(keys, hasLength(2));
+    Future<void> seen(String person, List<String> keys) =>
+        s.x('INSERT INTO settings(name,value_json) VALUES (?,?)', ['person_info_seen:$person', jsonEncode(keys)]);
+    await seen('乔宁', [keys.last, 'other']);
+    await seen('许岚', ['other']);
+    await recognizeCardPeople(s, card);
+    final model = FakePeople()
+      ..replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '乔宁', 'note': '', 'role': 'with'}]}]});
+    expect(await dayPeopleRunner(s, model).runNext(), JobRunResult.done);
+    expect(await segmentKeys(s, card), ['card:$card']);
+    expect(await personInfoSeen(s, '乔宁'), {keys.last, 'other', 'card:$card'});
+    expect(await personInfoSeen(s, '许岚'), {'other'});
+    expect((await readPersonInfoContext(s, '乔宁'))!.allEventKeys.difference(await personInfoSeen(s, '乔宁')), isEmpty);
+    // 已经是整卡一段的，再认一次键不变，也不会重复记
+    await recognizeCardPeople(s, card);
+    model.replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '乔宁', 'note': '', 'role': 'with'}]}]});
+    expect(await dayPeopleRunner(s, model).runNext(), JobRunResult.done);
+    expect(jsonDecode((await s.q("SELECT value_json FROM settings WHERE name='person_info_seen:乔宁'")).single['value_json'] as String), [keys.last, 'other', 'card:$card']);
   });
 
   test('人物模型无密钥不发请求，每日20次请求预占满后不发请求', () async {
@@ -436,7 +478,7 @@ void main() {
     expect(http.calls, 0);
   });
 
-  test('同事件不重复计数，共现团至少三人两两两次，默认命名；接受和不用均可撤销', () async {
+  test('同一条目不重复计数，共现团至少三人两两两次，默认命名；接受和不用均可撤销', () async {
     expect(
       personGroupCliques({
         'one': {'A', 'B', 'C'},
@@ -453,11 +495,12 @@ void main() {
       ],
     );
     await cooccur();
-    expect(await enqueueGroupSuggestions(s, planner: FailingGroupName()), 1);
+    expect(await suggestGroups(planner: FailingGroupName()), 1);
+    expect(asked, '2026-05-24..2026-11-19', reason: '最近 180 天');
     final suggestion = (await readGroupSuggestions(s)).single;
     expect(suggestion.name, '常一起的人');
     expect(suggestion.personIds, hasLength(3));
-    expect(await enqueueGroupSuggestions(s), 0);
+    expect(await suggestGroups(), 0);
     final accepted = await people.acceptGroupSuggestion(
       suggestion.id,
       name: '论文伙伴',
@@ -481,19 +524,19 @@ void main() {
   test('已有组覆盖候选成员80%时跳过', () async {
     await cooccur(five: true);
     await people.createGroup('已经有的组', personIds: ['乔宁', '许岚', '陆青', '林晓']);
-    expect(await enqueueGroupSuggestions(s), 0);
+    expect(await suggestGroups(), 0);
     expect(await readGroupSuggestions(s), isEmpty);
   });
 
   test('分组不用后成员集合90天内冷却，91天后可再生成', () async {
     await cooccur();
-    await enqueueGroupSuggestions(s);
+    await suggestGroups();
     final old = (await readGroupSuggestions(s)).single;
     await people.dismissGroupSuggestion(old.id);
     clock.advance(const Duration(days: 90));
-    expect(await enqueueGroupSuggestions(s), 0);
+    expect(await suggestGroups(), 0);
     clock.advance(const Duration(days: 1));
-    expect(await enqueueGroupSuggestions(s), 1);
+    expect(await suggestGroups(), 1);
     expect((await readGroupSuggestions(s)).single.id, isNot(old.id));
   });
 }

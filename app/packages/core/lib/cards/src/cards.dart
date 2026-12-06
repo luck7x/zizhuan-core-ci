@@ -1,5 +1,5 @@
 // 卡片命令（06 §5 生命周期；07 §3）。每个命令一个事务；带 expectedRevision 的命令不一致即拒绝（N4）。
-// 别的模块（识别、全天整理、事件线）怎样跟着变，由装配注入的协作者决定（card_collaboration.dart）。
+// 别的模块（人物、全天整理、想法）怎样跟着变，由装配注入的协作者决定（card_collaboration.dart）。
 import '../../base/src/logical_day.dart';
 import '../../infra/src/db/store.dart';
 import '../../infra/src/commands/command_log.dart';
@@ -65,7 +65,8 @@ class CardCommands {
     );
   }
 
-  /// 写一张卡片：立刻落库；关闭自动识别时暂停且不排任务。归属日按输入地的墙上时间与日界线算（08 §2）。
+  /// 写一张卡片：立刻落库；[autoAnalyze] = false 时先只保存原文，不自动认人。归属日按输入地的墙上时间与日界线算（08 §2）。
+  /// cards 的识别列（analysis_state 等）v15 起没有代码读，只因没有默认值而写固定值，E3 随列删除。
   Future<String> writeCard(
     String text, {
     String tzName = 'Asia/Shanghai',
@@ -76,9 +77,9 @@ class CardCommands {
     if (text.trim().isEmpty) throw CommandRejected('empty');
     final now = s.now, input = inputUtcMs ?? now;
     final fields = _inputFields(input, tzName, dayBoundaryMin), id = s.newId();
-    await _change(CardChange(CardChangeKind.create, [id]), () => s.x(
+    await _change(CardChange(CardChangeKind.create, [id], saveOnly: !autoAnalyze), () => s.x(
       "INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, analysis_state, created_utc_ms, updated_utc_ms) "
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "VALUES (?, ?, ?, ?, ?, ?, ?, 'paused', ?, ?)",
       [
         id,
         text,
@@ -87,7 +88,6 @@ class CardCommands {
         fields.offsetMin,
         fields.date,
         dayBoundaryMin,
-        autoAnalyze ? 'queued' : 'paused',
         now,
         now,
       ],
@@ -95,8 +95,7 @@ class CardCommands {
     return id;
   });
 
-  /// 编辑正文：新 revision、新 generation；事件身份锚点按位置搬到新正文；带锚点的覆盖重映射；取消旧任务并排新任务。
-  /// 旧投影保留（I-5：source_revision 落后，界面据此不画标注）。
+  /// 编辑正文：新 revision。旧的人物结果留着，但版本对不上就不显示，等重新认人。
   Future<void> editCard(
     String id,
     String text, {
@@ -109,13 +108,13 @@ class CardCommands {
     await _change(CardChange(CardChangeKind.editText, [id], before: [c]), () async {
       await _archiveRevision(c);
       await s.x(
-        "UPDATE cards SET content=?, revision=revision+1, analysis_generation=analysis_generation+1, analysis_state='queued', updated_utc_ms=? WHERE id=?",
+        "UPDATE cards SET content=?, revision=revision+1, updated_utc_ms=? WHERE id=?",
         [text, s.now, id],
       );
     });
   });
 
-  /// 改记录时间等同一次编辑；保留正文及所有位置锚点，取消旧任务后识别当前版本。
+  /// 改记录时间等同一次编辑：新 revision，保留正文及所有位置锚点。
   Future<void> editInputTime(
     String id,
     int inputUtcMs, {
@@ -128,27 +127,16 @@ class CardCommands {
       c['day_boundary_min'] as int,
     );
     if (inputUtcMs == c['input_utc_ms']) return;
-    // event_time 现存储绝对 date（YYYY-MM-DD），不依赖记录时间，保持有效；相对 AI 时间由新轮次重算。
     await _change(CardChange(CardChangeKind.editInputTime, [id], before: [c]), () async {
       await _archiveRevision(c);
       await s.x(
-        "UPDATE cards SET input_utc_ms=?, input_offset_min=?, record_date=?, revision=revision+1, analysis_generation=analysis_generation+1, analysis_state='queued', updated_utc_ms=? WHERE id=?",
+        "UPDATE cards SET input_utc_ms=?, input_offset_min=?, record_date=?, revision=revision+1, updated_utc_ms=? WHERE id=?",
         [inputUtcMs, fields.offsetMin, fields.date, s.now, id],
       );
     });
   });
 
-  /// 手动重新识别：取消旧任务（连同其 run）→ generation+1 → 新任务（首次领取时创建新 run）。已删除的卡不行。
-  Future<void> reanalyze(String id) => s.tx(() async {
-    final c = await _card(id);
-    if (c['deleted_utc_ms'] != null) throw CommandRejected('deleted');
-    await _change(CardChange(CardChangeKind.reanalyze, [id], before: [c]), () => s.x(
-      "UPDATE cards SET analysis_generation=analysis_generation+1, analysis_state='queued' WHERE id=?",
-      [id],
-    ));
-  });
-
-  /// 软删除：30 天后清除；取消任务；该卡仍打开的待确认 → expired。投影保留，查询一律排除已删除的卡。
+  /// 软删除：30 天后清除；该卡仍打开的待确认过期（人物协作者）。人物结果保留，查询一律排除已删除的卡。
   Future<void> deleteCard(String id) => s.tx(() async {
     final c = await _card(id);
     if (c['deleted_utc_ms'] != null) return;
@@ -158,17 +146,13 @@ class CardCommands {
     ));
   });
 
-  /// 恢复软删除卡片；当前版本已发布的结果直接重建，否则重新排队。
+  /// 恢复软删除卡片；当前版本认过人就直接重建，否则重新认人（人物协作者）。
   Future<void> restoreCard(String id) => s.tx(() async {
     final c = await _card(id);
     if (c['deleted_utc_ms'] == null) return;
-    final run = await s.q(
-      "SELECT outcome FROM analysis_runs WHERE id=? AND card_id=? AND card_revision=? AND generation=? AND outcome IN ('done','partial','fallback')",
-      [c['current_run_id'], id, c['revision'], c['analysis_generation']],
-    );
     await _change(CardChange(CardChangeKind.restore, [id], before: [c]), () => s.x(
-      'UPDATE cards SET deleted_utc_ms=NULL, purge_after_utc_ms=NULL, analysis_state=?, updated_utc_ms=? WHERE id=?',
-      [run.isEmpty ? 'queued' : run.single['outcome'], s.now, id],
+      'UPDATE cards SET deleted_utc_ms=NULL, purge_after_utc_ms=NULL, updated_utc_ms=? WHERE id=?',
+      [s.now, id],
     ));
   });
 

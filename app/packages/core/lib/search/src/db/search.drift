@@ -1,7 +1,7 @@
 import '../../../infra/src/db/schema.drift';
 
 -- v4：独立的、有内容的 FTS5 索引。raw 列用于单字 / 标点的字面 LIKE 兜底。
--- kind 由核心写入器限制为 card / event / person；虚表不支持普通 CHECK / 唯一索引。
+-- kind 由核心写入器限制为 card / person（事件文档 v15 起没有了）；虚表不支持普通 CHECK / 唯一索引。
 CREATE VIRTUAL TABLE search_index USING fts5(
   kind UNINDEXED,
   owner_id UNINDEXED,
@@ -15,7 +15,7 @@ CREATE VIRTUAL TABLE search_index USING fts5(
 
 -- 脏队列和源数据同事务持久化；原始 SQL / 外键级联也不会漏记。
 CREATE TABLE search_dirty (
-  kind TEXT NOT NULL CHECK (kind IN ('card','event','thread','person')), -- thread 已退役（v13），只为不重建表而保留
+  kind TEXT NOT NULL CHECK (kind IN ('card','event','thread','person')), -- event（v15）、thread（v13）已退役，只为不重建表而保留
   owner_id TEXT NOT NULL,
   PRIMARY KEY (kind, owner_id)
 );
@@ -23,53 +23,17 @@ CREATE TABLE search_dirty (
 CREATE TRIGGER search_dirty_cards_insert AFTER INSERT ON cards
 BEGIN
   INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('card',NEW.id);
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) SELECT 'event',event_key FROM events WHERE card_id=NEW.id;
 END;
 
-CREATE TRIGGER search_dirty_cards_update AFTER UPDATE OF id,content,revision,current_run_id,deleted_utc_ms,input_utc_ms ON cards
+CREATE TRIGGER search_dirty_cards_update AFTER UPDATE OF id,content,revision,deleted_utc_ms,input_utc_ms ON cards
 BEGIN
   INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('card',OLD.id);
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) SELECT 'event',event_key FROM events WHERE card_id=OLD.id;
   INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('card',NEW.id);
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) SELECT 'event',event_key FROM events WHERE card_id=NEW.id;
 END;
 
 CREATE TRIGGER search_dirty_cards_delete AFTER DELETE ON cards
 BEGIN
   INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('card',OLD.id);
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) SELECT 'event',event_key FROM events WHERE card_id=OLD.id;
-END;
-
-CREATE TRIGGER search_dirty_events_insert AFTER INSERT ON events
-BEGIN
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',NEW.event_key);
-END;
-
-CREATE TRIGGER search_dirty_events_update AFTER UPDATE OF event_key,card_id,source_revision,source_run_id,summary,ordinal ON events
-BEGIN
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',OLD.event_key);
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',NEW.event_key);
-END;
-
-CREATE TRIGGER search_dirty_events_delete AFTER DELETE ON events
-BEGIN
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',OLD.event_key);
-END;
-
-CREATE TRIGGER search_dirty_event_identities_insert AFTER INSERT ON event_identities
-BEGIN
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',NEW.event_key);
-END;
-
-CREATE TRIGGER search_dirty_event_identities_update AFTER UPDATE OF event_key,state ON event_identities
-BEGIN
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',OLD.event_key);
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',NEW.event_key);
-END;
-
-CREATE TRIGGER search_dirty_event_identities_delete AFTER DELETE ON event_identities
-BEGIN
-  INSERT OR IGNORE INTO search_dirty(kind,owner_id) VALUES ('event',OLD.event_key);
 END;
 
 CREATE TRIGGER search_dirty_people_insert AFTER INSERT ON people

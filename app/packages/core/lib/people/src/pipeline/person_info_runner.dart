@@ -45,6 +45,17 @@ Future<int> enqueuePersonInfo(Store s, {String? personId}) => s.tx(() async {
   return count;
 });
 
+/// 一张卡的证据键从 [old] 换成 [now]（老卡的几段换成整卡一段）：谁看过其中任何一段，就算看过新的，不再当成新增。
+Future<void> carryPersonInfoSeen(Store s, Set<String> old, String now) async {
+  if (old.isEmpty || old.contains(now)) return;
+  for (final r in await s.q("SELECT name, value_json FROM settings WHERE name GLOB 'person_info_seen:*'")) {
+    final seen = (jsonDecode(r['value_json'] as String) as List).cast<String>();
+    if (seen.any(old.contains) && !seen.contains(now)) {
+      await s.x('UPDATE settings SET value_json=? WHERE name=?', [jsonEncode([...seen, now]), r['name']]);
+    }
+  }
+}
+
 class _PersonInfoLost implements Exception {}
 
 /// 人物资料每天最多 20 次请求（自然日额度，实际 HTTP 请求前预占）。
@@ -63,7 +74,7 @@ class PersonInfoRunner {
   final Duration renewEvery;
 
   Future<JobRunResult?> runNext() async {
-    // 也支持 App 刚保存密钥后直接驱动：等待任务由公共 wakeThreadResolutions/Runner.wakeThreads 唤醒。
+    // 也支持 App 刚保存密钥后直接驱动：等待任务由 resumeModelService 唤醒。
     await enqueuePersonInfo(s);
     final job = await queue.claim();
     if (job == null) return null;

@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import '../../../infra/src/db/store.dart';
 import '../domain/identity.dart';
+import 'current_people.dart';
 
 class CardPersonRef {
   const CardPersonRef({required this.card, this.cardRevision, this.selectors = const [], this.personId, this.pending, required this.surface});
@@ -51,8 +52,8 @@ Future<List<ResolvedPersonRef?>> resolvePersonRefGroups(Store s, List<List<CardP
   final rows = <String, List<Row>>{};
   if (cards.isNotEmpty) {
     for (final r in await s.q(
-        'SELECT m.card_id, m.person_id, m.pending_key, m.surface, m.selectors FROM card_people m JOIN cards c ON c.id = m.card_id AND m.card_revision = c.revision '
-        'WHERE c.deleted_utc_ms IS NULL AND m.card_id IN (${List.filled(cards.length, '?').join(',')}) ORDER BY m.rowid',
+        'SELECT m.card_id, m.person_id, m.pending_key, m.surface, m.selectors FROM $currentPeopleSql '
+        'WHERE m.card_id IN (${List.filled(cards.length, '?').join(',')}) ORDER BY m.rowid',
         cards)) {
       rows.putIfAbsent(r['card_id'] as String, () => []).add(r);
     }
