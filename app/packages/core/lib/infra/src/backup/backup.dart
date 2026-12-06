@@ -1,5 +1,6 @@
 // 备份与恢复（docs/09 §3–§4，当前决定：未加密）。
 // 文件 = 'ZZBA' ‖ 头长度(u32 LE) ‖ 头 JSON ‖ 数据库快照 ‖ SHA-256(前面全部字节)。末尾摘要覆盖头与库，任何截断或改字节都会被拒。
+// 读写都分块（库里有图片后会有几百 MB，不能整份读进内存，docs/card-images-plan.md §2）；格式不变。
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,6 +10,15 @@ import 'package:sqlite3/sqlite3.dart';
 
 const _magic = [0x5A, 0x5A, 0x42, 0x41]; // ZZBA
 const maxHeaderBytes = 4096;
+const backupChunkBytes = 1 << 20;
+
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+  @override
+  void add(Digest data) => value = data;
+  @override
+  void close() {}
+}
 
 class BackupError implements Exception {
   final String code;
@@ -29,7 +39,8 @@ String _quote(String path) => path.replaceAll("'", "''");
 String _check(Database db, String pragma) => '${db.select('PRAGMA $pragma').first.values.first}';
 
 /// §3.1 生成备份。调用前 App 应暂停任务 runner；dbPath 可以仍被其他连接打开（WAL 下快照只含已提交数据）。
-void createBackup({required String dbPath, required String outPath, required String tmpDir, required int nowUtcMs, String appVersion = 'dev'}) {
+void createBackup({required String dbPath, required String outPath, required String tmpDir, required int nowUtcMs, String appVersion = 'dev',
+    int chunkBytes = backupChunkBytes}) {
   final snap = File('$tmpDir/snap.db');
   if (snap.existsSync()) snap.deleteSync();
   final db = sqlite3.open(dbPath);
@@ -53,61 +64,93 @@ void createBackup({required String dbPath, required String outPath, required Str
   } finally {
     s.close();
   }
-  final body = snap.readAsBytesSync();
-  snap.deleteSync();
   final header = utf8.encode(jsonEncode({
     'format': 1, 'cipher': 'none', 'schema_version': schemaVersion, 'app_version': appVersion,
-    'created_utc_ms': nowUtcMs, 'db_bytes': body.length,
+    'created_utc_ms': nowUtcMs, 'db_bytes': snap.lengthSync(),
   }));
-  final b = BytesBuilder(copy: false)
-    ..add(_magic)
-    ..add((ByteData(4)..setUint32(0, header.length, Endian.little)).buffer.asUint8List())
-    ..add(header)
-    ..add(body);
-  final content = b.takeBytes();
-  final out = File(outPath).openSync(mode: FileMode.writeOnly);
+  final prefix = Uint8List.fromList([..._magic, ...(ByteData(4)..setUint32(0, header.length, Endian.little)).buffer.asUint8List(), ...header]);
+  final digest = _DigestSink(), hasher = sha256.startChunkedConversion(digest);
+  final out = File(outPath).openSync(mode: FileMode.writeOnly), inp = snap.openSync();
   try {
-    out.writeFromSync(content);
-    out.writeFromSync(sha256.convert(content).bytes);
+    out.writeFromSync(prefix);
+    hasher.add(prefix);
+    final buf = Uint8List(chunkBytes);
+    for (var n = inp.readIntoSync(buf); n > 0; n = inp.readIntoSync(buf)) {
+      final part = Uint8List.sublistView(buf, 0, n);
+      out.writeFromSync(part);
+      hasher.add(part);
+    }
+    hasher.close();
+    out.writeFromSync(digest.value!.bytes);
     out.flushSync();
   } finally {
+    inp.closeSync();
     out.closeSync();
   }
+  snap.deleteSync();
 }
 
 /// §4.1 准备：校验文件 → 写出 restore.db → 打开校验 → 去掉 backup_meta、切到 DELETE 日志模式。不碰现有数据库；失败时删掉 restore.db。
-void prepareRestore({required String backupPath, required String restoreDbPath, required int currentSchemaVersion}) {
+void prepareRestore({required String backupPath, required String restoreDbPath, required int currentSchemaVersion, int chunkBytes = backupChunkBytes}) {
   final restore = File(restoreDbPath);
   Never fail(String code) {
     if (restore.existsSync()) restore.deleteSync();
     throw BackupError(code);
   }
 
-  final f = File(backupPath);
-  if (f.lengthSync() < 8 + 32) fail('not_backup');
-  final bytes = f.readAsBytesSync();
-  for (var i = 0; i < 4; i++) {
-    if (bytes[i] != _magic[i]) fail('not_backup');
-  }
-  final hlen = ByteData.sublistView(bytes, 4, 8).getUint32(0, Endian.little);
-  if (hlen == 0 || hlen > maxHeaderBytes || 8 + hlen + 32 > bytes.length) fail('bad_header'); // 先查范围，再做任何计算
-  Map<String, Object?> header;
+  final f = File(backupPath), length = f.lengthSync();
+  if (length < 8 + 32) fail('not_backup');
+  final inp = f.openSync();
+  late final int hlen, dbBytes, schemaVersion;
   try {
-    header = jsonDecode(utf8.decode(Uint8List.sublistView(bytes, 8, 8 + hlen))) as Map<String, Object?>;
-  } on FormatException {
-    fail('bad_header');
-  }
-  if (header['format'] != 1 || header['cipher'] != 'none') fail('unsupported');
-  final dbBytes = header['db_bytes'];
-  final schemaVersion = header['schema_version'];
-  if (dbBytes is! int || schemaVersion is! int || 8 + hlen + dbBytes + 32 != bytes.length) fail('truncated');
-  final digest = sha256.convert(Uint8List.sublistView(bytes, 0, bytes.length - 32)).bytes;
-  for (var i = 0; i < 32; i++) {
-    if (digest[i] != bytes[bytes.length - 32 + i]) fail('checksum');
-  }
-  if (schemaVersion > currentSchemaVersion) fail('newer_schema');
+    final head = inp.readSync(8);
+    for (var i = 0; i < 4; i++) {
+      if (head[i] != _magic[i]) fail('not_backup');
+    }
+    hlen = ByteData.sublistView(head, 4, 8).getUint32(0, Endian.little);
+    if (hlen == 0 || hlen > maxHeaderBytes || 8 + hlen + 32 > length) fail('bad_header'); // 先查范围，再做任何计算
+    Map<String, Object?> header;
+    try {
+      header = jsonDecode(utf8.decode(inp.readSync(hlen))) as Map<String, Object?>;
+    } on FormatException {
+      fail('bad_header');
+    }
+    if (header['format'] != 1 || header['cipher'] != 'none') fail('unsupported');
+    final db = header['db_bytes'], schema = header['schema_version'];
+    if (db is! int || schema is! int || 8 + hlen + db + 32 != length) fail('truncated');
+    dbBytes = db;
+    schemaVersion = schema;
+    if (schemaVersion > currentSchemaVersion) fail('newer_schema');
 
-  restore.writeAsBytesSync(Uint8List.sublistView(bytes, 8 + hlen, 8 + hlen + dbBytes), flush: true);
+    // 一遍读完：算前面全部字节的摘要，同时写出库快照；摘要不对就删掉写出的文件
+    final digest = _DigestSink(), hasher = sha256.startChunkedConversion(digest);
+    final out = restore.openSync(mode: FileMode.writeOnly);
+    try {
+      inp.setPositionSync(0);
+      final buf = Uint8List(chunkBytes);
+      var pos = 0;
+      while (pos < length - 32) {
+        final n = inp.readIntoSync(buf, 0, (length - 32 - pos).clamp(0, chunkBytes));
+        if (n == 0) break;
+        final part = Uint8List.sublistView(buf, 0, n);
+        hasher.add(part);
+        final a = (8 + hlen - pos).clamp(0, n), b = (8 + hlen + dbBytes - pos).clamp(0, n); // 这一块里属于库快照的部分
+        if (b > a) out.writeFromSync(part, a, b);
+        pos += n;
+      }
+      out.flushSync();
+    } finally {
+      out.closeSync();
+    }
+    hasher.close();
+    final want = inp.readSync(32);
+    for (var i = 0; i < 32; i++) {
+      if (digest.value!.bytes[i] != want[i]) fail('checksum');
+    }
+  } finally {
+    inp.closeSync();
+  }
+
   final db = sqlite3.open(restoreDbPath);
   String? problem;
   try {

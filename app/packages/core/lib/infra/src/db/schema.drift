@@ -7,7 +7,7 @@
 ------------------------------------------------------------------ R 原文层
 CREATE TABLE cards (
   id TEXT PRIMARY KEY,
-  content TEXT NOT NULL CHECK (length(content) > 0),
+  content TEXT NOT NULL,                               -- v19 起可以为空：只有图片的卡片（U3，命令层保证文字或图片至少一样）
   input_utc_ms INTEGER NOT NULL,
   input_tz TEXT NOT NULL,
   input_offset_min INTEGER NOT NULL,
@@ -164,7 +164,7 @@ CREATE TABLE day_summaries (
 CREATE TABLE processing_jobs (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN
-    ('analyze_card','resolve_threads','evaluate_status','day_summary','suggest_threads','purge','person_info','resolve_people','day_thoughts','day_people')),
+    ('analyze_card','resolve_threads','evaluate_status','day_summary','suggest_threads','purge','person_info','resolve_people','day_thoughts','day_people','caption_images')),
   subject_id TEXT NOT NULL,
   target_revision INTEGER,
   generation INTEGER,

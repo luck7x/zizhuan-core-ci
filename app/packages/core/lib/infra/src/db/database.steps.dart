@@ -32404,6 +32404,1706 @@ class Shape78 extends i0.VersionedTable {
       columnsByName['created_utc_ms']! as i1.GeneratedColumn<int>;
 }
 
+final class Schema19 extends i0.VersionedSchema {
+  Schema19({required super.database}) : super(version: 19);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    images,
+    cards,
+    cardImages,
+    cardImagesImage,
+    imageCaptions,
+    draftImages,
+    dayPublishes,
+    dayPublishesDate,
+    dayScenes,
+    dayScenesDate,
+    dayScenesPublish,
+    daySceneSources,
+    daySceneSourcesCard,
+    dayScenePeople,
+    commandLog,
+    daySceneOverrides,
+    daySceneOverridesScene,
+    daySceneOverridesDate,
+    daySceneOverridesOrigin,
+    daySceneOverridesSameDayInsert,
+    daySceneOverridesSameDayUpdate,
+    dayScenesDateFixed,
+    dayScenesPublishSameDayInsert,
+    dayScenesPublishSameDayUpdate,
+    daySummaryWaits,
+    cardPeopleState,
+    cardPersonRefs,
+    cardPersonRefsAlias,
+    cardPersonOccurrences,
+    cardPersonSegments,
+    processingJobs,
+    dayPeopleBatch,
+    dayPeopleBatchCard,
+    cardPersonOverrides,
+    cardPersonOverridesCard,
+    cardPersonOverridesOrigin,
+    people,
+    cardPeople,
+    cardPeoplePerson,
+    cardPeoplePending,
+    cardPeoplePersonCards,
+    cardPeopleEvidence,
+    thoughtDays,
+    thoughtCandidates,
+    thoughtCandidatesOpenSpan,
+    thoughtCandidatesInbox,
+    thoughtCandidatesCard,
+    thoughtCandidatesDate,
+    thoughts,
+    thoughtsTimeline,
+    thoughtsOrigin,
+    thoughtsPurge,
+    thoughtRejections,
+    thoughtRejectionsActive,
+    resurfaceBatches,
+    resurfaceBatchesThought,
+    timeCategories,
+    timeCategoriesName,
+    timeCategoriesPreset,
+    timeCategoriesTrash,
+    bigEvents,
+    bigEventsName,
+    cardEventLinks,
+    cardEventLinksEvent,
+    timeBlocks,
+    timeBlocksRange,
+    timeBlocksCategory,
+    timeBlocksTrash,
+    timeBlocksBigEvent,
+    personResolutionSuggestions,
+    personResolutionLookup,
+    searchIndex,
+    searchDirty,
+    searchDirtyCardsInsert,
+    searchDirtyCardsUpdate,
+    searchDirtyCardsDelete,
+    searchDirtyPeopleInsert,
+    searchDirtyPeopleUpdate,
+    searchDirtyPeopleDelete,
+    personAliases,
+    searchDirtyPersonAliasesInsert,
+    searchDirtyPersonAliasesUpdate,
+    searchDirtyPersonAliasesDelete,
+    personFieldSuggestions,
+    personFieldSuggestionsPerson,
+    groupSuggestions,
+    groupSuggestionsState,
+    personFields,
+    personFieldsPerson,
+    personGroups,
+    personGroupsName,
+    personGroupMembers,
+    personGroupMembersActive,
+    personGroupMembersPerson,
+    personTags,
+    personTagsPerson,
+    personNotes,
+    personNotesPerson,
+    cardsRecordDate,
+    cardsPurge,
+    cardRevisions,
+    drafts,
+    peopleSingleSelf,
+    personAliasesNorm,
+    personAliasesUnique,
+    userRelations,
+    userRelationsA,
+    userRelationsB,
+    rejectionRules,
+    rejectionRulesActive,
+    settings,
+    calibrationExamples,
+    pendingConfirmations,
+    pendingOpen,
+    daySummaries,
+    jobsActiveKey,
+    jobsOneRun,
+    processingJobsDue,
+    quotaReservations,
+    quotaDay,
+    apiCalls,
+    apiCallsService,
+    mergeLog,
+  ];
+  late final Shape79 images = Shape79(
+    source: i0.VersionedTable(
+      entityName: 'images',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_400,
+        _column_401,
+        _column_402,
+        _column_403,
+        _column_404,
+        _column_405,
+        _column_406,
+        _column_407,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape77 cards = Shape77(
+    source: i0.VersionedTable(
+      entityName: 'cards',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((deleted_utc_ms IS NULL)=(purge_after_utc_ms IS NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_35,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape80 cardImages = Shape80(
+    source: i0.VersionedTable(
+      entityName: 'card_images',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, revision, ordinal)'],
+      columns: [_column_1, _column_34, _column_408, _column_409],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardImagesImage = i1.Index(
+    'card_images_image',
+    'CREATE INDEX card_images_image ON card_images (image_sha256)',
+  );
+  late final Shape81 imageCaptions = Shape81(
+    source: i0.VersionedTable(
+      entityName: 'image_captions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(image_sha256, model, prompt_version)'],
+      columns: [
+        _column_410,
+        _column_205,
+        _column_411,
+        _column_412,
+        _column_413,
+        _column_414,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape82 draftImages = Shape82(
+    source: i0.VersionedTable(
+      entityName: 'draft_images',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_415, _column_409],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape57 dayPublishes = Shape57(
+    source: i0.VersionedTable(
+      entityName: 'day_publishes',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_333,
+        _column_210,
+        _column_122,
+        _column_237,
+        _column_334,
+        _column_335,
+        _column_336,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index dayPublishesDate = i1.Index(
+    'day_publishes_date',
+    'CREATE INDEX day_publishes_date ON day_publishes (logical_date, published_utc_ms)',
+  );
+  late final Shape58 dayScenes = Shape58(
+    source: i0.VersionedTable(
+      entityName: 'day_scenes',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((state = \'gone\')=(gone_since_utc_ms IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_337,
+        _column_338,
+        _column_339,
+        _column_340,
+        _column_22,
+        _column_341,
+        _column_342,
+        _column_343,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index dayScenesDate = i1.Index(
+    'day_scenes_date',
+    'CREATE INDEX day_scenes_date ON day_scenes (logical_date, state, kind, ordinal)',
+  );
+  final i1.Index dayScenesPublish = i1.Index(
+    'day_scenes_publish',
+    'CREATE INDEX day_scenes_publish ON day_scenes (publish_id)',
+  );
+  late final Shape59 daySceneSources = Shape59(
+    source: i0.VersionedTable(
+      entityName: 'day_scene_sources',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(span_end > span_start)',
+        'PRIMARY KEY(scene_id, card_id, span_start)',
+      ],
+      columns: [
+        _column_344,
+        _column_1,
+        _column_303,
+        _column_304,
+        _column_133,
+        _column_345,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index daySceneSourcesCard = i1.Index(
+    'day_scene_sources_card',
+    'CREATE INDEX day_scene_sources_card ON day_scene_sources (card_id)',
+  );
+  late final Shape60 dayScenePeople = Shape60(
+    source: i0.VersionedTable(
+      entityName: 'day_scene_people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(scene_id, ordinal)'],
+      columns: [_column_344, _column_338, _column_346, _column_347],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape9 commandLog = Shape9(
+    source: i0.VersionedTable(
+      entityName: 'command_log',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_64,
+        _column_65,
+        _column_66,
+        _column_67,
+        _column_27,
+        _column_68,
+        _column_69,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape61 daySceneOverrides = Shape61(
+    source: i0.VersionedTable(
+      entityName: 'day_scene_overrides',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((operation = \'hide\')=(value_json IS NULL))',
+        'CHECK(revoked_by_command_id IS NULL OR revoked_utc_ms IS NOT NULL)',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_348,
+        _column_349,
+        _column_350,
+        _column_351,
+        _column_352,
+        _column_353,
+        _column_76,
+        _column_77,
+        _column_78,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index daySceneOverridesScene = i1.Index(
+    'day_scene_overrides_scene',
+    'CREATE INDEX day_scene_overrides_scene ON day_scene_overrides (scene_id) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index daySceneOverridesDate = i1.Index(
+    'day_scene_overrides_date',
+    'CREATE INDEX day_scene_overrides_date ON day_scene_overrides (logical_date)',
+  );
+  final i1.Index daySceneOverridesOrigin = i1.Index(
+    'day_scene_overrides_origin',
+    'CREATE INDEX day_scene_overrides_origin ON day_scene_overrides (origin_command_id)',
+  );
+  final i1.Trigger daySceneOverridesSameDayInsert = i1.Trigger(
+    'CREATE TRIGGER day_scene_overrides_same_day_insert BEFORE INSERT ON day_scene_overrides WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_scenes WHERE id = NEW.scene_id) BEGIN SELECT RAISE (ABORT, \'day_scene_override_date\');END',
+    'day_scene_overrides_same_day_insert',
+  );
+  final i1.Trigger daySceneOverridesSameDayUpdate = i1.Trigger(
+    'CREATE TRIGGER day_scene_overrides_same_day_update BEFORE UPDATE OF logical_date, scene_id ON day_scene_overrides WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_scenes WHERE id = NEW.scene_id) BEGIN SELECT RAISE (ABORT, \'day_scene_override_date\');END',
+    'day_scene_overrides_same_day_update',
+  );
+  final i1.Trigger dayScenesDateFixed = i1.Trigger(
+    'CREATE TRIGGER day_scenes_date_fixed BEFORE UPDATE OF logical_date ON day_scenes WHEN NEW.logical_date IS NOT OLD.logical_date BEGIN SELECT RAISE (ABORT, \'day_scene_date_fixed\');END',
+    'day_scenes_date_fixed',
+  );
+  final i1.Trigger dayScenesPublishSameDayInsert = i1.Trigger(
+    'CREATE TRIGGER day_scenes_publish_same_day_insert BEFORE INSERT ON day_scenes WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = NEW.publish_id) BEGIN SELECT RAISE (ABORT, \'day_scene_publish_date\');END',
+    'day_scenes_publish_same_day_insert',
+  );
+  final i1.Trigger dayScenesPublishSameDayUpdate = i1.Trigger(
+    'CREATE TRIGGER day_scenes_publish_same_day_update BEFORE UPDATE OF publish_id ON day_scenes WHEN NEW.logical_date IS NOT (SELECT logical_date FROM day_publishes WHERE id = NEW.publish_id) BEGIN SELECT RAISE (ABORT, \'day_scene_publish_date\');END',
+    'day_scenes_publish_same_day_update',
+  );
+  late final Shape65 daySummaryWaits = Shape65(
+    source: i0.VersionedTable(
+      entityName: 'day_summary_waits',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_208, _column_210, _column_366],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape66 cardPeopleState = Shape66(
+    source: i0.VersionedTable(
+      entityName: 'card_people_state',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((observation_id IS NULL)=(card_revision IS NULL))',
+        'CHECK((observation_id IS NULL)=(source IS NULL))',
+        'CHECK((observation_id IS NULL)=(observed_generation IS NULL))',
+        'CHECK(observed_generation IS NULL OR observed_generation <= generation)',
+      ],
+      columns: [
+        _column_367,
+        _column_368,
+        _column_369,
+        _column_370,
+        _column_371,
+        _column_199,
+        _column_372,
+        _column_373,
+        _column_374,
+        _column_375,
+        _column_376,
+        _column_377,
+        _column_378,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape67 cardPersonRefs = Shape67(
+    source: i0.VersionedTable(
+      entityName: 'card_person_refs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, ordinal)'],
+      columns: [
+        _column_1,
+        _column_338,
+        _column_379,
+        _column_145,
+        _column_380,
+        _column_72,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardPersonRefsAlias = i1.Index(
+    'card_person_refs_alias',
+    'CREATE INDEX card_person_refs_alias ON card_person_refs (alias_norm)',
+  );
+  late final Shape68 cardPersonOccurrences = Shape68(
+    source: i0.VersionedTable(
+      entityName: 'card_person_occurrences',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, ordinal)'],
+      columns: [
+        _column_1,
+        _column_338,
+        _column_379,
+        _column_381,
+        _column_382,
+        _column_383,
+        _column_332,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape69 cardPersonSegments = Shape69(
+    source: i0.VersionedTable(
+      entityName: 'card_person_segments',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, segment)'],
+      columns: [_column_1, _column_384, _column_385, _column_386, _column_387],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape35 processingJobs = Shape35(
+    source: i0.VersionedTable(
+      entityName: 'processing_jobs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((state = \'running\')=(lease_token IS NOT NULL))',
+        'CHECK((state = \'running\')=(lease_until_utc_ms IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_416,
+        _column_219,
+        _column_220,
+        _column_200,
+        _column_221,
+        _column_222,
+        _column_223,
+        _column_224,
+        _column_399,
+        _column_226,
+        _column_227,
+        _column_228,
+        _column_229,
+        _column_230,
+        _column_231,
+        _column_27,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape70 dayPeopleBatch = Shape70(
+    source: i0.VersionedTable(
+      entityName: 'day_people_batch',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(job_id, ordinal)'],
+      columns: [_column_389, _column_390, _column_1, _column_2, _column_3],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index dayPeopleBatchCard = i1.Index(
+    'day_people_batch_card',
+    'CREATE INDEX day_people_batch_card ON day_people_batch (card_id)',
+  );
+  late final Shape71 cardPersonOverrides = Shape71(
+    source: i0.VersionedTable(
+      entityName: 'card_person_overrides',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((operation IN (\'set\', \'add\'))=(value_json IS NOT NULL))',
+        'CHECK((revoked_utc_ms IS NULL)=(revoked_by_command_id IS NULL)OR revoked_by_command_id IS NULL)',
+        'CHECK(remap_state = \'orphaned\' OR(anchor_start IS NOT NULL AND anchor_end IS NOT NULL AND anchor_end >= anchor_start AND anchor_text IS NOT NULL AND anchor_before IS NOT NULL AND anchor_after IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_94,
+        _column_324,
+        _column_325,
+        _column_99,
+        _column_100,
+        _column_101,
+        _column_102,
+        _column_103,
+        _column_326,
+        _column_105,
+        _column_106,
+        _column_107,
+        _column_27,
+        _column_78,
+        _column_76,
+        _column_77,
+        _column_391,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardPersonOverridesCard = i1.Index(
+    'card_person_overrides_card',
+    'CREATE INDEX card_person_overrides_card ON card_person_overrides (card_id, created_utc_ms) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index cardPersonOverridesOrigin = i1.Index(
+    'card_person_overrides_origin',
+    'CREATE INDEX card_person_overrides_origin ON card_person_overrides (origin_command_id)',
+  );
+  late final Shape8 people = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_54,
+        _column_55,
+        _column_56,
+        _column_57,
+        _column_58,
+        _column_59,
+        _column_60,
+        _column_61,
+        _column_62,
+        _column_63,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape72 cardPeople = Shape72(
+    source: i0.VersionedTable(
+      entityName: 'card_people',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((person_id IS NULL)<>(pending_key IS NULL))',
+        'CHECK((segment_start IS NULL)=(segment_end IS NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_371,
+        _column_327,
+        _column_328,
+        _column_329,
+        _column_330,
+        _column_162,
+        _column_331,
+        _column_164,
+        _column_145,
+        _column_165,
+        _column_166,
+        _column_167,
+        _column_332,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardPeoplePerson = i1.Index(
+    'card_people_person',
+    'CREATE UNIQUE INDEX card_people_person ON card_people (card_id, IFNULL(segment, -1), person_id) WHERE person_id IS NOT NULL',
+  );
+  final i1.Index cardPeoplePending = i1.Index(
+    'card_people_pending',
+    'CREATE UNIQUE INDEX card_people_pending ON card_people (card_id, IFNULL(segment, -1), pending_key) WHERE pending_key IS NOT NULL',
+  );
+  final i1.Index cardPeoplePersonCards = i1.Index(
+    'card_people_person_cards',
+    'CREATE INDEX card_people_person_cards ON card_people (person_id, card_id)',
+  );
+  final i1.Index cardPeopleEvidence = i1.Index(
+    'card_people_evidence',
+    'CREATE INDEX card_people_evidence ON card_people (evidence_key)',
+  );
+  late final Shape51 thoughtDays = Shape51(
+    source: i0.VersionedTable(
+      entityName: 'thought_days',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['CHECK((done_hash IS NULL)=(done_utc_ms IS NULL))'],
+      columns: [
+        _column_208,
+        _column_298,
+        _column_299,
+        _column_300,
+        _column_301,
+        _column_6,
+        _column_122,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape52 thoughtCandidates = Shape52(
+    source: i0.VersionedTable(
+      entityName: 'thought_candidates',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(span_end > span_start)',
+        'CHECK((state = \'open\')=(resolved_utc_ms IS NULL))',
+        'CHECK((state = \'invalidated\')=(invalid_reason IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_1,
+        _column_303,
+        _column_304,
+        _column_133,
+        _column_305,
+        _column_306,
+        _column_307,
+        _column_308,
+        _column_22,
+        _column_309,
+        _column_202,
+        _column_310,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index thoughtCandidatesOpenSpan = i1.Index(
+    'thought_candidates_open_span',
+    'CREATE UNIQUE INDEX thought_candidates_open_span ON thought_candidates (card_id, span_start, span_end) WHERE state = \'open\'',
+  );
+  final i1.Index thoughtCandidatesInbox = i1.Index(
+    'thought_candidates_inbox',
+    'CREATE INDEX thought_candidates_inbox ON thought_candidates (state, first_seen_utc_ms)',
+  );
+  final i1.Index thoughtCandidatesCard = i1.Index(
+    'thought_candidates_card',
+    'CREATE INDEX thought_candidates_card ON thought_candidates (card_id)',
+  );
+  final i1.Index thoughtCandidatesDate = i1.Index(
+    'thought_candidates_date',
+    'CREATE INDEX thought_candidates_date ON thought_candidates (logical_date)',
+  );
+  late final Shape53 thoughts = Shape53(
+    source: i0.VersionedTable(
+      entityName: 'thoughts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(CASE WHEN source = \'direct\' THEN card_id IS NULL AND origin_card_id IS NULL AND card_revision IS NULL AND span_start IS NULL AND span_end IS NULL AND origin_text IS NULL AND candidate_id IS NULL ELSE origin_card_id IS NOT NULL AND card_revision IS NOT NULL AND card_revision >= 1 AND span_start IS NOT NULL AND span_start >= 0 AND span_end IS NOT NULL AND span_end > span_start AND origin_text IS NOT NULL END)',
+        'CHECK(source = \'ai\' OR candidate_id IS NULL)',
+        'CHECK((deleted_utc_ms IS NULL)=(purge_after_utc_ms IS NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_143,
+        _column_311,
+        _column_312,
+        _column_313,
+        _column_199,
+        _column_314,
+        _column_315,
+        _column_316,
+        _column_317,
+        _column_318,
+        _column_319,
+        _column_320,
+        _column_321,
+        _column_322,
+        _column_22,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_30,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index thoughtsTimeline = i1.Index(
+    'thoughts_timeline',
+    'CREATE INDEX thoughts_timeline ON thoughts (deleted_utc_ms, logical_date DESC, sort_utc_ms DESC, id)',
+  );
+  final i1.Index thoughtsOrigin = i1.Index(
+    'thoughts_origin',
+    'CREATE INDEX thoughts_origin ON thoughts (origin_card_id)',
+  );
+  final i1.Index thoughtsPurge = i1.Index(
+    'thoughts_purge',
+    'CREATE INDEX thoughts_purge ON thoughts (purge_after_utc_ms) WHERE purge_after_utc_ms IS NOT NULL',
+  );
+  late final Shape54 thoughtRejections = Shape54(
+    source: i0.VersionedTable(
+      entityName: 'thought_rejections',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_0, _column_1, _column_305, _column_27, _column_78],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index thoughtRejectionsActive = i1.Index(
+    'thought_rejections_active',
+    'CREATE UNIQUE INDEX thought_rejections_active ON thought_rejections (card_id, text_hash) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape76 resurfaceBatches = Shape76(
+    source: i0.VersionedTable(
+      entityName: 'resurface_batches',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['UNIQUE(logical_date, slot)'],
+      columns: [
+        _column_0,
+        _column_302,
+        _column_395,
+        _column_396,
+        _column_27,
+        _column_397,
+        _column_398,
+        _column_22,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index resurfaceBatchesThought = i1.Index(
+    'resurface_batches_thought',
+    'CREATE INDEX resurface_batches_thought ON resurface_batches (thought_id, logical_date)',
+  );
+  late final Shape49 timeCategories = Shape49(
+    source: i0.VersionedTable(
+      entityName: 'time_categories',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_287,
+        _column_288,
+        _column_289,
+        _column_290,
+        _column_291,
+        _column_27,
+        _column_28,
+        _column_29,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index timeCategoriesName = i1.Index(
+    'time_categories_name',
+    'CREATE UNIQUE INDEX time_categories_name ON time_categories (name) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index timeCategoriesPreset = i1.Index(
+    'time_categories_preset',
+    'CREATE UNIQUE INDEX time_categories_preset ON time_categories (preset_key) WHERE preset_key IS NOT NULL',
+  );
+  final i1.Index timeCategoriesTrash = i1.Index(
+    'time_categories_trash',
+    'CREATE INDEX time_categories_trash ON time_categories (deleted_utc_ms) WHERE deleted_utc_ms IS NOT NULL',
+  );
+  late final Shape62 bigEvents = Shape62(
+    source: i0.VersionedTable(
+      entityName: 'big_events',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((status = \'ended\')=(ended_date IS NOT NULL))',
+        'CHECK(ended_date IS NULL OR ended_date >= started_date)',
+      ],
+      columns: [
+        _column_0,
+        _column_354,
+        _column_355,
+        _column_356,
+        _column_357,
+        _column_358,
+        _column_288,
+        _column_289,
+        _column_359,
+        _column_22,
+        _column_27,
+        _column_28,
+        _column_29,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index bigEventsName = i1.Index(
+    'big_events_name',
+    'CREATE UNIQUE INDEX big_events_name ON big_events (name) WHERE deleted_utc_ms IS NULL',
+  );
+  late final Shape63 cardEventLinks = Shape63(
+    source: i0.VersionedTable(
+      entityName: 'card_event_links',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, big_event_id)'],
+      columns: [
+        _column_1,
+        _column_360,
+        _column_361,
+        _column_362,
+        _column_363,
+        _column_22,
+        _column_27,
+        _column_28,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index cardEventLinksEvent = i1.Index(
+    'card_event_links_event',
+    'CREATE INDEX card_event_links_event ON card_event_links (big_event_id) WHERE state = \'linked\'',
+  );
+  late final Shape64 timeBlocks = Shape64(
+    source: i0.VersionedTable(
+      entityName: 'time_blocks',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(end_utc_ms - start_utc_ms BETWEEN 300000 AND 86400000)',
+      ],
+      columns: [
+        _column_0,
+        _column_292,
+        _column_293,
+        _column_294,
+        _column_295,
+        _column_296,
+        _column_297,
+        _column_291,
+        _column_27,
+        _column_28,
+        _column_29,
+        _column_364,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index timeBlocksRange = i1.Index(
+    'time_blocks_range',
+    'CREATE INDEX time_blocks_range ON time_blocks (start_utc_ms, end_utc_ms) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index timeBlocksCategory = i1.Index(
+    'time_blocks_category',
+    'CREATE INDEX time_blocks_category ON time_blocks (category_id) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index timeBlocksTrash = i1.Index(
+    'time_blocks_trash',
+    'CREATE INDEX time_blocks_trash ON time_blocks (deleted_utc_ms) WHERE deleted_utc_ms IS NOT NULL',
+  );
+  final i1.Index timeBlocksBigEvent = i1.Index(
+    'time_blocks_big_event',
+    'CREATE INDEX time_blocks_big_event ON time_blocks (big_event_id) WHERE deleted_utc_ms IS NULL',
+  );
+  late final Shape73 personResolutionSuggestions = Shape73(
+    source: i0.VersionedTable(
+      entityName: 'person_resolution_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((kind = \'preselect\')=(person_id IS NOT NULL))',
+        'UNIQUE(pending_key, observation_id, generation, context_hash)',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_273,
+        _column_392,
+        _column_3,
+        _column_32,
+        _column_274,
+        _column_275,
+        _column_276,
+        _column_277,
+        _column_278,
+        _column_205,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personResolutionLookup = i1.Index(
+    'person_resolution_lookup',
+    'CREATE INDEX person_resolution_lookup ON person_resolution_suggestions (pending_key, context_hash, created_utc_ms)',
+  );
+  late final Shape46 searchIndex = Shape46(
+    source: i0.VersionedVirtualTable(
+      entityName: 'search_index',
+      moduleAndArgs: 'fts5(kind UNINDEXED, owner_id UNINDEXED, title, body, title_raw UNINDEXED, body_raw UNINDEXED, doc_key, tokenize = \'unicode61\')',
+      columns: [
+        _column_279,
+        _column_280,
+        _column_213,
+        _column_281,
+        _column_282,
+        _column_283,
+        _column_284,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape47 searchDirty = Shape47(
+    source: i0.VersionedTable(
+      entityName: 'search_dirty',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(kind, owner_id)'],
+      columns: [_column_285, _column_204],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger searchDirtyCardsInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_cards_insert AFTER INSERT ON cards BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', NEW.id);END',
+    'search_dirty_cards_insert',
+  );
+  final i1.Trigger searchDirtyCardsUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_cards_update AFTER UPDATE OF id, content, revision, deleted_utc_ms, input_utc_ms ON cards BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', OLD.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', NEW.id);END',
+    'search_dirty_cards_update',
+  );
+  final i1.Trigger searchDirtyCardsDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_cards_delete AFTER DELETE ON cards BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'card\', OLD.id);END',
+    'search_dirty_cards_delete',
+  );
+  final i1.Trigger searchDirtyPeopleInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_people_insert AFTER INSERT ON people BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.id);END',
+    'search_dirty_people_insert',
+  );
+  final i1.Trigger searchDirtyPeopleUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_people_update AFTER UPDATE OF id, display_name, is_self, archived_utc_ms, merged_into ON people BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.id);END',
+    'search_dirty_people_update',
+  );
+  final i1.Trigger searchDirtyPeopleDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_people_delete AFTER DELETE ON people BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.id);END',
+    'search_dirty_people_delete',
+  );
+  late final Shape10 personAliases = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'person_aliases',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((scope = \'with_context\')=(context_person_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_0,
+        _column_70,
+        _column_71,
+        _column_72,
+        _column_73,
+        _column_74,
+        _column_75,
+        _column_76,
+        _column_77,
+        _column_78,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Trigger searchDirtyPersonAliasesInsert = i1.Trigger(
+    'CREATE TRIGGER search_dirty_person_aliases_insert AFTER INSERT ON person_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.person_id);END',
+    'search_dirty_person_aliases_insert',
+  );
+  final i1.Trigger searchDirtyPersonAliasesUpdate = i1.Trigger(
+    'CREATE TRIGGER search_dirty_person_aliases_update AFTER UPDATE OF person_id, alias, revoked_utc_ms ON person_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.person_id);INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', NEW.person_id);END',
+    'search_dirty_person_aliases_update',
+  );
+  final i1.Trigger searchDirtyPersonAliasesDelete = i1.Trigger(
+    'CREATE TRIGGER search_dirty_person_aliases_delete AFTER DELETE ON person_aliases BEGIN INSERT OR IGNORE INTO search_dirty (kind, owner_id) VALUES (\'person\', OLD.person_id);END',
+    'search_dirty_person_aliases_delete',
+  );
+  late final Shape40 personFieldSuggestions = Shape40(
+    source: i0.VersionedTable(
+      entityName: 'person_field_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_262,
+        _column_263,
+        _column_264,
+        _column_1,
+        _column_265,
+        _column_266,
+        _column_27,
+        _column_267,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personFieldSuggestionsPerson = i1.Index(
+    'person_field_suggestions_person',
+    'CREATE INDEX person_field_suggestions_person ON person_field_suggestions (person_id, state) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape41 groupSuggestions = Shape41(
+    source: i0.VersionedTable(
+      entityName: 'group_suggestions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_268,
+        _column_269,
+        _column_266,
+        _column_27,
+        _column_267,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index groupSuggestionsState = i1.Index(
+    'group_suggestions_state',
+    'CREATE INDEX group_suggestions_state ON group_suggestions (state, created_utc_ms) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape42 personFields = Shape42(
+    source: i0.VersionedTable(
+      entityName: 'person_fields',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_262,
+        _column_263,
+        _column_264,
+        _column_270,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personFieldsPerson = i1.Index(
+    'person_fields_person',
+    'CREATE INDEX person_fields_person ON person_fields (person_id, position) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape43 personGroups = Shape43(
+    source: i0.VersionedTable(
+      entityName: 'person_groups',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_269,
+        _column_270,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personGroupsName = i1.Index(
+    'person_groups_name',
+    'CREATE UNIQUE INDEX person_groups_name ON person_groups (name) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape44 personGroupMembers = Shape44(
+    source: i0.VersionedTable(
+      entityName: 'person_group_members',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_271,
+        _column_262,
+        _column_270,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personGroupMembersActive = i1.Index(
+    'person_group_members_active',
+    'CREATE UNIQUE INDEX person_group_members_active ON person_group_members (group_id, person_id) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index personGroupMembersPerson = i1.Index(
+    'person_group_members_person',
+    'CREATE INDEX person_group_members_person ON person_group_members (person_id) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape74 personTags = Shape74(
+    source: i0.VersionedTable(
+      entityName: 'person_tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_262,
+        _column_393,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personTagsPerson = i1.Index(
+    'person_tags_person',
+    'CREATE INDEX person_tags_person ON person_tags (person_id) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape75 personNotes = Shape75(
+    source: i0.VersionedTable(
+      entityName: 'person_notes',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_262,
+        _column_394,
+        _column_27,
+        _column_76,
+        _column_77,
+        _column_78,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index personNotesPerson = i1.Index(
+    'person_notes_person',
+    'CREATE INDEX person_notes_person ON person_notes (person_id) WHERE revoked_utc_ms IS NULL',
+  );
+  final i1.Index cardsRecordDate = i1.Index(
+    'cards_record_date',
+    'CREATE INDEX cards_record_date ON cards (record_date) WHERE deleted_utc_ms IS NULL',
+  );
+  final i1.Index cardsPurge = i1.Index(
+    'cards_purge',
+    'CREATE INDEX cards_purge ON cards (purge_after_utc_ms) WHERE purge_after_utc_ms IS NOT NULL',
+  );
+  late final Shape3 cardRevisions = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'card_revisions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(card_id, revision)'],
+      columns: [
+        _column_1,
+        _column_34,
+        _column_35,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_36,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 drafts = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'drafts',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_37, _column_35, _column_38, _column_3, _column_28],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index peopleSingleSelf = i1.Index(
+    'people_single_self',
+    'CREATE UNIQUE INDEX people_single_self ON people (is_self) WHERE is_self = 1',
+  );
+  final i1.Index personAliasesNorm = i1.Index(
+    'person_aliases_norm',
+    'CREATE INDEX person_aliases_norm ON person_aliases (alias_norm)',
+  );
+  final i1.Index personAliasesUnique = i1.Index(
+    'person_aliases_unique',
+    'CREATE UNIQUE INDEX person_aliases_unique ON person_aliases (person_id, alias_norm, scope, IFNULL(context_person_id, \'\')) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape78 userRelations = Shape78(
+    source: i0.VersionedTable(
+      entityName: 'user_relations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(a_person_id <> b_person_id)',
+        'CHECK(directed = 1 OR a_person_id < b_person_id)',
+        'CHECK((state = \'revoked\')=(revoked_by_command_id IS NOT NULL)OR revoked_by_command_id IS NULL)',
+      ],
+      columns: [
+        _column_79,
+        _column_80,
+        _column_81,
+        _column_64,
+        _column_82,
+        _column_83,
+        _column_84,
+        _column_85,
+        _column_86,
+        _column_76,
+        _column_77,
+        _column_88,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index userRelationsA = i1.Index(
+    'user_relations_a',
+    'CREATE INDEX user_relations_a ON user_relations (a_person_id, state)',
+  );
+  final i1.Index userRelationsB = i1.Index(
+    'user_relations_b',
+    'CREATE INDEX user_relations_b ON user_relations (b_person_id, state)',
+  );
+  late final Shape14 rejectionRules = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'rejection_rules',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_108,
+        _column_109,
+        _column_110,
+        _column_111,
+        _column_78,
+        _column_76,
+        _column_77,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index rejectionRulesActive = i1.Index(
+    'rejection_rules_active',
+    'CREATE UNIQUE INDEX rejection_rules_active ON rejection_rules (kind, rule_key) WHERE revoked_utc_ms IS NULL',
+  );
+  late final Shape17 settings = Shape17(
+    source: i0.VersionedTable(
+      entityName: 'settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_118, _column_119],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape18 calibrationExamples = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'calibration_examples',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_120,
+        _column_121,
+        _column_65,
+        _column_4,
+        _column_122,
+        _column_123,
+        _column_124,
+        _column_125,
+        _column_126,
+        _column_127,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape31 pendingConfirmations = Shape31(
+    source: i0.VersionedTable(
+      entityName: 'pending_confirmations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['CHECK((state = \'open\')=(resolved_utc_ms IS NULL))'],
+      columns: [
+        _column_0,
+        _column_197,
+        _column_198,
+        _column_65,
+        _column_199,
+        _column_200,
+        _column_365,
+        _column_33,
+        _column_201,
+        _column_27,
+        _column_202,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index pendingOpen = i1.Index(
+    'pending_open',
+    'CREATE INDEX pending_open ON pending_confirmations (state, created_utc_ms) WHERE state = \'open\'',
+  );
+  late final Shape33 daySummaries = Shape33(
+    source: i0.VersionedTable(
+      entityName: 'day_summaries',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_208,
+        _column_209,
+        _column_210,
+        _column_211,
+        _column_212,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index jobsActiveKey = i1.Index(
+    'jobs_active_key',
+    'CREATE UNIQUE INDEX jobs_active_key ON processing_jobs (idempotency_key) WHERE state IN (\'queued\', \'running\', \'retry_wait\', \'waiting_dependency\')',
+  );
+  final i1.Index jobsOneRun = i1.Index(
+    'jobs_one_run',
+    'CREATE UNIQUE INDEX jobs_one_run ON processing_jobs (run_id) WHERE run_id IS NOT NULL',
+  );
+  final i1.Index processingJobsDue = i1.Index(
+    'processing_jobs_due',
+    'CREATE INDEX processing_jobs_due ON processing_jobs (state, next_attempt_utc_ms, created_utc_ms)',
+  );
+  late final Shape36 quotaReservations = Shape36(
+    source: i0.VersionedTable(
+      entityName: 'quota_reservations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_232,
+        _column_233,
+        _column_234,
+        _column_235,
+        _column_236,
+        _column_237,
+        _column_27,
+        _column_238,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index quotaDay = i1.Index(
+    'quota_day',
+    'CREATE INDEX quota_day ON quota_reservations (billing_day, service, state)',
+  );
+  late final Shape37 apiCalls = Shape37(
+    source: i0.VersionedTable(
+      entityName: 'api_calls',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_239,
+        _column_399,
+        _column_237,
+        _column_240,
+        _column_122,
+        _column_241,
+        _column_242,
+        _column_243,
+        _column_244,
+        _column_245,
+        _column_246,
+        _column_127,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index apiCallsService = i1.Index(
+    'api_calls_service',
+    'CREATE INDEX api_calls_service ON api_calls (service, at_utc_ms)',
+  );
+  late final Shape38 mergeLog = Shape38(
+    source: i0.VersionedTable(
+      entityName: 'merge_log',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_247,
+        _column_248,
+        _column_249,
+        _column_250,
+        _column_68,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+}
+
+class Shape79 extends i0.VersionedTable {
+  Shape79({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get sha256 =>
+      columnsByName['sha256']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<i2.Uint8List> get bytes =>
+      columnsByName['bytes']! as i1.GeneratedColumn<i2.Uint8List>;
+  i1.GeneratedColumn<i2.Uint8List> get thumb =>
+      columnsByName['thumb']! as i1.GeneratedColumn<i2.Uint8List>;
+  i1.GeneratedColumn<int> get width =>
+      columnsByName['width']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get height =>
+      columnsByName['height']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get takenUtcMs =>
+      columnsByName['taken_utc_ms']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<double> get lat =>
+      columnsByName['lat']! as i1.GeneratedColumn<double>;
+  i1.GeneratedColumn<double> get lon =>
+      columnsByName['lon']! as i1.GeneratedColumn<double>;
+  i1.GeneratedColumn<int> get createdUtcMs =>
+      columnsByName['created_utc_ms']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<String> _column_400(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'sha256',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'PRIMARY KEY',
+    );
+i1.GeneratedColumn<i2.Uint8List> _column_401(String aliasedName) =>
+    i1.GeneratedColumn<i2.Uint8List>(
+      'bytes',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.blob,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<i2.Uint8List> _column_402(String aliasedName) =>
+    i1.GeneratedColumn<i2.Uint8List>(
+      'thumb',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.blob,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_403(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'width',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (width > 0)',
+    );
+i1.GeneratedColumn<int> _column_404(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'height',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (height > 0)',
+    );
+i1.GeneratedColumn<int> _column_405(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'taken_utc_ms',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.int,
+      $customConstraints: '',
+    );
+i1.GeneratedColumn<double> _column_406(String aliasedName) =>
+    i1.GeneratedColumn<double>(
+      'lat',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.double,
+      $customConstraints: '',
+    );
+i1.GeneratedColumn<double> _column_407(String aliasedName) =>
+    i1.GeneratedColumn<double>(
+      'lon',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.double,
+      $customConstraints: '',
+    );
+
+class Shape80 extends i0.VersionedTable {
+  Shape80({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get cardId =>
+      columnsByName['card_id']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get revision =>
+      columnsByName['revision']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get ordinal =>
+      columnsByName['ordinal']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get imageSha256 =>
+      columnsByName['image_sha256']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<int> _column_408(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'ordinal',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (ordinal BETWEEN 1 AND 9)',
+    );
+i1.GeneratedColumn<String> _column_409(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'image_sha256',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL REFERENCES images(sha256)',
+    );
+
+class Shape81 extends i0.VersionedTable {
+  Shape81({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<String> get imageSha256 =>
+      columnsByName['image_sha256']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get model =>
+      columnsByName['model']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get promptVersion =>
+      columnsByName['prompt_version']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get caption =>
+      columnsByName['caption']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get visibleText =>
+      columnsByName['visible_text']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get unsupported =>
+      columnsByName['unsupported']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get createdUtcMs =>
+      columnsByName['created_utc_ms']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<String> _column_410(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'image_sha256',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL REFERENCES images(sha256)ON DELETE CASCADE',
+    );
+i1.GeneratedColumn<String> _column_411(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'prompt_version',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_412(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'caption',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<String> _column_413(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'visible_text',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL',
+    );
+i1.GeneratedColumn<int> _column_414(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'unsupported',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL DEFAULT 0 CHECK (unsupported IN (0, 1))',
+      defaultValue: const i1.CustomExpression('0'),
+    );
+
+class Shape82 extends i0.VersionedTable {
+  Shape82({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get ordinal =>
+      columnsByName['ordinal']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get imageSha256 =>
+      columnsByName['image_sha256']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<int> _column_415(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'ordinal',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'PRIMARY KEY CHECK (ordinal BETWEEN 1 AND 9)',
+    );
+i1.GeneratedColumn<String> _column_416(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'kind',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL CHECK (kind IN (\'analyze_card\', \'resolve_threads\', \'evaluate_status\', \'day_summary\', \'suggest_threads\', \'purge\', \'person_info\', \'resolve_people\', \'day_thoughts\', \'day_people\', \'caption_images\'))',
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
@@ -32422,6 +34122,7 @@ i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema16 schema) from15To16,
   required Future<void> Function(i1.Migrator m, Schema17 schema) from16To17,
   required Future<void> Function(i1.Migrator m, Schema18 schema) from17To18,
+  required Future<void> Function(i1.Migrator m, Schema19 schema) from18To19,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -32510,6 +34211,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from17To18(migrator, schema);
         return 18;
+      case 18:
+        final schema = Schema19(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from18To19(migrator, schema);
+        return 19;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -32534,6 +34240,7 @@ i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema16 schema) from15To16,
   required Future<void> Function(i1.Migrator m, Schema17 schema) from16To17,
   required Future<void> Function(i1.Migrator m, Schema18 schema) from17To18,
+  required Future<void> Function(i1.Migrator m, Schema19 schema) from18To19,
 }) => i0.VersionedSchema.stepByStepHelper(
   step: migrationSteps(
     from1To2: from1To2,
@@ -32553,5 +34260,6 @@ i1.OnUpgrade stepByStep({
     from15To16: from15To16,
     from16To17: from16To17,
     from17To18: from17To18,
+    from18To19: from18To19,
   ),
 );
