@@ -4,15 +4,17 @@ import 'dart:convert';
 import '../../base/src/clauses.dart';
 import '../../base/src/logical_day.dart';
 import '../../cards/src/day_cards.dart';
+import '../../cards/src/images.dart' show imageNoteLine;
 import '../../infra/src/db/store.dart';
 import '../../people/src/pipeline/day_people_jobs.dart' show dayPeopleCards;
 import '../../people/src/read/current_people.dart';
 
 class DayCard {
   const DayCard({required this.key, required this.id, required this.revision, required this.text, required this.tz,
-      required this.boundaryMin, required this.inputUtcMs});
+      required this.boundaryMin, required this.inputUtcMs, this.notes = const []});
   final String key, id, text, tz; // key = c1、c2…（按记录时间）
   final int revision, boundaryMin, inputUtcMs;
+  final List<String> notes; // 图片说明行（card-images-plan §4），跟在原文小句后面
 }
 
 class DayClause {
@@ -53,6 +55,7 @@ class DayInput {
       final w = utcMsToWall(c.tz, c.inputUtcMs);
       out.add('[${c.key}] 记录于 ${dayOf(w).isAfter(d) ? '次日 ' : ''}${clock(w.hour * 60 + w.minute)}');
       out.addAll([for (final x in clauses.where((x) => x.card == c.key)) '${x.id} ${x.text.trim()}']);
+      out.addAll(c.notes);
     }
     return out.join('\n');
   }
@@ -70,7 +73,8 @@ Future<DayInput?> readDayInput(Store s, String date) async {
   final cards = [
     for (final (i, r) in rows.indexed)
       DayCard(key: 'c${i + 1}', id: r['id'] as String, revision: r['revision'] as int, text: r['content'] as String,
-          tz: r['input_tz'] as String, boundaryMin: r['day_boundary_min'] as int, inputUtcMs: r['input_utc_ms'] as int),
+          tz: r['input_tz'] as String, boundaryMin: r['day_boundary_min'] as int, inputUtcMs: r['input_utc_ms'] as int,
+          notes: [for (final n in imageNotesOfRow(r)) imageNoteLine(n, r['input_tz'] as String, date)]),
   ];
   final clauses = [
     for (final c in cards)

@@ -96,10 +96,14 @@ class _Lost implements Exception {}
 
 class _Quota implements Exception {}
 
+/// 说明写好后，用到这些图的未删卡片（id、归日）怎样跟着变（全天整理、想法标待重跑，搜索重新索引；装配注入）。在写说明的事务里调用。
+typedef OnCaptioned = Future<void> Function(Store s, List<({String id, String date})> cards);
+
 class ImageCaptionRunner {
-  ImageCaptionRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = captionQueue(s);
+  ImageCaptionRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20), this.onCaptioned}) : queue = captionQueue(s);
   final Store s;
   final ImageCaptionModel? model;
+  final OnCaptioned? onCaptioned;
   final KindJobQueue queue;
   final Duration renewEvery;
 
@@ -194,6 +198,15 @@ class ImageCaptionRunner {
             'SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM images WHERE sha256=?)',
             [sha, modelName, imageCaptionPromptVersion, c?.$1 ?? '', c?.$2 ?? '', c == null ? 1 : 0, s.now, sha],
           );
+        }
+        final written = [for (final (sha, c) in rows) if (c != null) sha];
+        if (written.isNotEmpty && onCaptioned != null) {
+          await onCaptioned!(s, [
+            for (final r in await s.q(
+                'SELECT DISTINCT c.id, c.record_date FROM cards c JOIN card_images ci ON ci.card_id=c.id AND ci.revision=c.revision '
+                'WHERE c.deleted_utc_ms IS NULL AND ci.image_sha256 IN (${List.filled(written.length, '?').join(',')}) ORDER BY c.id', written))
+              (id: r['id'] as String, date: r['record_date'] as String),
+          ]);
         }
         await queue.settle(job, 'done');
         return JobRunResult.done;
