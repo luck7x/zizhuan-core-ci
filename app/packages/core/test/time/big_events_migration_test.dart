@@ -1,10 +1,10 @@
 // 旧事件线 → 大事的冻结转换器（docs/milestones-plan.md §6）：大事的名字、说明、状态、日期；卡片关联按最终有效结果，
 // 归档线 / 回收站卡冻结重算、未归档线以投影为准，移出只认明确的用户拒绝。
-// 事件线的表在 v13 已删：先按 v12 的定义把转换器要读的旧表建回来（support/legacy_threads.dart），再按旧命令写出的真实行格式写数据；
+// 事件线的表在 v13 已删、逐卡识别的表在 v18 已删：在停在 v14 的库上（support/legacy_db.dart）按 v12 的定义把事件线的表建回来
+// （support/legacy_threads.dart），再按旧命令写出的真实行格式写数据；
 // 卡片与识别走真实流水线。全部虚构。
 import 'dart:convert';
 
-import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/assembly/assembly.dart';
@@ -20,19 +20,24 @@ import '../support/legacy_threads.dart';
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
+  late LegacyDb legacy;
   late AppDb db;
   late Store s;
   late FakeClock clock;
   late CardCommands cards;
   int day(int d, [int h = 12]) => DateTime.utc(2026, 11, d, h - 8).millisecondsSinceEpoch; // 上海时间
   setUp(() async {
-    db = assembledDb(NativeDatabase.memory());
-    await createLegacyThreadTables(db);
     clock = FakeClock(day(18));
+    legacy = await LegacyDb.open(clock);
+    db = legacy.db;
+    await createLegacyThreadTables(db);
     s = assembledStore(db, clock, newId: sequentialIds('m'));
     cards = cardCommands(s);
   });
-  tearDown(() => db.close());
+  tearDown(() async {
+    await db.close();
+    legacy.dispose();
+  });
 
   Future<String> publish(String text) => writeLegacyCard(s, text: text); // 逐卡识别过的旧卡：一件事
 

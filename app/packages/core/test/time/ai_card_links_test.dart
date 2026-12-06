@@ -15,8 +15,8 @@ void main() {
     db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(DateTime.utc(2026, 12, 6).millisecondsSinceEpoch));
     for (var i = 1; i <= 5; i++) {
-      await s.x("INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, analysis_state, "
-          "created_utc_ms, updated_utc_ms) VALUES (?, ?, 0, 'Asia/Shanghai', 480, '2026-12-06', 240, 'done', 0, 0)", ['k$i', '卡片$i']);
+      await s.x("INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, "
+          "created_utc_ms, updated_utc_ms) VALUES (?, ?, 0, 'Asia/Shanghai', 480, '2026-12-06', 240, 0, 0)", ['k$i', '卡片$i']);
     }
     await s.x("INSERT INTO big_events (id,name,status,started_date,color_argb,sort_order,created_utc_ms,updated_utc_ms) VALUES "
         "('a','论文','active','2026-11-01',4283215696,0,0,0), ('b','实习','active','2026-11-01',4283215696,1,0,0)");

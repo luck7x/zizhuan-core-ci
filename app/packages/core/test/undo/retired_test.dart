@@ -41,24 +41,14 @@ void main() {
       .overrideMention(card, await rowTargets(s, await segmentKeys(s, card), 'alias:小郝'), role: value, expected: await versionOf(s, card));
   Future<String> roleNow() async => (await s.q('SELECT role FROM card_people WHERE card_id=?', [card])).single['role'] as String;
 
-  // 旧命令写下的事件覆盖；[revokedBy] = 后来被这条命令作废；[migrated] = 升级时作废的（没有作废命令）
-  Future<void> eventOverride(String origin, String kind, {String? revokedBy, bool migrated = false}) => s.x(
-      'INSERT INTO user_overrides (id, card_id, base_revision, target_kind, operation, value_json, created_utc_ms, '
-      "origin_command_id, revoked_utc_ms, revoked_by_command_id) VALUES (?, ?, 1, ?, 'set', '{}', 5, ?, ?, ?)",
-      [s.newId(), card, kind, origin, revokedBy == null && !migrated ? null : 6, revokedBy]);
+  // 事件的覆盖（user_overrides）v18 随表删除，这里只剩退役的拒绝规则
   Future<void> rule(String origin, String kind, String key, {String? revokedBy}) => s.x(
       'INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms, origin_command_id, revoked_utc_ms, revoked_by_command_id) VALUES (?, ?, ?, 5, ?, ?, ?)',
       [s.newId(), kind, key, origin, revokedBy == null ? null : 6, revokedBy]);
-  Future<List<Row>> retiredRows() async => [
-        ...await s.q('SELECT * FROM user_overrides ORDER BY id'),
-        ...await s.q("SELECT * FROM rejection_rules WHERE kind<>'not_a_person' ORDER BY id"),
-      ];
+  Future<List<Row>> retiredRows() => s.q("SELECT * FROM rejection_rules WHERE kind<>'not_a_person' ORDER BY id");
 
   test('退役命令：全部种类都拒绝，整个库一行不变；"含后续"也一样', () async {
     final ids = [for (final kind in retiredCommands) await logged(kind)];
-    for (final (i, kind) in ['thread_link', 'event_time', 'event_summary', 'segmentation', 'milestone', 'relation'].indexed) {
-      await eventOverride(ids[i], kind);
-    }
     await rule(ids.first, 'new_thread', 't');
     final before = await dump();
     for (final id in ids) {
@@ -68,27 +58,23 @@ void main() {
     expect(await dump(), before);
   });
 
-  test('仍在用的命令（丢弃修改）当年还带着事件的行：人物部分照常撤回，事件的覆盖与退役的规则原样不动', () async {
+  test('仍在用的命令（丢弃修改）当年还带着退役的规则：人物部分照常撤回，退役的规则原样不动', () async {
     expect(await roleNow(), 'mentioned');
     final command = await role('participant');
     await s.x("UPDATE command_log SET kind='discardOverride' WHERE id=?", [command]);
-    await eventOverride(command, 'event_summary'); // 这条命令当时建的
-    await eventOverride(command, 'thread_link', migrated: true); // 同上，升级到 v13 时已作废
     for (final retired in ['thread_link', 'new_thread', 'milestone', 'relation']) {
       await rule(command, retired, 'new');
     }
     final earlier = await logged('linkThread');
-    await eventOverride(earlier, 'thread_link', revokedBy: command); // 这条命令当时作废的：不复活
     await rule(earlier, 'relation', 'old', revokedBy: command);
     final rows = await retiredRows();
     await UndoCommands(s).undo(command);
     expect([await roleNow(), await retiredRows()], ['mentioned', rows]);
   });
 
-  test('依赖只看有效的行：后来的退役命令接手过同一条事件覆盖或同键的退役规则，也不挡人物部分的撤销', () async {
+  test('依赖只看有效的行：后来的退役命令接手过同键的退役规则，也不挡人物部分的撤销', () async {
     final seed = await logged('seed'), command = await role('participant');
     final later = await logged('rejectRelation');
-    await eventOverride(command, 'event_summary', revokedBy: later);
     await rule(seed, 'relation', 'same', revokedBy: command);
     await rule(later, 'relation', 'same');
     final rows = await retiredRows();

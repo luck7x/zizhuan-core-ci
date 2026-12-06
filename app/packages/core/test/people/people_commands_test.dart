@@ -73,10 +73,10 @@ void main() {
     final command = await people.editPerson('P', relationToMe: (kind: 'classmate', personIsA: true, label: ' 同门 '));
     final self = (await s.q('SELECT * FROM people WHERE is_self=1')).single;
     expect(self, allOf(containsPair('display_name', '我'), containsPair('palette_id', 0), containsPair('confirmed_utc_ms', s.now)));
-    final relation = (await s.q('SELECT * FROM effective_relations')).single;
+    final relation = (await s.q("SELECT * FROM user_relations WHERE state='active'")).single;
     expect({relation['a_person_id'], relation['b_person_id']}, {self['id'], 'P'});
     expect((relation['a_person_id'] as String).compareTo(relation['b_person_id'] as String), lessThan(0));
-    expect(relation, allOf(containsPair('basis', 'user'), containsPair('kind', 'classmate'), containsPair('directed', 0),
+    expect(relation, allOf(containsPair('kind', 'classmate'), containsPair('directed', 0),
         containsPair('period', 'current'), containsPair('label', '同门')));
     expect((await s.q('SELECT * FROM user_relations')).single['origin_command_id'], command);
     final before = await s.q('SELECT * FROM user_relations ORDER BY relation_key');
@@ -85,8 +85,8 @@ void main() {
     await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('Q', '李明', 1, ?)", [s.now]);
     await people.editPerson('Q', relationToMe: (kind: 'friend', personIsA: false, label: '   '));
     expect(await s.q('SELECT * FROM people WHERE is_self=1'), [self]);
-    expect(await s.q('SELECT * FROM effective_relations'), hasLength(2));
-    expect((await s.q("SELECT * FROM effective_relations WHERE kind='friend'")).single['label'], isNull);
+    expect(await s.q("SELECT * FROM user_relations WHERE state='active'"), hasLength(2));
+    expect((await s.q("SELECT * FROM user_relations WHERE state='active' AND kind='friend'")).single['label'], isNull);
     expect(await s.q('PRAGMA foreign_key_check'), isEmpty);
   });
 
@@ -101,7 +101,7 @@ void main() {
         {...old, 'state': 'revoked', 'revoked_by_command_id': command});
     final undo = await UndoCommands(s).undo(command);
     expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single, old);
-    expect((await s.q('SELECT * FROM effective_relations')).single, allOf(containsPair('relation_key', old['relation_key']), containsPair('label', '同门')));
+    expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single, allOf(containsPair('relation_key', old['relation_key']), containsPair('label', '同门')));
     expect((await s.q('SELECT * FROM user_relations WHERE origin_command_id=?', [command])).single,
         allOf(containsPair('state', 'revoked'), containsPair('revoked_by_command_id', undo)));
     final otherDirection = await people.editPerson('P', relationToMe: (kind: 'superior_subordinate', personIsA: false, label: '下属'));
@@ -117,11 +117,11 @@ void main() {
     await people.editPerson('P', relationToMe: (kind: 'classmate', personIsA: false, label: '同门'));
     final old = (await s.q('SELECT * FROM user_relations')).single, self = (await s.q('SELECT * FROM people WHERE is_self=1')).single;
     final command = await people.editPerson('P', clearRelationToMe: true);
-    expect(await s.q('SELECT * FROM effective_relations'), isEmpty);
+    expect(await s.q("SELECT * FROM user_relations WHERE state='active'"), isEmpty);
     expect((await s.q('SELECT * FROM user_relations')).single, {...old, 'state': 'revoked', 'revoked_by_command_id': command});
     await UndoCommands(s).undo(command);
     expect((await s.q('SELECT * FROM user_relations')).single, old);
-    expect((await s.q('SELECT * FROM effective_relations')).single['label'], '同门');
+    expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single['label'], '同门');
     expect((await s.q('SELECT * FROM people WHERE is_self=1')).single, self);
   });
 

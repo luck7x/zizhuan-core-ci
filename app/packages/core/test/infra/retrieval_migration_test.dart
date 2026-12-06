@@ -27,7 +27,7 @@ void main() {
         version,
       );
       for (final sql
-          in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
+          in legacySampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
         await old.customStatement(sql);
       }
       await old.customStatement(
@@ -115,10 +115,10 @@ void main() {
           await s.q("SELECT name FROM sqlite_master WHERE type='table' AND (name='threads' OR name GLOB 'thread_*')"),
           isEmpty,
         );
+        // v18 删逐卡识别的表（含 analysis_runs、event_identities），历史模型名随表删除
         expect(
-          (await s.q("SELECT embed_model FROM analysis_runs WHERE id='r'"))
-              .single['embed_model'],
-          'historical-model',
+          await s.q("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('analysis_runs','event_identities')"),
+          isEmpty,
         );
         expect(
           (await s.q(

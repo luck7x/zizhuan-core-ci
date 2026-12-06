@@ -14,11 +14,7 @@ CREATE TABLE cards (
   record_date TEXT NOT NULL,
   day_boundary_min INTEGER NOT NULL CHECK (day_boundary_min BETWEEN 0 AND 360),
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
-  analysis_generation INTEGER NOT NULL DEFAULT 1 CHECK (analysis_generation >= 1),
-  current_run_id TEXT REFERENCES analysis_runs(id) DEFERRABLE INITIALLY DEFERRED,
-  projection_revision INTEGER,                         -- 当前投影来自哪个 revision（N4）
-  analysis_state TEXT NOT NULL CHECK (analysis_state IN
-    ('queued','running','done','partial','fallback','failed','paused','too_long')),
+  -- v18 删掉逐卡识别的 analysis_generation、current_run_id、projection_revision、analysis_state（认人状态在 card_people_state）
   created_utc_ms INTEGER NOT NULL,
   updated_utc_ms INTEGER NOT NULL,
   deleted_utc_ms INTEGER,
@@ -45,57 +41,6 @@ CREATE TABLE drafts (                                  -- 写面板草稿（N9�
   input_utc_ms INTEGER,                                -- 用户改过的输入时间（补记）
   generation INTEGER NOT NULL,                         -- 每次成功保存卡片后 +1；迟到写入按 generation 拒绝
   updated_utc_ms INTEGER NOT NULL
-);
-
------------------------------------------------------------------- I 身份层（持久，不随投影清空；B1）
-CREATE TABLE event_identities (
-  event_key TEXT PRIMARY KEY,
-  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  anchor_revision INTEGER NOT NULL,                    -- 锚点所在 revision；编辑后经映射更新
-  anchor_start INTEGER NOT NULL,
-  anchor_end INTEGER NOT NULL,
-  anchor_text TEXT NOT NULL,
-  anchor_before TEXT NOT NULL,
-  anchor_after TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('active','retired','needs_review')),
-  created_utc_ms INTEGER NOT NULL,
-  CHECK (anchor_end > anchor_start)
-);
-CREATE INDEX event_identities_card ON event_identities(card_id, state);
-
-CREATE TABLE fact_identities (                         -- 他的大事、AI 关系的稳定键（N5、N7）
-  fact_key TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('milestone','relation')),
-  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  signature TEXT NOT NULL,                             -- 见 06 §2.3（大事含来源事件与序号；手动新增含覆盖 id）
-  state TEXT NOT NULL CHECK (state IN ('active','retired')),
-  created_utc_ms INTEGER NOT NULL,
-  UNIQUE (kind, card_id, signature)
-);
-
------------------------------------------------------------------- A 识别层（每轮写入后不可修改）
-CREATE TABLE analysis_runs (
-  id TEXT PRIMARY KEY,
-  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  card_revision INTEGER NOT NULL,
-  generation INTEGER NOT NULL,
-  config_hash TEXT NOT NULL,
-  content_sha256 TEXT NOT NULL,
-  prompt_version TEXT, schema_version TEXT, time_rules_version TEXT,
-  chat_model TEXT, decision_model TEXT, embed_model TEXT, -- 历史识别轮次的旧模型元数据，保留不再写入
-  outcome TEXT CHECK (outcome IN ('done','partial','fallback','failed','superseded')),
-  stages_json TEXT NOT NULL,
-  started_utc_ms INTEGER NOT NULL,
-  finished_utc_ms INTEGER
-);
-CREATE INDEX analysis_runs_card ON analysis_runs(card_id, card_revision);
-
-CREATE TABLE run_outputs (
-  run_id TEXT NOT NULL REFERENCES analysis_runs(id) ON DELETE CASCADE,
-  stage TEXT NOT NULL,
-  payload_json TEXT NOT NULL,
-  dropped_items_json TEXT,
-  PRIMARY KEY (run_id, stage)
 );
 
 ------------------------------------------------------------------ H 人工层
@@ -140,7 +85,6 @@ CREATE TABLE user_relations (                          -- 用户新建或修改�
   period TEXT NOT NULL DEFAULT 'unknown' CHECK (period IN ('current','past','unknown')),
   valid_from TEXT, valid_to TEXT,
   label TEXT,                                          -- 显示用，如"同门""导师"
-  replaces_fact_key TEXT REFERENCES fact_identities(fact_key) ON DELETE SET NULL,   -- 由修改 AI 关系而来时
   origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,      -- N1：哪个命令创建的
   revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,  -- N1：哪个命令把它作废的
   state TEXT NOT NULL CHECK (state IN ('active','revoked')),
@@ -151,32 +95,6 @@ CREATE TABLE user_relations (                          -- 用户新建或修改�
 );
 CREATE INDEX user_relations_a ON user_relations(a_person_id, state);
 CREATE INDEX user_relations_b ON user_relations(b_person_id, state);
-
-CREATE TABLE user_overrides (                          -- 06 §3
-  id TEXT PRIMARY KEY,
-  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  base_revision INTEGER NOT NULL,
-  target_kind TEXT NOT NULL CHECK (target_kind IN (
-    'segmentation','event_time','event_tense','event_summary',
-    'mention','mention_add','person_binding',
-    'milestone','relation','thread_link','occasion')),
-  event_key TEXT REFERENCES event_identities(event_key) ON DELETE CASCADE,
-  fact_key TEXT REFERENCES fact_identities(fact_key) ON DELETE CASCADE,
-  thread_id TEXT,                                      -- 已退役的事件线，只留历史行（v13 起没有这张表）
-  anchor_start INTEGER, anchor_end INTEGER, anchor_text TEXT, anchor_before TEXT, anchor_after TEXT,
-  target_signature TEXT,                               -- 段内对象选择器（06 §3.2）：锚点只定位到段，这里定位到段内唯一对象；匹配不到或多于一个 → needs_review
-  operation TEXT NOT NULL CHECK (operation IN ('set','add','delete','reset')),
-  value_json TEXT,
-  remap_state TEXT NOT NULL DEFAULT 'ok' CHECK (remap_state IN ('ok','remapped','needs_review','orphaned')),
-  created_utc_ms INTEGER NOT NULL,
-  revoked_utc_ms INTEGER,                              -- 被撤销（5 秒撤销、"撤回这次修改"、reset 清除）
-  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
-  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
-  CHECK ((operation IN ('set','add')) = (value_json IS NOT NULL)),
-  CHECK (target_kind NOT IN ('mention','mention_add','person_binding') OR target_signature IS NOT NULL),
-  CHECK ((revoked_utc_ms IS NULL) = (revoked_by_command_id IS NULL) OR revoked_by_command_id IS NULL)
-);
-CREATE INDEX user_overrides_card ON user_overrides(card_id, created_utc_ms) WHERE revoked_utc_ms IS NULL;
 
 CREATE TABLE rejection_rules (
   id TEXT PRIMARY KEY,
@@ -214,124 +132,8 @@ CREATE TABLE calibration_examples (
   at_utc_ms INTEGER NOT NULL
 );
 
------------------------------------------------------------------- P 投影层（rebuild_projection 可整体重建）
-CREATE TABLE events (
-  event_key TEXT PRIMARY KEY REFERENCES event_identities(event_key) ON DELETE CASCADE,
-  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  source_revision INTEGER NOT NULL,                    -- N4：只有等于 cards.revision 才能画标注
-  source_run_id TEXT REFERENCES analysis_runs(id) ON DELETE SET NULL,
-  ordinal INTEGER NOT NULL,
-  span_start INTEGER NOT NULL,
-  span_end INTEGER NOT NULL,
-  summary TEXT,
-  tense TEXT NOT NULL CHECK (tense IN ('past','ongoing','planned','unknown')),
-  self_project_hint TEXT NOT NULL DEFAULT 'none' CHECK (self_project_hint IN ('none','possible')),
-  occurs_start_utc_ms INTEGER,
-  occurs_end_utc_ms INTEGER,
-  occurs_precision TEXT NOT NULL CHECK (occurs_precision IN
-    ('minute','hour','part_of_day','day','week','month','year','unknown')),
-  occurs_status TEXT NOT NULL CHECK (occurs_status IN ('resolved','ambiguous','unresolved','none')),
-  occurs_source TEXT NOT NULL CHECK (occurs_source IN ('rule','user','default_input')),
-  occurrence_date TEXT,
-  planned_for_date TEXT,
-  sort_utc_ms INTEGER NOT NULL,
-  UNIQUE (card_id, ordinal),
-  CHECK (span_end > span_start),
-  CHECK (occurs_end_utc_ms IS NULL OR occurs_start_utc_ms IS NULL OR occurs_end_utc_ms >= occurs_start_utc_ms)
-);
-CREATE INDEX events_card ON events(card_id);
-CREATE INDEX events_occurrence ON events(occurrence_date, sort_utc_ms);
-CREATE INDEX events_planned ON events(planned_for_date) WHERE planned_for_date IS NOT NULL;
-
-CREATE TABLE temporal_mentions (                       -- 08 §4–§5
-  id TEXT PRIMARY KEY,
-  event_key TEXT NOT NULL REFERENCES events(event_key) ON DELETE CASCADE,
-  span_start INTEGER NOT NULL,
-  span_end INTEGER NOT NULL,
-  surface TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('when','deadline','range_start','range_end','duration')),
-  target TEXT NOT NULL CHECK (target IN ('event','milestone','other')),
-  milestone_fact_key TEXT REFERENCES fact_identities(fact_key) ON DELETE CASCADE,
-  CHECK (span_end > span_start),
-  CHECK ((target = 'milestone') = (milestone_fact_key IS NOT NULL))
-);
-CREATE INDEX temporal_mentions_event ON temporal_mentions(event_key);
-
-CREATE TABLE temporal_resolutions (
-  mention_id TEXT PRIMARY KEY REFERENCES temporal_mentions(id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK (status IN ('resolved','ambiguous','unresolved')),
-  spec_json TEXT,
-  anchor_policy TEXT NOT NULL CHECK (anchor_policy IN ('record_date','input_instant','absolute')),
-  anchor_date TEXT,                                    -- anchor_policy=record_date 时的锚点日（R-TIM-07）
-  local_start TEXT, local_end TEXT,
-  start_utc_ms INTEGER, end_utc_ms INTEGER,
-  precision TEXT CHECK (precision IN ('minute','hour','part_of_day','day','week','month','year')),
-  candidates_json TEXT,                                -- ambiguous 时 ≥2 个候选
-  reason TEXT,
-  rules_version TEXT NOT NULL,
-  CHECK (status <> 'ambiguous' OR candidates_json IS NOT NULL),
-  CHECK (status <> 'resolved' OR (start_utc_ms IS NOT NULL AND precision IS NOT NULL))
-);
--- mentions / mention_spans：v9 删除，人物出现改读 people 的 card_people（docs/day-layer-plan.md D1）
-
-
-CREATE TABLE milestones (
-  fact_key TEXT PRIMARY KEY REFERENCES fact_identities(fact_key) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  at_start_utc_ms INTEGER, at_end_utc_ms INTEGER, at_precision TEXT, at_status TEXT,
-  status TEXT NOT NULL CHECK (status IN ('candidate','confirmed')),   -- confirmed 来自 user_overrides（N5）
-  source_event_key TEXT REFERENCES events(event_key) ON DELETE CASCADE
-);
-CREATE TABLE milestone_people (
-  fact_key TEXT NOT NULL REFERENCES milestones(fact_key) ON DELETE CASCADE,
-  person_id TEXT REFERENCES people(id),
-  pending_person_key TEXT,
-  CHECK ((person_id IS NULL) <> (pending_person_key IS NULL))
-);
-CREATE INDEX milestone_people_person ON milestone_people(person_id);
-CREATE UNIQUE INDEX milestone_people_unique ON milestone_people(fact_key, IFNULL(person_id, pending_person_key));
-
-CREATE TABLE relations (                               -- AI 关系（投影）；用户关系在 user_relations；页面统一读 effective_relations 视图
-  fact_key TEXT PRIMARY KEY REFERENCES fact_identities(fact_key) ON DELETE CASCADE,
-  a_person_id TEXT NOT NULL REFERENCES people(id),
-  b_person_id TEXT NOT NULL REFERENCES people(id),
-  kind TEXT NOT NULL,
-  directed INTEGER NOT NULL CHECK (directed IN (0,1)),
-  period TEXT NOT NULL CHECK (period IN ('current','past','unknown')),
-  basis TEXT NOT NULL CHECK (basis IN ('explicit','inferred')),
-  source_event_key TEXT NOT NULL REFERENCES events(event_key) ON DELETE CASCADE,
-  CHECK (a_person_id <> b_person_id),
-  CHECK (directed = 1 OR a_person_id < b_person_id)
-);
-CREATE INDEX relations_a ON relations(a_person_id);
-CREATE INDEX relations_b ON relations(b_person_id);
-
-CREATE TABLE candidate_relations (                     -- 有待确认人物参与的关系
-  id TEXT PRIMARY KEY,
-  fact_key TEXT NOT NULL REFERENCES fact_identities(fact_key) ON DELETE CASCADE,
-  source_event_key TEXT NOT NULL REFERENCES events(event_key) ON DELETE CASCADE,
-  a_ref TEXT NOT NULL,
-  b_ref TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  directed INTEGER NOT NULL CHECK (directed IN (0,1)),
-  period TEXT NOT NULL,
-  basis TEXT NOT NULL,
-  CHECK (a_ref <> b_ref)
-);
-
-CREATE TABLE occasion_groups (
-  id TEXT PRIMARY KEY,
-  signature TEXT NOT NULL UNIQUE,
-  record_date TEXT NOT NULL,
-  model_p REAL,
-  status TEXT NOT NULL CHECK (status IN ('suggested','confirmed'))
-);
-CREATE TABLE occasion_members (
-  group_id TEXT NOT NULL REFERENCES occasion_groups(id) ON DELETE CASCADE,
-  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  PRIMARY KEY (group_id, card_id)
-);
-CREATE INDEX occasion_members_card ON occasion_members(card_id);
+------------------------------------------------------------------ P 投影层
+-- v18 删掉逐卡识别的 events、temporal_*、milestones、milestone_people、relations、candidate_relations、occasion_*（docs/extraction-retire-plan.md §8）
 
 CREATE TABLE pending_confirmations (                   -- 打开状态由投影重建；处理结果永久保留
   id TEXT PRIMARY KEY,
@@ -370,7 +172,7 @@ CREATE TABLE processing_jobs (
   idempotency_key TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('queued','running','retry_wait','waiting_dependency','done','dead','cancelled')),
   stage TEXT,
-  run_id TEXT REFERENCES analysis_runs(id) ON DELETE SET NULL,
+  run_id TEXT,                                         -- 旧逐卡识别的 run（v18 起没有这张表，历史行保留）
   attempt INTEGER NOT NULL DEFAULT 0,
   repair_used INTEGER NOT NULL DEFAULT 0,
   next_attempt_utc_ms INTEGER,
@@ -403,7 +205,7 @@ CREATE INDEX quota_day ON quota_reservations(billing_day, service, state);
 CREATE TABLE api_calls (
   id TEXT PRIMARY KEY,
   request_id TEXT REFERENCES quota_reservations(request_id),
-  run_id TEXT REFERENCES analysis_runs(id) ON DELETE SET NULL,
+  run_id TEXT,                                         -- 同上
   job_id TEXT,
   service TEXT NOT NULL,
   model TEXT,
@@ -425,20 +227,3 @@ CREATE TABLE merge_log (                               -- N10：人物合并记�
   merged_utc_ms INTEGER NOT NULL,
   undone_utc_ms INTEGER
 );
-
------------------------------------------------------------------- 视图
--- N11：页面读取关系的唯一入口。AI 关系在投影时已应用 delete 覆盖与拒绝规则；
--- 这里再排除被用户关系替代的 AI 关系，并合并有效的用户关系。
-CREATE VIEW effective_relations AS
-  SELECT ur.relation_key AS relation_key, ur.a_person_id, ur.b_person_id, ur.kind, ur.directed, ur.period,
-         ur.valid_from, ur.valid_to, ur.label, 'user' AS basis, NULL AS source_event_key
-    FROM user_relations ur
-   WHERE ur.state = 'active'
-  UNION ALL
-  SELECT r.fact_key, r.a_person_id, r.b_person_id, r.kind, r.directed, r.period,
-         NULL, NULL, NULL, r.basis, r.source_event_key
-    FROM relations r
-    JOIN events e ON e.event_key = r.source_event_key
-    JOIN cards c ON c.id = e.card_id AND c.deleted_utc_ms IS NULL
-   WHERE NOT EXISTS (SELECT 1 FROM user_relations u
-                      WHERE u.replaces_fact_key = r.fact_key AND u.state = 'active');
