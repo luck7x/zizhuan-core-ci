@@ -1,6 +1,7 @@
 // 按天认人的调度与执行（docs/extraction-retire-plan.md §3.2、§3.3）：到期与批次、逐卡发布、过期结果、返修与缺卡、失败封顶、
 // 服务错误与暂停、额度、崩溃后重领、结束通知。模型是假的，正文全部虚构。
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
@@ -9,6 +10,7 @@ import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
+import 'package:zizhuan_core/cards/src/images.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/infra/src/ai/model_call.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
@@ -159,6 +161,30 @@ void main() {
         expect([st['source'], st['card_revision'], st['observed_generation'], st['observed_utc_ms']], ['day_people', 1, 1, clock.ms]);
       }
       expect([rebuilt, settled, (await lastJob())['state']], [[a, b], [day], 'done']);
+    });
+
+    test('只有图片、没有文字的卡不发给模型，直接记"没有人"；整批都是这样的卡时不请求模型', () async {
+      final img = await putImage(s, (bytes: Uint8List.fromList([1, 2]), thumb: Uint8List(1), width: 1, height: 1, takenUtcMs: null, lat: null, lon: null));
+      Future<String> blank() async {
+        final id = await cards.writeCard('', images: [img], inputUtcMs: clock.ms);
+        await s.x('DELETE FROM card_people_state WHERE card_id=?', [id]); // 同 write：由测试登记
+        await s.tx(() => requestCardPeople(s, id, urgent: true));
+        return id;
+      }
+
+      final a = await blank();
+      expect(await runner.runNext(), JobRunResult.done);
+      expect(model.requests, isEmpty);
+      expect((await state(a))['observed_generation'], (await state(a))['generation']);
+      clock.ms += 1000;
+      final b = await write('和小郝吃饭', urgent: true), c = await blank();
+      model.replies.add((ids) => {'cards': [{'card': 'c1', 'people': [{'name': '小郝', 'note': '', 'role': 'with'}]}]});
+      expect(await runner.runNext(), JobRunResult.done);
+      expect(model.requests.single.single['content'], '[c1] 和小郝吃饭');
+      for (final id in [b, c]) {
+        expect((await state(id))['observed_generation'], (await state(id))['generation']);
+      }
+      expect(rebuilt, [a, b, c]);
     });
 
     test('请求期间改过、重新认人、删除、暂停的卡跳过，不算失败；其余照常发布', () async {
