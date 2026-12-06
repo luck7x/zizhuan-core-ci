@@ -60,7 +60,7 @@ void main() {
   tearDown(() => temp.deleteSync(recursive: true));
 
   for (final version in [1, 2, 3]) {
-    test('v$version → v4 结构验证及旧备份恢复：源数据逐行保留，三类索引完整、事件线迁成可搜的大事', () async {
+    test('v$version → v4 结构验证及旧备份恢复：源数据逐行保留，卡片和人物可搜、事件线迁成可搜的大事', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final schema = await verifier.schemaAt(version);
       final migrated = assembledDb(schema.newConnection());
@@ -104,12 +104,15 @@ void main() {
       final s = assembledStore(db, FakeClock(100));
       try {
         final after = await _sourceRows(db);
-        for (final table in before.keys) {
+        // v15 取消没做完的逐卡识别任务（extraction-retire-plan §5.4），其余旧表逐行不变
+        expect([for (final r in await db.customSelect("SELECT state, lease_token, last_error_class FROM processing_jobs WHERE id='j1'").get()) r.data],
+            [{'state': 'cancelled', 'lease_token': null, 'last_error_class': 'extraction_retired'}]);
+        for (final table in before.keys.where((t) => t != 'processing_jobs')) {
           expect(after[table], before[table], reason: table);
         }
         expect((await searchIndex(s, '小张', kinds: {'card'})).single.id, 'c1');
         expect((await searchIndex(s, '张哥', kinds: {'person'})).single.id, 'p1');
-        expect((await searchIndex(s, '共享', kinds: {'event'})).single.id, 'e');
+        expect(await db.customSelect("SELECT 1 FROM search_index WHERE kind='event'").get(), isEmpty, reason: 'v15 起没有事件文档');
         // 事件线已退役（v12）：索引里没有 thread；迁成的大事按名字和别名（写进说明）查到
         expect(
           await db

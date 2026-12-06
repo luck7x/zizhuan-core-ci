@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
@@ -38,6 +39,7 @@ void main() {
   setUp(() => temp = Directory.systemTemp.createTempSync('profile-backup-'));
   tearDown(() => temp.deleteSync(recursive: true));
 
+  setUpAll(tzdata.initializeTimeZones);
   for (final version in [1, 2, 3]) {
     test('v$version备份恢复后由Drift迁到当前版本，三表和索引存在，全部旧表逐行不变', () async {
       final path = '${temp.path}/legacy.db',
@@ -75,7 +77,10 @@ void main() {
               .single,
           AppDb.currentSchemaVersion,
         );
-        for (final table in before.keys) {
+        // v15 取消没做完的逐卡识别任务（extraction-retire-plan §5.4），其余旧表逐行不变
+        expect([for (final r in await db.customSelect("SELECT state, lease_token, last_error_class FROM processing_jobs WHERE id='j1'").get()) r.data],
+            [{'state': 'cancelled', 'lease_token': null, 'last_error_class': 'extraction_retired'}]);
+        for (final table in before.keys.where((t) => t != 'processing_jobs')) {
           expect(after[table], before[table], reason: table);
         }
         await db.customStatement(
