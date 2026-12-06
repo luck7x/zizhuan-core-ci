@@ -15,6 +15,7 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 
 import '../drift/app_db/generated/schema_v14.dart' show DatabaseAtV14;
 import '../support/convert_samples.dart';
+import '../support/v18_drop.dart';
 
 void main() {
   setUpAll(() {
@@ -65,22 +66,22 @@ void main() {
       final tables = (sample['tables'] as Map).cast<String, List>();
       Future<List<Row>> now(String table) => s.q('SELECT * FROM $table ORDER BY rowid');
       List<Map> without(List rows, String column) => [for (final r in rows.cast<Map>()) {...r}..remove(column)];
-      for (final t in tables.keys.where((t) => !changedTables.contains(t))) {
-        expect(await now(t), tables[t], reason: t);
+      for (final t in tables.keys.where((t) => !changedTables.contains(t) && !v18DroppedTables.contains(t))) {
+        expect(await now(t), withoutV18Columns(t, tables[t]!), reason: t); // v18 删掉的表与列不比
       }
       expect([for (final r in await now('card_people')) {...r, 'run_id': r['observation_id']}..remove('observation_id')],
           tables['card_people'], reason: '人物结果逐行不变，只换了标识列的名字');
       expect(without(await now('card_person_overrides'), 'segment_local'), without(tables['card_person_overrides']!, 'segment_local'));
       final keys = {for (final r in tables['user_relations']!.cast<Map>()) r['relation_key']};
-      expect([for (final r in await now('user_relations')) if (keys.contains(r['relation_key'])) r], tables['user_relations']);
-      for (final t in ['milestone_people', 'milestones', 'relations', 'candidate_relations']) {
-        expect(await now(t), isEmpty, reason: t);
-      }
+      expect([for (final r in await now('user_relations')) if (keys.contains(r['relation_key'])) r], withoutV18Columns('user_relations', tables['user_relations']!));
+      expect(await s.q("SELECT name FROM sqlite_master WHERE type='table' AND name IN (${[for (final t in v18DroppedTables) "'$t'"].join(',')})"), isEmpty,
+          reason: 'v18 删掉逐卡识别的表（大事、关系等在 v15 转换后已清空）');
       expect([for (final r in await now('processing_jobs')) if (r['kind'] == 'analyze_card') r['state']], everyElement(isIn(['done', 'dead', 'cancelled'])));
 
       // 待确认：仍有效的带上当前代际与标识，其它打开的都过期；已处理的不动
       final before = {for (final r in tables['pending_confirmations']!.cast<Map>()) r['id']: r};
-      final states = {for (final r in await now('card_people_state')) r['card_id']: r}, cards = {for (final r in await now('cards')) r['id']: r};
+      // 卡片的识别代际 v18 随列删除：用样本里升级前的卡片行
+      final states = {for (final r in await now('card_people_state')) r['card_id']: r}, cards = {for (final r in tables['cards']!.cast<Map>()) r['id']: r};
       for (final r in await now('pending_confirmations')) {
         final was = before[r['id']]!, state = states[r['card_id']], card = cards[r['card_id']];
         if (was['state'] != 'open') {

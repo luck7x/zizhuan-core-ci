@@ -154,6 +154,17 @@ void main() {
                 .toList()) {
           current.remove(name);
         }
+        // v18：删逐卡识别的旧表（索引随表删）与视图；四张保留表重建过（去掉旧列 / 旧外键），列由 schema_test 的 DDL 比较与迁移校验核对
+        for (final t in const ['event_identities', 'fact_identities', 'analysis_runs', 'run_outputs', 'user_overrides', 'events', 'temporal_mentions',
+          'temporal_resolutions', 'milestones', 'milestone_people', 'relations', 'candidate_relations', 'occasion_groups', 'occasion_members']) {
+          expect(frozen.remove('table:$t'), isNotNull, reason: t);
+          frozen.removeWhere((k, v) => k.startsWith('index:') && RegExp('ON "?$t"? \\(').hasMatch(v));
+        }
+        expect(frozen.remove('view:effective_relations'), isNotNull);
+        for (final t in const ['cards', 'user_relations', 'processing_jobs', 'api_calls']) {
+          expect(frozen.remove('table:$t'), isNotNull, reason: t);
+          expect(current.remove('table:$t'), isNotNull, reason: t);
+        }
         expect(current, frozen);
       } finally {
         await frozenDb.close();

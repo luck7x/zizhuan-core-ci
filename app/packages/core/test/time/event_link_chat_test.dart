@@ -26,8 +26,8 @@ void main() {
       ('pre', '2026-10-25', 2, '和许岚吃饭。'), // 大事开始之前，没挂：不发
     ]) {
       final at = DateTime.parse('${date}T00:00:00Z').add(Duration(hours: hour)).millisecondsSinceEpoch;
-      await s.x("INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, analysis_state, "
-          "created_utc_ms, updated_utc_ms) VALUES (?, ?, ?, 'Asia/Shanghai', 480, ?, 240, 'done', 0, 0)", [id, text, at, date]);
+      await s.x("INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, "
+          "created_utc_ms, updated_utc_ms) VALUES (?, ?, ?, 'Asia/Shanghai', 480, ?, 240, 0, 0)", [id, text, at, date]);
     }
     Future<void> link(String card, String source, String state) => s.x(
         'INSERT INTO card_event_links (card_id,big_event_id,source,state,basis_card_revision,created_utc_ms,updated_utc_ms) VALUES (?,?,?,?,1,0,0)',

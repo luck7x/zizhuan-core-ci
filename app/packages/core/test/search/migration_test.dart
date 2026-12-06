@@ -11,6 +11,7 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/search/src/search.dart';
 import 'package:zizhuan_core/time/src/read/big_events.dart' show searchBigEvents;
 
+import '../support/v18_drop.dart';
 import '../support/sample.dart';
 import '../drift/app_db/generated/schema.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
@@ -79,7 +80,7 @@ void main() {
       late Map<String, List<Map<String, Object?>>> before;
       try {
         for (final statement
-            in sampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
+            in legacySampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) {
           await legacy.customStatement(statement);
         }
         for (final statement in _extra) {
@@ -107,9 +108,10 @@ void main() {
         // v15 取消没做完的逐卡识别任务（extraction-retire-plan §5.4），其余旧表逐行不变
         expect([for (final r in await db.customSelect("SELECT state, lease_token, last_error_class FROM processing_jobs WHERE id='j1'").get()) r.data],
             [{'state': 'cancelled', 'lease_token': null, 'last_error_class': 'extraction_retired'}]);
-        for (final table in before.keys.where((t) => t != 'processing_jobs')) {
-          expect(after[table], before[table], reason: table);
+        for (final table in before.keys.where((t) => t != 'processing_jobs' && !v18DroppedTables.contains(t))) {
+          expect(after[table], withoutV18Columns(table, before[table]!), reason: table); // v18 删掉的表与列不比
         }
+        expect(after.keys.toSet().intersection(v18DroppedTables), isEmpty);
         expect((await searchIndex(s, '小张', kinds: {'card'})).single.id, 'c1');
         expect((await searchIndex(s, '张哥', kinds: {'person'})).single.id, 'p1');
         expect(await db.customSelect("SELECT 1 FROM search_index WHERE kind='event'").get(), isEmpty, reason: 'v15 起没有事件文档');

@@ -66,7 +66,6 @@ class CardCommands {
   }
 
   /// 写一张卡片：立刻落库；[autoAnalyze] = false 时先只保存原文，不自动认人。归属日按输入地的墙上时间与日界线算（08 §2）。
-  /// cards 的识别列（analysis_state 等）v15 起没有代码读，只因没有默认值而写固定值，E3 随列删除。
   Future<String> writeCard(
     String text, {
     String tzName = 'Asia/Shanghai',
@@ -78,8 +77,8 @@ class CardCommands {
     final now = s.now, input = inputUtcMs ?? now;
     final fields = _inputFields(input, tzName, dayBoundaryMin), id = s.newId();
     await _change(CardChange(CardChangeKind.create, [id], saveOnly: !autoAnalyze), () => s.x(
-      "INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, analysis_state, created_utc_ms, updated_utc_ms) "
-      "VALUES (?, ?, ?, ?, ?, ?, ?, 'paused', ?, ?)",
+      "INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, created_utc_ms, updated_utc_ms) "
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         id,
         text,

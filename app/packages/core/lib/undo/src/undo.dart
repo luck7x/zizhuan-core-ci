@@ -22,8 +22,8 @@ const retiredCommands = {
   'deleteMilestone', 'rejectRelation', 'applyCardEdit',
 };
 
-/// 还会撤销的人工表：事件的覆盖（user_overrides）已退役。
-final _tables = [for (final t in commandOwnedTables) if (t != 'user_overrides') t];
+/// 还会撤销的人工表（事件的覆盖 user_overrides 已退役，v18 删表）。
+const _tables = commandOwnedTables;
 
 /// 退役的拒绝规则（事件线、大事、AI 关系）。
 const _retiredRules = {'new_thread', 'thread_link', 'milestone', 'relation'};

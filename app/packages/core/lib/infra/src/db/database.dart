@@ -39,7 +39,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 17;
+  static const currentSchemaVersion = 18;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -216,6 +216,19 @@ class AppDb extends _$AppDb {
       // 旧想法回顾的每日批次（只加表）
       await m.createTable(schema.resurfaceBatches);
       await m.createIndex(schema.resurfaceBatchesThought);
+    },
+    from17To18: (m, schema) async {
+      // 删逐卡识别的旧表与列（docs/extraction-retire-plan.md §8）：v15 起没有代码读写，旧数据已在 v14 → v15 转换。
+      // 升级时外键关着（onUpgrade）：先删视图，再按先子后父删表，最后重建去掉旧列 / 旧外键的四张表（索引与触发器随表建回）。
+      await customStatement('DROP VIEW IF EXISTS effective_relations');
+      for (final t in const ['temporal_resolutions', 'temporal_mentions', 'milestone_people', 'milestones', 'candidate_relations', 'relations',
+        'occasion_members', 'occasion_groups', 'events', 'user_overrides', 'fact_identities', 'event_identities', 'run_outputs', 'analysis_runs']) {
+        await m.deleteTable(t);
+      }
+      await m.alterTable(TableMigration(schema.cards));
+      await m.alterTable(TableMigration(schema.userRelations));
+      await m.alterTable(TableMigration(schema.processingJobs));
+      await m.alterTable(TableMigration(schema.apiCalls));
     },
   );
 }

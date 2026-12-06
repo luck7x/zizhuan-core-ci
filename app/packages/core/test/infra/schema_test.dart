@@ -29,7 +29,7 @@ Map<String, String> _byName(Iterable<Map<String, Object?>> rows) => {
 void main() {
   final schemaSql = File('../../../docs/schema/schema-v1.sql')
       .readAsStringSync();
-  final currentSql = schemaSql
+  var currentSql = schemaSql
       .replaceFirst(
         "'suggest_threads','purge'",
         "'suggest_threads','purge','person_info','resolve_people','day_thoughts','day_people'",
@@ -46,7 +46,18 @@ void main() {
       .replaceFirst(RegExp(r'CREATE TABLE threads \([\s\S]*?CREATE INDEX thread_status_history_t ON [^\n]*\n'), '')
       .replaceFirst(RegExp(r'CREATE TABLE thread_event_links \([\s\S]*?CREATE UNIQUE INDEX one_linked_thread ON [^\n]*\n'), '')
       .replaceFirst(RegExp(r'CREATE TABLE thread_suggestions \([\s\S]*?\n\);\n'), '')
-      .replaceAll('  thread_id TEXT REFERENCES threads(id),', '  thread_id TEXT,');
+      .replaceAll('  thread_id TEXT REFERENCES threads(id),', '  thread_id TEXT,')
+      // v18：删逐卡识别的旧表与视图；cards 去掉识别列，user_relations 去掉 replaces_fact_key，run_id 去掉外键（列保留）
+      .replaceFirst(RegExp(r'  analysis_generation INTEGER[\s\S]*?\n  created_utc_ms'), '  created_utc_ms')
+      .replaceFirst(RegExp(r'  replaces_fact_key TEXT[^\n]*\n'), '')
+      .replaceAll('  run_id TEXT REFERENCES analysis_runs(id) ON DELETE SET NULL,', '  run_id TEXT,')
+      .replaceFirst(RegExp(r'CREATE VIEW effective_relations AS[\s\S]*$'), '');
+  for (final t in const ['event_identities', 'fact_identities', 'analysis_runs', 'run_outputs', 'user_overrides', 'events', 'temporal_mentions',
+    'temporal_resolutions', 'milestones', 'milestone_people', 'relations', 'candidate_relations', 'occasion_groups', 'occasion_members']) {
+    currentSql = currentSql
+        .replaceFirst(RegExp('CREATE TABLE $t \\([\\s\\S]*?\\n\\);\\n'), '')
+        .replaceAll(RegExp('CREATE (UNIQUE )?INDEX \\w+ ON $t\\b[^\\n]*\\n'), '');
+  }
   final v3Sql = File('lib/people/src/db/person_profiles.drift')
       .readAsStringSync()
       .replaceAll(RegExp(r"import '[^']*schema\.drift';"), '');
@@ -83,7 +94,7 @@ void main() {
     final raw = sqlite3.openInMemory()..execute(currentSql);
     expect(
       _byName(raw.select(_master)).keys.where((k) => k.startsWith('table:')),
-      hasLength(30),
+      hasLength(16), // v18 删了逐卡识别的 14 张
     );
     raw.execute(v3Sql);
     raw.execute(u7Sql);
@@ -96,7 +107,7 @@ void main() {
     raw.execute(daySql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(67)); // v17：回顾批次；v16：我的看法两张；v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张；v14：认人来源与批次五张、整理等待一张
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(53)); // v18：删逐卡识别 14 张；v17：回顾批次；v16：我的看法两张；v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张；v14：认人来源与批次五张、整理等待一张
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)
