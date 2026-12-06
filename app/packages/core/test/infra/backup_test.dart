@@ -57,6 +57,28 @@ void main() {
   setUp(() => tmp = Directory.systemTemp.createTempSync('zz-backup-'));
   tearDown(() => tmp.deleteSync(recursive: true));
 
+  test('分块读写（块比库小得多）：带图片的库生成、恢复后逐表一致', () async {
+    final a = await makeApp('a');
+    final r = sqlite3.open('$a/db');
+    r.execute("INSERT INTO images (sha256, bytes, thumb, width, height, created_utc_ms) VALUES ('s1', randomblob(300000), randomblob(2000), 1600, 1200, 1)");
+    r.close();
+    final out = '${tmp.path}/a.zzbak';
+    createBackup(dbPath: '$a/db', outPath: out, tmpDir: a, nowUtcMs: 1763200000000, chunkBytes: 777);
+    final b = await makeApp('b', sample: false);
+    prepareRestore(backupPath: out, restoreDbPath: '$b/restore.db', currentSchemaVersion: AppDb.currentSchemaVersion, chunkBytes: 513);
+    swapIn(dir: b, ts: 100);
+    final before = dump('$a/db'), after = dump('$b/db');
+    for (final t in before.keys.where((t) => t != 'processing_jobs')) {
+      expect(after[t], before[t], reason: t);
+    }
+    final bytes = File(out).readAsBytesSync();
+    bytes[bytes.length ~/ 2] ^= 1; // 改中间一个字节：分块校验照样拒绝
+    File(out).writeAsBytesSync(bytes);
+    expect(() => prepareRestore(backupPath: out, restoreDbPath: '$b/restore2.db', currentSchemaVersion: AppDb.currentSchemaVersion, chunkBytes: 513),
+        throwsA(isA<BackupError>().having((e) => e.code, 'code', 'checksum')));
+    expect(File('$b/restore2.db').existsSync(), isFalse);
+  });
+
   test('生成 → 新装 App 恢复 → 逐表一致；运行中的任务退回排队', () async {
     final a = await makeApp('a');
     final file = backupOf(a);

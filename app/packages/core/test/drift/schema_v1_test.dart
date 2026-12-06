@@ -140,6 +140,11 @@ void main() {
           'table:day_people_batch',
           'index:day_people_batch_card',
           'table:day_summary_waits',
+          'table:images', // v19：卡片图片
+          'table:card_images',
+          'index:card_images_image',
+          'table:image_captions',
+          'table:draft_images',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

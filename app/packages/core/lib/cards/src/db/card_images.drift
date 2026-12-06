@@ -1,0 +1,42 @@
+-- 卡片图片（docs/card-images-plan.md §2，v19 新增）：图片按内容哈希去重存库（一个库文件 = 全部数据，备份不另管文件）。
+-- 改图 = 卡片新版本，旧版本的行保留（与 card_revisions 一致）；不再被引用的图片随卡片彻底删除、草稿放弃一起清掉。
+import '../../../infra/src/db/schema.drift';
+
+CREATE TABLE images (
+  sha256 TEXT PRIMARY KEY,
+  bytes BLOB NOT NULL,                 -- JPEG，长边 ≤ 1600，已转正、去掉 EXIF
+  thumb BLOB NOT NULL,                 -- 缩略图，长边 360
+  width INTEGER NOT NULL CHECK (width > 0),
+  height INTEGER NOT NULL CHECK (height > 0),
+  taken_utc_ms INTEGER,                -- 拍摄时间（U4）
+  lat REAL,                            -- 拍摄位置（U4）
+  lon REAL,
+  created_utc_ms INTEGER NOT NULL
+);
+
+CREATE TABLE card_images (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  ordinal INTEGER NOT NULL CHECK (ordinal BETWEEN 1 AND 9),
+  image_sha256 TEXT NOT NULL REFERENCES images(sha256),
+  PRIMARY KEY (card_id, revision, ordinal)
+);
+CREATE INDEX card_images_image ON card_images (image_sha256);
+
+-- 看图结果，按（图、模型、提示词版本）缓存；模型看不了图也记一行（unsupported = 1），不反复请求
+CREATE TABLE image_captions (
+  image_sha256 TEXT NOT NULL REFERENCES images(sha256) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  caption TEXT NOT NULL,
+  visible_text TEXT NOT NULL,
+  unsupported INTEGER NOT NULL DEFAULT 0 CHECK (unsupported IN (0, 1)),
+  created_utc_ms INTEGER NOT NULL,
+  PRIMARY KEY (image_sha256, model, prompt_version)
+);
+
+-- 写面板草稿里还没保存的图片（草稿不丢）
+CREATE TABLE draft_images (
+  ordinal INTEGER PRIMARY KEY CHECK (ordinal BETWEEN 1 AND 9),
+  image_sha256 TEXT NOT NULL REFERENCES images(sha256)
+);

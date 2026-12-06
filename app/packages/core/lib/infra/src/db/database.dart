@@ -26,6 +26,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/card_people.drift',
     '../../../people/src/db/card_people_source.drift',
     '../../../day/src/db/day_scenes.drift',
+    '../../../cards/src/db/card_images.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -39,7 +40,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 18;
+  static const currentSchemaVersion = 19;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -229,6 +230,16 @@ class AppDb extends _$AppDb {
       await m.alterTable(TableMigration(schema.userRelations));
       await m.alterTable(TableMigration(schema.processingJobs));
       await m.alterTable(TableMigration(schema.apiCalls));
+    },
+    from18To19: (m, schema) async {
+      // 卡片图片（docs/card-images-plan.md §2）：四张新表；cards 允许空文字（只有图片的卡片），任务种类加 caption_images（CHECK 只加不减）
+      await m.createTable(schema.images);
+      await m.createTable(schema.cardImages);
+      await m.createIndex(schema.cardImagesImage);
+      await m.createTable(schema.imageCaptions);
+      await m.createTable(schema.draftImages);
+      await m.alterTable(TableMigration(schema.cards));
+      await m.alterTable(TableMigration(schema.processingJobs));
     },
   );
 }

@@ -162,7 +162,7 @@ void main() {
     await override(c3, await event(c3), 'a', 'set', {'state': 'linked', 'kind': 'progress'}); // 只有人工归入，投影已被清掉
     await cards.deleteCard(c1);
     await cards.deleteCard(c3);
-    await cards.editCard(c2, '写了第四章，改了一句。', expectedRevision: 1);
+    await s.x("UPDATE cards SET content='写了第四章，改了一句。', revision=2 WHERE id=?", [c2]); // 改了还没重新识别（v14 的库，直接改行）
     expect(await linksOf(), {'a|$c1': 'linked@1', 'a|$c2': 'linked@1', 'a|$c3': 'linked@1'});
   });
 }
