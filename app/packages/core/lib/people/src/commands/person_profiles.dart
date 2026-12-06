@@ -54,6 +54,17 @@ Future<Map<String, List<String>>> readGroupMembership(Store s) =>
       return result;
     });
 
+/// "我的看法"：有效的标签（按添加先后）和评语（没有就是 null）。
+Future<({List<({String id, String tag})> tags, ({String id, String text})? note})> readPersonView(Store s, String personId) async {
+  final tags = [
+    for (final r in await s.q('SELECT id, tag FROM person_tags WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms, id', [personId]))
+      (id: r['id'] as String, tag: r['tag'] as String),
+  ];
+  final note = (await s.q('SELECT id, text FROM person_notes WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms DESC, id DESC LIMIT 1',
+      [personId])).firstOrNull;
+  return (tags: tags, note: note == null ? null : (id: note['id'] as String, text: note['text'] as String));
+}
+
 /// 三张人工表沿用 CommandJournal 的新建/作废逆操作，PeopleCommands 直接提供这些方法。
 mixin PersonProfileCommands {
   Store get s;
@@ -155,6 +166,30 @@ mixin PersonProfileCommands {
       'position': old['position'],
       'created_utc_ms': s.now,
     });
+    return command;
+  });
+
+  /// 保存"我的看法"：[tags] 去掉首尾空白、空的和重复的；[note] 空 = 没有评语。一次保存一个命令（可撤销），没有变化不记、返回 null。
+  Future<String?> setPersonView(String personId, {required List<String> tags, required String note}) => s.tx(() async {
+    await _profilePerson(personId);
+    final want = {for (final t in tags) if (t.trim().isNotEmpty) t.trim()}.toList(), text = note.trim();
+    final old = await readPersonView(s, personId);
+    final drop = [for (final t in old.tags) if (!want.contains(t.tag)) t.id];
+    final add = [for (final t in want) if (!old.tags.any((x) => x.tag == t)) t];
+    final noteChanged = (old.note?.text ?? '') != text;
+    if (drop.isEmpty && add.isEmpty && !noteChanged) return null;
+    final journal = CommandJournal(s);
+    final command = await journal.record('editPersonView', args: {'personId': personId});
+    for (final id in drop) {
+      await journal.revoke('person_tags', id, command);
+    }
+    for (final tag in add) {
+      await journal.insertOwned('person_tags', command, {'id': s.newId(), 'person_id': personId, 'tag': tag, 'created_utc_ms': s.now});
+    }
+    if (noteChanged) {
+      if (old.note != null) await journal.revoke('person_notes', old.note!.id, command);
+      if (text.isNotEmpty) await journal.insertOwned('person_notes', command, {'id': s.newId(), 'person_id': personId, 'text': text, 'created_utc_ms': s.now});
+    }
     return command;
   });
 

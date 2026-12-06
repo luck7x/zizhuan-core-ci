@@ -35,7 +35,7 @@ Future<void> cleanUndonePerson(Store s, String personId, String origin) async {
       for (final row in await s.q('SELECT * FROM "$name" WHERE "$column"=?', [personId])) {
         final inactive = switch (name) {
           'person_aliases' => row['revoked_utc_ms'] != null,
-          'person_fields' || 'person_group_members' => row['revoked_utc_ms'] != null,
+          'person_fields' || 'person_group_members' || 'person_tags' || 'person_notes' => row['revoked_utc_ms'] != null,
           'user_relations' => row['state'] == 'revoked',
           'merge_log' => row['undone_utc_ms'] != null,
           _ => false,

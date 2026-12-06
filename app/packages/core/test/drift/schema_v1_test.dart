@@ -69,6 +69,10 @@ void main() {
           'table:person_groups',
           'table:person_group_members',
           'index:person_fields_person',
+          'table:person_tags', // v16：我的看法
+          'table:person_notes',
+          'index:person_tags_person',
+          'index:person_notes_person',
           'index:person_groups_name',
           'index:person_group_members_active',
           'index:person_group_members_person',

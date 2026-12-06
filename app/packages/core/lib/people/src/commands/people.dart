@@ -18,7 +18,7 @@ import 'person_profiles.dart';
 
 export '../pipeline/person_resolver.dart' show readPersonResolutionHints, enqueuePeopleResolutions;
 
-export 'person_profiles.dart' show readPersonFields, readGroups, readGroupMembership, readFieldSuggestions, readGroupSuggestions;
+export 'person_profiles.dart' show readPersonFields, readGroups, readGroupMembership, readFieldSuggestions, readGroupSuggestions, readPersonView;
 
 sealed class PersonChoice { const PersonChoice(); }
 
