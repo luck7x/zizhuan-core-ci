@@ -102,3 +102,9 @@ Future<List<({String id, String name, String status})>> searchBigEvents(Store s,
       (id: r['id'] as String, name: r['name'] as String, status: r['status'] as String),
   ];
 }
+
+/// 给想法任务挂卡用的进行中大事（未删），按排序。只给名称和说明（ai-roles §6.3）。
+Future<List<({String id, String name, String note})>> activeBigEventsForAi(Store s) async => [
+      for (final r in await s.q("SELECT id, name, note FROM big_events WHERE status='active' AND deleted_utc_ms IS NULL ORDER BY sort_order, id"))
+        (id: r['id'] as String, name: r['name'] as String, note: r['note'] as String),
+    ];

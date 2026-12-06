@@ -22,7 +22,10 @@ import '../people/src/pipeline/day_people_jobs.dart' show dayPeopleKind;
 import '../people/src/pipeline/day_people_runner.dart';
 import '../people/src/pipeline/group_suggestions.dart' show SharedMoments;
 import '../people/src/projection/card_people_source.dart' show clearServiceFailures;
-import '../time/src/read/big_events.dart' show bigEventsOfCards;
+import '../thoughts/src/ai/day_thoughts_model.dart';
+import '../thoughts/src/jobs/day_thoughts_runner.dart';
+import '../time/src/commands/big_events.dart' show applyAiCardLinks;
+import '../time/src/read/big_events.dart' show activeBigEventsForAi, bigEventsOfCards;
 
 /// 装配好的数据库：开库时先准备搜索索引——旧库升级 / 切分规则变化才全量重建，正常开库只补处理持久化脏队列。
 AppDb assembledDb(QueryExecutor e, {Clock clock = const SystemClock()}) => AppDb(e, onOpen: [_openSearch], nowUtcMs: clock.nowUtcMs);
@@ -59,6 +62,10 @@ const SharedMoments groupMoments = readSharedScenes;
 
 /// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理。
 DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) => DayPeopleRunner(s, model, onSettled: dayPeopleSettled);
+
+/// 想法任务顺带把卡片挂到进行中的大事上（ai-roles §6.3、§8.3）：大事的读取与挂卡规则来自时间模块。
+DayThoughtsRunner dayThoughtsRunner(Store s, DayThoughtsModel? model) =>
+    DayThoughtsRunner(s, model, events: activeBigEventsForAi, applyLinks: applyAiCardLinks);
 
 /// 装配好的人物命令（确认、资料、建议）。
 PeopleCommands peopleCommands(Store s) => PeopleCommands(s);

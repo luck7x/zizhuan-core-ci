@@ -10,20 +10,25 @@ import '../../../infra/src/jobs/job_queue.dart';
 import '../../../infra/src/jobs/request_quota.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/day_thoughts_model.dart';
-import '../ai/day_thoughts_v1_assets.dart';
+import '../ai/day_thoughts_assets.dart';
 import '../commands/thoughts.dart' show thoughtTextHash;
 import 'day_thoughts_check.dart';
 import 'day_thoughts_input.dart';
 import 'day_thoughts_jobs.dart';
+
+/// 把 AI 挂的卡写进大事（时间模块的规则，装配层注入），在发布事务里调用。
+typedef ApplyThoughtLinks = Future<void> Function(Store s, Map<String, int> cards, Set<(String, String)> links);
 
 class _Lost implements Exception {}
 
 class _Quota implements Exception {}
 
 class DayThoughtsRunner {
-  DayThoughtsRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = dayThoughtsQueue(s);
+  DayThoughtsRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20), this.events, this.applyLinks}) : queue = dayThoughtsQueue(s);
   final Store s;
   final DayThoughtsModel? model;
+  final BigEventsForThoughts? events; // 没给 = 不挂大事
+  final ApplyThoughtLinks? applyLinks;
   final KindJobQueue queue;
   final Duration renewEvery;
 
@@ -51,7 +56,7 @@ class DayThoughtsRunner {
           return result;
         });
     try {
-      final date = job['subject_id'] as String, input = await readThoughtDayInput(s, date);
+      final date = job['subject_id'] as String, input = await readThoughtDayInput(s, date, events: events);
       if (input == null) {
         return await s.tx(() async {
           if (!await valid()) return JobRunResult.lost;
@@ -118,7 +123,7 @@ class DayThoughtsRunner {
         check = checkDayThoughts(reply.raw, input);
         if (check.structural.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
-      return await _publish(job, input, check.kept, m.model, valid);
+      return await _publish(job, input, check, m.model, valid);
     } on _Lost {
       return JobRunResult.lost;
     } on _Quota {
@@ -132,8 +137,8 @@ class DayThoughtsRunner {
   }
 
   /// 发布：快照仍是当天的当前内容才写（任何来源卡的 revision 或归日变了，指纹就变）；读最新的拒绝与已收来源后归并，
-  /// 只新建或失效仍 open 的候选；候选、成功指纹、清标记、任务完成在同一事务里。零候选也记成功。
-  Future<JobRunResult> _publish(Row job, ThoughtDayInput input, List<ThoughtSpan> found, String modelName, Future<bool> Function() valid) =>
+  /// 只新建或失效仍 open 的候选；候选、挂大事、成功指纹、清标记、任务完成在同一事务里。零候选也记成功。
+  Future<JobRunResult> _publish(Row job, ThoughtDayInput input, DayThoughtsCheck check, String modelName, Future<bool> Function() valid) =>
       s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
         final current = await readThoughtDayInput(s, input.date);
@@ -152,7 +157,7 @@ class DayThoughtsRunner {
               'SELECT card_id, card_revision, span_start, span_end, origin_text FROM thoughts WHERE deleted_utc_ms IS NULL AND card_id IN ($marks)', ids))
             (r['card_id'] as String, r['card_revision'] as int, r['span_start'] as int, r['span_end'] as int, r['origin_text'] as String),
         ];
-        final merge = mergeDayThoughts(found, input, existing: existing, rejected: rejected, saved: saved);
+        final merge = mergeDayThoughts(check.kept, input, existing: existing, rejected: rejected, saved: saved);
         final now = s.now;
         for (final k in merge.create) {
           await s.x(
@@ -171,8 +176,10 @@ class DayThoughtsRunner {
           'INSERT INTO thought_days (logical_date,dirty_utc_ms,done_hash,done_utc_ms,candidates,prompt_version,model) VALUES (?,NULL,?,?,?,?,?) '
           'ON CONFLICT(logical_date) DO UPDATE SET dirty_utc_ms=NULL, done_hash=excluded.done_hash, done_utc_ms=excluded.done_utc_ms, '
           'candidates=excluded.candidates, prompt_version=excluded.prompt_version, model=excluded.model',
-          [input.date, input.hash, now, merge.create.length + merge.keep.length, dayThoughtsV1PromptVersion, modelName],
+          [input.date, input.hash, now, merge.create.length + merge.keep.length, dayThoughtsPromptVersion, modelName],
         );
+        // 挂大事（ai-roles §6.3）：快照仍是当前内容，卡片版本就是当前版本
+        await applyLinks?.call(s, {for (final c in input.cards) c.id: c.revision}, {for (final l in check.links) (l.cardId, l.eventId)});
         await queue.settle(job, 'done');
         return JobRunResult.done;
       });

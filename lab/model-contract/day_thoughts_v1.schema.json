@@ -1,6 +1,0 @@
-{"type": "object", "additionalProperties": false, "required": ["thoughts"], "properties": {
-  "thoughts": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["from", "to"], "properties": {
-    "from": {"type": "string"},
-    "to": {"type": "string"}
-  }}}
-}}
