@@ -5,6 +5,7 @@
 import '../../../base/src/clauses.dart';
 import '../../../base/src/logical_day.dart';
 import '../../../cards/src/day_cards.dart';
+import '../../../cards/src/images.dart' show imageNoteLine;
 import '../../../infra/src/db/store.dart';
 
 class ThoughtClause {
@@ -15,10 +16,11 @@ class ThoughtClause {
 
 class ThoughtCard {
   ThoughtCard({required this.key, required this.id, required this.revision, required this.text, required this.inputUtcMs,
-      required this.tz, required this.boundaryMin, required this.clauses});
+      required this.tz, required this.boundaryMin, required this.clauses, this.notes = const []});
   final String key, id, text, tz;
   final int revision, inputUtcMs, boundaryMin;
   final List<ThoughtClause> clauses;
+  final List<String> notes; // 图片说明行（card-images-plan §4）：给挂大事参考，没有小句号、不能划
 }
 
 typedef ThoughtEvent = ({String key, String id, String name, String note}); // key：E1、E2……
@@ -50,6 +52,7 @@ class ThoughtDayInput {
       final next = dayOf(w).isAfter(DateTime.parse('${date}T00:00:00Z'));
       lines.add('[${c.key}] 记录于 ${next ? '次日 ' : ''}${hm(w.hour * 60 + w.minute)}');
       lines.addAll([for (final k in c.clauses) '${k.id} ${c.text.substring(k.start, k.end)}']);
+      lines.addAll(c.notes);
     }
     return lines.join('\n');
   }
@@ -65,7 +68,8 @@ Future<ThoughtDayInput?> readThoughtDayInput(Store s, String date, {BigEventsFor
         final key = 'c${i + 1}', text = r['content'] as String;
         return ThoughtCard(key: key, id: r['id'] as String, revision: r['revision'] as int, text: text, inputUtcMs: r['input_utc_ms'] as int,
             tz: r['input_tz'] as String, boundaryMin: r['day_boundary_min'] as int,
-            clauses: [for (final (j, (a, b)) in splitClauses(text).indexed) ThoughtClause('$key.${j + 1}', key, a, b)]);
+            clauses: [for (final (j, (a, b)) in splitClauses(text).indexed) ThoughtClause('$key.${j + 1}', key, a, b)],
+            notes: [for (final n in imageNotesOfRow(r)) imageNoteLine(n, r['input_tz'] as String, date)]);
       }(),
   ];
   return ThoughtDayInput(date, dayHashOf(rows), cards, events: [

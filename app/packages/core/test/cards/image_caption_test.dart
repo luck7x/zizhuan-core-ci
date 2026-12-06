@@ -11,6 +11,8 @@ import 'package:zizhuan_core/cards/src/ai/image_caption_model.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/cards/src/images.dart';
 import 'package:zizhuan_core/cards/src/jobs/image_caption_runner.dart';
+import 'package:zizhuan_core/day/src/day_summary_context.dart';
+import 'package:zizhuan_core/day/src/day_summary_jobs.dart' show dayDirtyPrefix;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/infra/src/ai/model_call.dart';
@@ -19,6 +21,8 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
+import 'package:zizhuan_core/search/src/search.dart';
+import 'package:zizhuan_core/thoughts/src/jobs/day_thoughts_input.dart';
 
 class FakeCaptionModel implements ImageCaptionModel {
   FakeCaptionModel([this.model = 'fake-model']);
@@ -150,5 +154,27 @@ void main() {
     await resumeModelService(s);
     fake.replies.add(captions(['第三张']));
     expect(await ImageCaptionRunner(s, fake).runNext(), JobRunResult.done);
+  });
+
+  test('说明用进一天任务（card-images-plan §4）：两个一天任务的输入在原文后附说明行、指纹变；写好说明时那一天标待重跑、卡片能按说明搜到', () async {
+    final a = await image(jpeg, taken: DateTime.utc(2026, 12, 7, 4, 30).millisecondsSinceEpoch);
+    final id = await cards.writeCard('中午吃饭', images: [a]);
+    await cards.writeCard('没图的卡');
+    final date = (await s.q('SELECT record_date FROM cards WHERE id=?', [id])).single['record_date'] as String;
+    final before = (await readThoughtDayInput(s, date))!;
+    expect(before.userMessage(), contains('c1.1 中午吃饭\n【图1｜拍摄于 12:30｜App 看图写的说明】（还没有说明）'));
+    await s.x('UPDATE thought_days SET dirty_utc_ms=NULL');
+    await s.x("DELETE FROM settings WHERE name LIKE '$dayDirtyPrefix%'");
+
+    fake.replies.add((error: null, raw: {'images': [{'index': 1, 'caption': '一锅红油火锅。', 'visible_text': '合计 ¥128'}]}));
+    expect(await imageCaptionRunner(s, fake).runNext(), JobRunResult.done);
+    const line = '【图1｜拍摄于 12:30｜App 看图写的说明】一锅红油火锅。图中文字：合计 ¥128';
+    final after = (await readThoughtDayInput(s, date))!;
+    expect(after.userMessage(), contains('c1.1 中午吃饭\n$line'));
+    expect(after.hash, isNot(before.hash));
+    expect((await readDayInput(s, date))!.userMessage(), contains(line));
+    expect((await s.q('SELECT dirty_utc_ms FROM thought_days WHERE logical_date=?', [date])).single['dirty_utc_ms'], isNotNull);
+    expect(await s.q('SELECT 1 FROM settings WHERE name=?', ['$dayDirtyPrefix$date']), hasLength(1));
+    expect([for (final c in (await searchAll(s, '红油火锅')).cards) c.id], [id]);
   });
 }

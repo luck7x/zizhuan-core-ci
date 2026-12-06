@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../../base/src/logical_day.dart';
 import '../../infra/src/db/store.dart';
 
 const maxCardImages = 9;
@@ -21,6 +22,37 @@ Future<String> putImage(Store s, NewImage img) async {
     [sha, img.bytes, img.thumb, img.width, img.height, img.takenUtcMs, img.lat, img.lon, s.now],
   );
   return sha;
+}
+
+/// 一张图在一天任务里的样子（card-images-plan §4）：顺序、拍摄时间、说明与图中文字（还没有说明或看不了图时 caption 为 null）。
+typedef ImageNote = ({int ordinal, int? takenUtcMs, String? caption, String visibleText});
+
+/// 这些卡片当前版本的图片说明，按卡片分组、按顺序；每张图取最新一条看得了的说明（不分模型与提示词版本）。
+Future<Map<String, List<ImageNote>>> imageNotesOf(Store s, List<String> cardIds) async {
+  if (cardIds.isEmpty) return const {};
+  const best = 'FROM image_captions ic WHERE ic.image_sha256=ci.image_sha256 AND ic.unsupported=0 ORDER BY ic.created_utc_ms DESC, ic.model LIMIT 1';
+  final out = <String, List<ImageNote>>{};
+  for (final r in await s.q(
+      'SELECT ci.card_id, ci.ordinal, i.taken_utc_ms, (SELECT ic.caption $best) AS caption, (SELECT ic.visible_text $best) AS visible_text '
+      'FROM cards c JOIN card_images ci ON ci.card_id=c.id AND ci.revision=c.revision JOIN images i ON i.sha256=ci.image_sha256 '
+      'WHERE c.id IN (${List.filled(cardIds.length, '?').join(',')}) ORDER BY ci.card_id, ci.ordinal', cardIds)) {
+    out.putIfAbsent(r['card_id'] as String, () => []).add((ordinal: r['ordinal'] as int, takenUtcMs: r['taken_utc_ms'] as int?,
+        caption: r['caption'] as String?, visibleText: (r['visible_text'] as String?) ?? ''));
+  }
+  return out;
+}
+
+/// 一天任务输入里卡片原文之后的附注行："【图N｜拍摄于 HH:mm｜App 看图写的说明】说明。图中文字：…"。
+/// 拍摄时间按卡片时区，不在这一天时带日期。标明是 App 写的，不是用户写的。
+String imageNoteLine(ImageNote n, String tz, String date) {
+  var when = '';
+  if (n.takenUtcMs case final ms?) {
+    final w = utcMsToWall(tz, ms).toIso8601String();
+    when = '｜拍摄于 ${w.startsWith(date) ? w.substring(11, 16) : w.substring(0, 16).replaceFirst('T', ' ')}';
+  }
+  final caption = n.caption?.replaceFirst(RegExp(r'[。.]$'), '');
+  final body = caption == null ? '（还没有说明）' : '$caption。${n.visibleText.isEmpty ? '' : '图中文字：${n.visibleText}'}';
+  return '【图${n.ordinal}$when｜App 看图写的说明】$body';
 }
 
 /// 卡片 [revision] 这一版的图片，按顺序。

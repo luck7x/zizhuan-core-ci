@@ -6,9 +6,10 @@ import '../base/src/clock.dart';
 import '../base/src/ids.dart';
 import '../cards/src/card_collaboration.dart';
 import '../cards/src/cards.dart';
-import '../cards/src/jobs/image_caption_runner.dart' show captionImagesKind;
+import '../cards/src/ai/image_caption_model.dart';
+import '../cards/src/jobs/image_caption_runner.dart';
 import '../day/src/day_card_collaborator.dart';
-import '../day/src/day_summary_jobs.dart' show dayPeopleSettled;
+import '../day/src/day_summary_jobs.dart' show dayPeopleSettled, markDayDirty;
 import '../day/src/scenes/scene_read.dart' show readSharedScenes;
 import '../infra/src/db/database.dart';
 import '../infra/src/db/store.dart';
@@ -67,6 +68,17 @@ DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) => DayPeopleRunn
 /// 想法任务顺带把卡片挂到进行中的大事上（ai-roles §6.3、§8.3）：大事的读取与挂卡规则来自时间模块。
 DayThoughtsRunner dayThoughtsRunner(Store s, DayThoughtsModel? model) =>
     DayThoughtsRunner(s, model, events: activeBigEventsForAi, applyLinks: applyAiCardLinks);
+
+/// 看图任务：说明写好后，用到这些图的卡片那一天的全天整理、想法任务标待重跑（说明进了输入与指纹），卡片重新进搜索（card-images-plan §4）。
+ImageCaptionRunner imageCaptionRunner(Store s, ImageCaptionModel? model) => ImageCaptionRunner(s, model, onCaptioned: _captioned);
+
+Future<void> _captioned(Store s, List<({String id, String date})> cards) async {
+  for (final date in {for (final c in cards) c.date}) {
+    await markDayDirty(s, date);
+    await markThoughtDayDirty(s, date);
+  }
+  await markCardsForSearch(s, [for (final c in cards) c.id]);
+}
 
 /// 装配好的人物命令（确认、资料、建议）。
 PeopleCommands peopleCommands(Store s) => PeopleCommands(s);
