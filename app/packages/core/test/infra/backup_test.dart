@@ -79,6 +79,19 @@ void main() {
     expect(File('$b/restore2.db').existsSync(), isFalse);
   });
 
+  test('重置所有数据：旧库改名留着（数据都在），db 不在；启动不当成换库中断；之后新建的是空库', () async {
+    final a = await makeApp('a', who: 'x');
+    final before = dump('$a/db');
+    resetData(dir: a, ts: 5);
+    expect(File('$a/db').existsSync(), isFalse);
+    expect(dump('$a/db.old-5'), before);
+    expect(repairOnStartup(a), RepairOutcome.nothingToDo);
+    final fresh = assembledDb(NativeDatabase(File('$a/db')));
+    expect((await fresh.customSelect('SELECT count(*) AS n FROM cards').getSingle()).data['n'], 0);
+    expect((await fresh.customSelect('SELECT count(*) AS n FROM settings WHERE name=\'who\'').getSingle()).data['n'], 0);
+    await fresh.close();
+  });
+
   test('生成 → 新装 App 恢复 → 逐表一致；运行中的任务退回排队', () async {
     final a = await makeApp('a');
     final file = backupOf(a);

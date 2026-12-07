@@ -206,6 +206,22 @@ void swapIn({required String dir, required int ts, int? crashAfterStep}) {
   }
 }
 
+/// 重置所有数据（设置页）：当前库改名留作 `db.old-<ts>`（和恢复一样，下次备份成功后删除），之后启动时新建一个空库。
+/// 调用方已关掉所有连接。不写标记：中途被杀时，下次启动 db 不在就新建空库，旧库照样留着。WAL 合并不了就不动、抛错。
+void resetData({required String dir, required int ts}) {
+  final db = '$dir/db';
+  if (!File(db).existsSync()) return;
+  final c = sqlite3.open(db);
+  try {
+    c.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    c.execute('PRAGMA journal_mode=DELETE');
+  } finally {
+    c.close();
+  }
+  if (File('$db-wal').existsSync() || File('$db-shm').existsSync()) throw BackupError('wal_present');
+  File(db).renameSync('$dir/db.old-$ts');
+}
+
 /// 步骤 4：WAL、自检、运行中的任务退回排队，删除标记。返回 false 表示自检失败（标记保留，由调用方回滚）。
 bool _finish(String dir) {
   try {
