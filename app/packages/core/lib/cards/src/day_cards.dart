@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import '../../infra/src/db/store.dart';
 import 'images.dart';
 
-/// 这一天未删除的卡片，按输入时间排序；image_notes 是当前版本的图片说明（List<ImageNote>，没有图片为空）。
+/// 这一天未删除的卡片，按输入时间排序；image_notes 是当前版本的图片说明（`List<ImageNote>`，没有图片为空）。
 Future<List<Row>> dayCards(Store s, String date) async {
   final rows = await s.q(
     'SELECT id, revision, content, input_utc_ms, input_tz, day_boundary_min FROM cards '
