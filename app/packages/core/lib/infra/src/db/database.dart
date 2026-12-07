@@ -27,6 +27,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/card_people_source.drift',
     '../../../day/src/db/day_scenes.drift',
     '../../../cards/src/db/card_images.drift',
+    '../../../people/src/db/avatars.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -40,7 +41,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 19;
+  static const currentSchemaVersion = 20;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -240,6 +241,9 @@ class AppDb extends _$AppDb {
       await m.createTable(schema.draftImages);
       await m.alterTable(TableMigration(schema.cards));
       await m.alterTable(TableMigration(schema.processingJobs));
+    },
+    from19To20: (m, schema) async {
+      await m.createTable(schema.avatars); // 头像（人物与"我"）
     },
   );
 }
