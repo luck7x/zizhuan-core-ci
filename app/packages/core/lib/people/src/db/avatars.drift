@@ -1,0 +1,6 @@
+-- v20：头像（人物与"我"）。owner = people.id，或 'me'（"我"不是人物行）。图片是裁好的正方形 JPEG（边长 512）。
+CREATE TABLE avatars (
+  owner TEXT PRIMARY KEY,
+  image BLOB NOT NULL,
+  updated_utc_ms INTEGER NOT NULL
+);

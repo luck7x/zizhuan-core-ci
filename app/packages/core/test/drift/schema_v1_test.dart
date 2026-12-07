@@ -145,6 +145,7 @@ void main() {
           'index:card_images_image',
           'table:image_captions',
           'table:draft_images',
+          'table:avatars', // v20：头像
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }
