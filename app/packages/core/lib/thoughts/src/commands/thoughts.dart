@@ -179,7 +179,9 @@ class ThoughtCommands {
 
   /// 在卡片里手动划一段存为想法（UTF-16 位置，左闭右开）。首尾空白去掉、位置跟着收紧；不能切开代理对。
   /// 与这一段重叠的 open 候选一起转"已收"，不再提示。同一来源版本、同一段已存过的不重复存。
-  Future<(String, ThoughtUndo)> saveFromCard(String cardId, {required int cardRevision, required int start, required int end}) =>
+  /// [body]：存成别的正文（"AI 总结想法"的总结，用户可能改过），这一段记作来源；与原文不同就标"改过"。[trigger]、[obstacle] 同"补充"两项。
+  Future<(String, ThoughtUndo)> saveFromCard(String cardId,
+          {required int cardRevision, required int start, required int end, String? body, String? trigger, String? obstacle}) =>
       s.tx(() async {
         final card = await _sourceCard(cardId, cardRevision, 'source_changed');
         final content = card['content'] as String;
@@ -201,11 +203,12 @@ class ThoughtCommands {
         )).isNotEmpty) {
           throw CommandRejected('already_saved');
         }
-        final id = s.newId(), now = s.now;
+        final id = s.newId(), now = s.now, saved = _body(body ?? text);
         await s.x(
-          'INSERT INTO thoughts (id,logical_date,sort_utc_ms,source,card_id,origin_card_id,card_revision,span_start,span_end,origin_text,body,created_utc_ms,updated_utc_ms) '
-          "VALUES (?,?,?,'card_manual',?,?,?,?,?,?,?,?,?)",
-          [id, card['record_date'], card['input_utc_ms'], cardId, cardId, cardRevision, a, b, text, _body(text), now, now],
+          'INSERT INTO thoughts (id,logical_date,sort_utc_ms,source,card_id,origin_card_id,card_revision,span_start,span_end,origin_text,body,edited,trigger_text,obstacle_text,created_utc_ms,updated_utc_ms) '
+          "VALUES (?,?,?,'card_manual',?,?,?,?,?,?,?,?,?,?,?,?)",
+          [id, card['record_date'], card['input_utc_ms'], cardId, cardId, cardRevision, a, b, text, saved, saved == text.trim() ? 0 : 1,
+            _note(trigger), _note(obstacle), now, now],
         );
         final rows = <ThoughtRowChange>[];
         for (final c in await s.q(
