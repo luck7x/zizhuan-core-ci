@@ -153,19 +153,19 @@ List<int> recommendedColors(Iterable<int> existing, {int count = 6}) {
   return result;
 }
 
-/// 分类可选的精选颜色（2026-12-07 用户要"多配点、好看点"）：20 个，鲜色与深色、柔和色搭配，两两 OKLab 色差 ≥ 0.069（不会互相"很接近"），
-/// 浅色深色主题下作色条和标签都清楚。按色相排，面板上 5 个一行。
+/// 分类可选的精选颜色（2026-12-07 用户定：要舒服、成一个系列）：和预设同一组柔和的"灰调"色。
+/// 上两行是标准色（8 个预设色 + 梅紫、暖灰），下两行是同色相的浅色版；按色相排，面板上 5 个一行。正常视觉两两 OKLab 距离 ≥ 0.05。
 const paletteColors = [
-  0xFFE5484D, 0xFF9E2B45, 0xFFFF8A7A, 0xFFF76B15, 0xFFFFB224, // 红、酒红、珊瑚、橙、琥珀
-  0xFF8DB600, 0xFF7C7A2E, 0xFF30A46C, 0xFF1E6B52, 0xFF16B9B0, // 黄绿、橄榄、绿、墨绿、青绿
-  0xFF00A2C7, 0xFF0090FF, 0xFF3E63DD, 0xFF1F3F8A, 0xFF6E56CF, // 青、蓝、靛蓝、藏青、紫罗兰
-  0xFFB794F4, 0xFFA23BC0, 0xFFD6409F, 0xFFAD7F58, 0xFF8B8D98, // 丁香、紫、粉、棕、石板灰
+  0xFFC2607F, 0xFFD9824A, 0xFFC99A2E, 0xFF7C964C, 0xFF4E9A7C, // 灰玫瑰、陶土橙、芥末黄、橄榄绿、鼠尾草绿
+  0xFF4398A9, 0xFF4F7FC0, 0xFF997ABE, 0xFF9F6392, 0xFF8E8479, // 灰青、灰蓝、灰紫、梅紫、暖灰
+  0xFFE191A8, 0xFFF8B187, 0xFFE4BF74, 0xFFA7BD83, 0xFF86BFA6, // 浅玫瑰、浅陶土、浅芥末、浅橄榄、浅鼠尾草
+  0xFF80BECB, 0xFF81A7DC, 0xFFBEA6DD, 0xFFC190B5, 0xFFB4ACA3, // 浅灰青、浅灰蓝、浅灰紫、浅梅紫、浅暖灰
 ];
 
 /// 新建分类的默认颜色：精选颜色里和现有颜色最分得开的那个（平手取靠前的）；精选的都和现有很接近（最小色差 < 0.06）时退回 [autoColor]。
 int paletteAutoColor(Iterable<int> existing) {
   final colors = existing.toList();
-  if (colors.isEmpty) return paletteColors[11]; // 蓝
+  if (colors.isEmpty) return paletteColors[6]; // 灰蓝
   var best = paletteColors.first, bestDistance = double.negativeInfinity;
   for (final candidate in paletteColors) {
     var nearest = double.infinity;
@@ -195,11 +195,12 @@ String hexOf(int argb) {
   return '#${value.toRadixString(16).padLeft(6, '0').toUpperCase()}';
 }
 
+/// 改色时的"和某某很接近"提示：按正常视觉的色差（2026-12-07 换成柔和色后，按色弱加权会让预设色之间也互相提示）。
 String? closestName(int color, Map<String, int> othersByName, {double threshold = 0.06}) {
   String? closest;
   var distance = threshold;
   for (final entry in othersByName.entries) {
-    final candidate = colorDistance(color, entry.value);
+    final candidate = deltaE(color, entry.value);
     if (candidate < distance) {
       closest = entry.key;
       distance = candidate;
