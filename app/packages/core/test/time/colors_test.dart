@@ -140,4 +140,17 @@ void main() {
     expect(closestName(0xFFFF00FF, colors), isNull);
     expect(closestName(0xFF0F83DE, colors, threshold: 0), isNull);
   });
+
+  test('精选颜色：20 个、正常视觉下两两色差 ≥ 0.06（没有近似重复；红绿色弱下 20 个无法都分开，由相近提示兜底）；新建默认取和现有最分得开的精选色，没有分类时是蓝', () {
+    expect(paletteColors, hasLength(20));
+    for (var i = 0; i < paletteColors.length; i++) {
+      for (var j = i + 1; j < paletteColors.length; j++) {
+        expect(deltaE(paletteColors[i], paletteColors[j]), greaterThanOrEqualTo(.06), reason: '${hexOf(paletteColors[i])} ${hexOf(paletteColors[j])}');
+      }
+    }
+    expect(paletteAutoColor(const []), 0xFF0090FF);
+    final pick = paletteAutoColor(const [0xFFE5484D, 0xFF0090FF]);
+    expect(paletteColors, contains(pick));
+    expect(colorDistance(pick, 0xFFE5484D) > .1 && colorDistance(pick, 0xFF0090FF) > .1, isTrue);
+  });
 }
