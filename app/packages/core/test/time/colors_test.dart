@@ -5,46 +5,6 @@ import 'package:test/test.dart';
 import 'package:zizhuan_core/time/src/domain/colors.dart';
 import 'package:zizhuan_core/time/src/domain/presets.dart';
 
-double _linear(int channel) {
-  final value = channel / 255;
-  return value <= 0.04045 ? value / 12.92 : math.pow((value + 0.055) / 1.055, 2.4).toDouble();
-}
-
-List<double> _linearRgb(int argb) => [_linear((argb >> 16) & 255), _linear((argb >> 8) & 255), _linear(argb & 255)];
-
-List<double> _oklab(List<double> rgb) {
-  final l = math.pow(0.4122214708 * rgb[0] + 0.5363325363 * rgb[1] + 0.0514459929 * rgb[2], 1 / 3).toDouble();
-  final m = math.pow(0.2119034982 * rgb[0] + 0.6806995451 * rgb[1] + 0.1073969566 * rgb[2], 1 / 3).toDouble();
-  final s = math.pow(0.0883024619 * rgb[0] + 0.2817188376 * rgb[1] + 0.6299787005 * rgb[2], 1 / 3).toDouble();
-  return [
-    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
-  ];
-}
-
-double _distance(List<double> a, List<double> b) => math.sqrt(
-    math.pow(a[0] - b[0], 2) + math.pow(a[1] - b[1], 2) + math.pow(a[2] - b[2], 2));
-
-List<double> _simulate(List<double> rgb, List<List<double>> matrix) => [
-      for (final row in matrix)
-        (row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]).clamp(0.0, 1.0),
-    ];
-
-const _deu = [
-  [0.367322, 0.860646, -0.227968],
-  [0.280085, 0.672501, 0.047413],
-  [-0.011820, 0.042940, 0.968881],
-];
-const _pro = [
-  [0.152286, 1.052583, -0.204868],
-  [0.114503, 0.786281, 0.099216],
-  [-0.003882, -0.048116, 1.051998],
-];
-
-double _simulatedDistance(int a, int b, List<List<double>> matrix) =>
-    _distance(_oklab(_simulate(_linearRgb(a), matrix)), _oklab(_simulate(_linearRgb(b), matrix)));
-
 int _candidateArgb(double lightness, double chroma, int hue) {
   final angle = hue * math.pi / 180;
   final a = chroma * math.cos(angle), b = chroma * math.sin(angle);
@@ -94,13 +54,11 @@ List<int> _candidateColors() {
 void main() {
   final presetColors = timeCategoryPresets.map((preset) => preset.argb).toList();
 
-  test('预设在正常视觉与两种色弱模拟下保持区分', () {
+  test('预设在正常视觉下保持区分（2026-12-07 换成柔和色：以好看为先，红绿色弱下有几对难分，标签写着名字）', () {
     for (var i = 0; i < presetColors.length; i++) {
       for (var j = i + 1; j < presetColors.length; j++) {
-        final a = presetColors[i], b = presetColors[j];
-        expect(deltaE(a, b), greaterThanOrEqualTo(0.15));
-        expect(_simulatedDistance(a, b, _deu), greaterThanOrEqualTo(0.09));
-        expect(_simulatedDistance(a, b, _pro), greaterThanOrEqualTo(0.09));
+        expect(deltaE(presetColors[i], presetColors[j]), greaterThanOrEqualTo(0.065), reason: '${hexOf(presetColors[i])} ${hexOf(presetColors[j])}');
+        expect(closestName(presetColors[i], {'x': presetColors[j]}), isNull); // 预设之间改色时不互相提示"很接近"
       }
     }
   });
@@ -141,16 +99,16 @@ void main() {
     expect(closestName(0xFF0F83DE, colors, threshold: 0), isNull);
   });
 
-  test('精选颜色：20 个、正常视觉下两两色差 ≥ 0.06（没有近似重复；红绿色弱下 20 个无法都分开，由相近提示兜底）；新建默认取和现有最分得开的精选色，没有分类时是蓝', () {
+  test('精选颜色：20 个、正常视觉下两两色差 ≥ 0.05（没有近似重复；红绿色弱下 20 个无法都分开，由相近提示兜底）；新建默认取和现有最分得开的精选色，没有分类时是灰蓝', () {
     expect(paletteColors, hasLength(20));
     for (var i = 0; i < paletteColors.length; i++) {
       for (var j = i + 1; j < paletteColors.length; j++) {
-        expect(deltaE(paletteColors[i], paletteColors[j]), greaterThanOrEqualTo(.06), reason: '${hexOf(paletteColors[i])} ${hexOf(paletteColors[j])}');
+        expect(deltaE(paletteColors[i], paletteColors[j]), greaterThanOrEqualTo(.05), reason: '${hexOf(paletteColors[i])} ${hexOf(paletteColors[j])}');
       }
     }
-    expect(paletteAutoColor(const []), 0xFF0090FF);
-    final pick = paletteAutoColor(const [0xFFE5484D, 0xFF0090FF]);
+    expect(paletteAutoColor(const []), 0xFF4F7FC0);
+    final pick = paletteAutoColor(const [0xFFC2607F, 0xFF4F7FC0]);
     expect(paletteColors, contains(pick));
-    expect(colorDistance(pick, 0xFFE5484D) > .1 && colorDistance(pick, 0xFF0090FF) > .1, isTrue);
+    expect(deltaE(pick, 0xFFC2607F) > .1 && deltaE(pick, 0xFF4F7FC0) > .1, isTrue);
   });
 }
