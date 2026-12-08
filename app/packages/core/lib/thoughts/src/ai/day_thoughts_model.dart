@@ -7,7 +7,7 @@ import 'day_thoughts_assets.dart';
 
 /// 设置页"找想法用的模型"；没存过用默认（与全天整理同一个默认）。地址、接口格式、密钥与卡片识别相同。
 const dayThoughtsModelSetting = 'day_thoughts_model';
-const defaultDayThoughtsModel = 'claude-haiku-4-5-20251001'; // 2026-11-29 起 gemini 停用，暂用（docs/03 §1.7）
+const defaultDayThoughtsModel = ''; // 空 = 和识别模型相同（不内置模型，2026-12-07）
 
 abstract interface class DayThoughtsModel {
   bool get hasCredentials;
