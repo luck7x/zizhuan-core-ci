@@ -181,6 +181,44 @@ class ModelHttp {
     }
   }
 
+  /// 下载一个文件到 [path]（App 更新的安装包）：跟随重定向（GitHub 的下载地址会跳到 CDN），边下边写，走同一个代理。
+  /// 返回 null = 成功；否则是失败原因（HTTP 状态或网络错误）。失败时删掉写了一半的文件。
+  Future<String?> download(Uri uri, String path, {void Function(int got, int total)? onProgress, Duration total = const Duration(minutes: 10)}) async {
+    final file = File(path);
+    try {
+      return await () async {
+        final req = await _c.getUrl(uri);
+        req
+          ..followRedirects = true
+          ..maxRedirects = 5
+          ..headers.set(HttpHeaders.userAgentHeader, userAgent);
+        final res = await req.close();
+        if (res.statusCode != 200) {
+          await res.drain<void>();
+          return 'HTTP ${res.statusCode}';
+        }
+        final sink = file.openWrite();
+        var got = 0;
+        try {
+          await for (final chunk in res) {
+            sink.add(chunk);
+            got += chunk.length;
+            onProgress?.call(got, res.contentLength);
+          }
+        } finally {
+          await sink.close();
+        }
+        return null;
+      }().timeout(total);
+    } on TimeoutException {
+      if (file.existsSync()) file.deleteSync();
+      return 'timeout';
+    } on IOException catch (e) {
+      if (file.existsSync()) file.deleteSync();
+      return '$e'.split('\n').first;
+    }
+  }
+
   void close() => _c.close(force: true);
 }
 
