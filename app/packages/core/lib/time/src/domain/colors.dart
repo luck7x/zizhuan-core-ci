@@ -153,6 +153,33 @@ List<int> recommendedColors(Iterable<int> existing, {int count = 6}) {
   return result;
 }
 
+/// 分类可选的精选颜色（2026-12-07 用户要"多配点、好看点"）：20 个，鲜色与深色、柔和色搭配，两两 OKLab 色差 ≥ 0.069（不会互相"很接近"），
+/// 浅色深色主题下作色条和标签都清楚。按色相排，面板上 5 个一行。
+const paletteColors = [
+  0xFFE5484D, 0xFF9E2B45, 0xFFFF8A7A, 0xFFF76B15, 0xFFFFB224, // 红、酒红、珊瑚、橙、琥珀
+  0xFF8DB600, 0xFF7C7A2E, 0xFF30A46C, 0xFF1E6B52, 0xFF16B9B0, // 黄绿、橄榄、绿、墨绿、青绿
+  0xFF00A2C7, 0xFF0090FF, 0xFF3E63DD, 0xFF1F3F8A, 0xFF6E56CF, // 青、蓝、靛蓝、藏青、紫罗兰
+  0xFFB794F4, 0xFFA23BC0, 0xFFD6409F, 0xFFAD7F58, 0xFF8B8D98, // 丁香、紫、粉、棕、石板灰
+];
+
+/// 新建分类的默认颜色：精选颜色里和现有颜色最分得开的那个（平手取靠前的）；精选的都和现有很接近（最小色差 < 0.06）时退回 [autoColor]。
+int paletteAutoColor(Iterable<int> existing) {
+  final colors = existing.toList();
+  if (colors.isEmpty) return paletteColors[11]; // 蓝
+  var best = paletteColors.first, bestDistance = double.negativeInfinity;
+  for (final candidate in paletteColors) {
+    var nearest = double.infinity;
+    for (final color in colors) {
+      nearest = math.min(nearest, colorDistance(candidate, color)).toDouble();
+    }
+    if (nearest > bestDistance) {
+      best = candidate;
+      bestDistance = nearest;
+    }
+  }
+  return bestDistance < 0.06 ? autoColor(colors) : best;
+}
+
 int? parseHexColor(String input) {
   final match = RegExp(r'^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$').firstMatch(input.trim());
   if (match == null) return null;
