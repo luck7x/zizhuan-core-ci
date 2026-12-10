@@ -73,7 +73,7 @@ void main() {
     expect(t.createCategory('一二三四五六七八九十一二三', 0xFF112233), rejected('name_too_long'));
     expect(t.createCategory('阅读', 0x80112233), rejected('color_invalid'));
     final (id, _) = await t.createCategory(' 阅读 ', 0xFF112233);
-    expect([(await cat(id))['name'], (await cat(id))['sort_order']], ['阅读', 8]);
+    expect([(await cat(id))['name'], (await cat(id))['sort_order']], ['阅读', 9]); // 排在 9 个预设之后
     expect(t.updateCategory(id, name: '学习'), rejected('name_taken'));
     final u = (await t.updateCategory(id, name: '看书', argb: 0xFF445566))!;
     await t.undo(u);
