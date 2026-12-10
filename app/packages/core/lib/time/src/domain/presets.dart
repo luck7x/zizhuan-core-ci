@@ -17,6 +17,8 @@ const timeCategoryPresets = [
   TimeCategoryPreset('commute', '通勤', 0xFF4398A9), // 灰青
   TimeCategoryPreset('fun', '娱乐', 0xFF997ABE), // 灰紫
   TimeCategoryPreset('chores', '杂事', 0xFFD9824A), // 陶土橙
+  // 2026-12-10 用户要的：睡觉不受计时 3 小时、不跨天的限制（commands/timer.dart）。夜蓝，比其它几色暗一档；和灰蓝的距离 0.069，与上面最近的一对相当
+  TimeCategoryPreset('sleep', '睡觉', 0xFF5D6A9E),
 ];
 
 /// 换色之前的预设颜色（v5–2026-12-07）：已装的 App 里，预设分类还是这个颜色（用户没改过）的，开库时换成新色（refreshPresetColors）。
