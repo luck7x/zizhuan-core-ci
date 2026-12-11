@@ -53,7 +53,7 @@ void main() {
   });
 
   test('启动时放回中断的任务：所有种类都管，不用等租约过期；旧执行者失去令牌；没在跑的不动', () async {
-    final day = await queued(s), thoughts = await queued(s, kind: 'day_thoughts');
+    final day = await queued(s), thoughts = await queued(s, kind: 'day_events');
     final info = KindJobQueue(s, kind: 'person_info');
     await info.enqueue('p', idempotencyKey: 'person_info:p');
     final job = (await info.claim())!;

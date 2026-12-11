@@ -1,4 +1,4 @@
-// 一天的卡片只读快照与内容指纹：全天整理与想法两个一天任务共用（docs/thoughts-plan.md §1）。由原 day/src/day_summary_jobs.dart 搬来。
+// 一天的卡片只读快照与内容指纹：全天整理与挂大事两个一天任务共用（docs/thoughts-plan.md §1）。由原 day/src/day_summary_jobs.dart 搬来。
 // 图片（card-images-plan §4）：快照带上每张卡当前版本的图片说明（image_notes），指纹加上已有的说明——说明写好后一天任务按新内容重跑。
 import 'dart:convert';
 

@@ -1,7 +1,7 @@
 // 看图任务（docs/card-images-plan.md §3）：每张卡一个任务，按卡片当前版本。领取 → 读这一版还没说明的图 → 预占额度、一次请求 →
 // 校验（不对返修一次，预算持久化）→ 写说明缓存、任务完成。说明按（图、模型、提示词版本）缓存，同一张图别的卡已经写过就不再请求。
 // 模型看不了图（badRequest）→ 记"看不了"，同一模型不再请求；换了模型会重新看。密钥 / 余额问题按服务暂停（与想法任务同一个服务）。
-// 执行者的写法照想法任务（thoughts/src/jobs/day_thoughts_runner.dart）。
+// 执行者的写法照挂大事任务（time/src/jobs/day_events_runner.dart）。
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';

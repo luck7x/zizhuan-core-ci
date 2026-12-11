@@ -33,7 +33,7 @@ void main() {
   });
 
   test(
-    'current schema preserves frozen v1 objects and adds the explicit v2/v3/FTS5/time-block/thought objects',
+    'current schema preserves frozen v1 objects and adds the explicit v2/v3/FTS5/people/big-event objects',
     () async {
       final frozenDb = v1.DatabaseAtV1(await verifier.startAt(1));
       final currentDb = assembledDb(NativeDatabase.memory());
@@ -61,6 +61,7 @@ void main() {
             .replaceFirst(RegExp(r",\s*'resolve_people'"), '')
             .replaceFirst(RegExp(r",\s*'day_thoughts'"), '') // v6：想法任务
             .replaceFirst(RegExp(r",\s*'day_people'"), '') // v14：按天认人
+            .replaceFirst(RegExp(r",\s*'day_events'"), '') // v21：挂大事任务（从想法任务拆出）
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
         for (final name in [
           'table:person_resolution_suggestions',
@@ -73,8 +74,6 @@ void main() {
           'table:person_notes',
           'index:person_tags_person',
           'index:person_notes_person',
-          'table:resurface_batches', // v17：回顾批次
-          'index:resurface_batches_thought',
           'index:person_groups_name',
           'index:person_group_members_active',
           'index:person_group_members_person',
@@ -82,26 +81,7 @@ void main() {
           'table:group_suggestions',
           'index:person_field_suggestions_person',
           'index:group_suggestions_state',
-          'table:time_categories', // v5：时间块
-          'index:time_categories_name',
-          'index:time_categories_preset',
-          'index:time_categories_trash',
-          'table:time_blocks',
-          'index:time_blocks_range',
-          'index:time_blocks_category',
-          'index:time_blocks_trash',
-          'table:thought_days', // v6：想法
-          'table:thought_candidates',
-          'index:thought_candidates_open_span',
-          'index:thought_candidates_inbox',
-          'index:thought_candidates_card',
-          'index:thought_candidates_date',
-          'table:thoughts',
-          'index:thoughts_timeline',
-          'index:thoughts_origin',
-          'index:thoughts_purge',
-          'table:thought_rejections',
-          'index:thought_rejections_active',
+          'table:event_days', // v21：挂大事任务（时间块 v5、想法 v6 在 v21 删掉）
           'table:card_person_overrides', // v7：人物纠正搬到 people
           'index:card_person_overrides_card',
           'index:card_person_overrides_origin',
@@ -131,7 +111,6 @@ void main() {
           'index:big_events_name',
           'table:card_event_links',
           'index:card_event_links_event',
-          'index:time_blocks_big_event',
           'table:card_people_state', // v14：按天认人的来源与批次、整理等认人的起点
           'table:card_person_refs',
           'index:card_person_refs_alias',

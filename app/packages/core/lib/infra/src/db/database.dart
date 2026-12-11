@@ -21,8 +21,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/person_suggestions.drift',
     '../../../search/src/db/search.drift',
     '../../../people/src/db/person_resolution.drift',
-    '../../../time/src/db/time_blocks.drift',
-    '../../../thoughts/src/db/thoughts.drift',
+    '../../../time/src/db/big_events.drift',
     '../../../people/src/db/card_people.drift',
     '../../../people/src/db/card_people_source.drift',
     '../../../day/src/db/day_scenes.drift',
@@ -41,7 +40,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 20;
+  static const currentSchemaVersion = 21;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -50,7 +49,6 @@ class AppDb extends _$AppDb {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      await seedTimeCategories(this);
     },
     // 整条升级链是一个事务，drift 每步写的 user_version 也在里面：中途失败或被杀掉就整个回到升级前，下次打开从头再升。
     // drift 自己不包事务；不包的话会留下"写了一半的数据 + 旧版本号"，重跑那一步时撞唯一约束、库打不开。
@@ -245,10 +243,24 @@ class AppDb extends _$AppDb {
     from19To20: (m, schema) async {
       await m.createTable(schema.avatars); // 头像（人物与"我"）
     },
+    from20To21: (m, schema) async {
+      // 2026-12-11 用户定：一程山水只做人与事。想法（归"晴耕雨读"）与时间块、分类删掉，数据不迁移；
+      // 挂大事从想法任务拆出：event_days 接过每天的改动标记与上次成功的指纹（已挂过的日子不重跑），任务种类加 day_events（CHECK 只加不减）。
+      await m.createTable(schema.eventDays);
+      await customStatement('INSERT INTO event_days (logical_date, dirty_utc_ms, done_hash, done_utc_ms, prompt_version, model) '
+          'SELECT logical_date, dirty_utc_ms, done_hash, done_utc_ms, prompt_version, model FROM thought_days');
+      await customStatement("DELETE FROM processing_jobs WHERE kind = 'day_thoughts'");
+      for (final t in const ['resurface_batches', 'thought_rejections', 'thoughts', 'thought_candidates', 'thought_days', 'time_blocks', 'time_categories']) {
+        await m.deleteTable(t);
+      }
+      await m.alterTable(TableMigration(schema.processingJobs));
+      await customStatement("DELETE FROM settings WHERE name IN ('day_thoughts_model', 'resurface_notify_on', 'resurface_notify_minute', "
+          "'time_timer', 'time_category_max_min') OR name GLOB 'day_thoughts_requests:*'");
+    },
   );
 }
 
-/// 时间块的预设分类（docs/time-blocks-plan §2.1、§3.1）：只在建库和升级到 v5 时写一次；之后开库不补，用户删掉的不会复活。
+/// 时间块的预设分类（docs/time-blocks-plan §2.1、§3.1）：只给升级链 v4 → v5 用（v21 起时间分类整张表删掉，新建的库不再有）。
 Future<void> seedTimeCategories(GeneratedDatabase db) async {
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final (i, p) in timeCategoryPresets.indexed) {
