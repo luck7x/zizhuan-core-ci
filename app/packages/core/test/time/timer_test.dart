@@ -1,4 +1,5 @@
-// 计时（commands/timer.dart）：开始 / 结束取整、最长 3 小时与不跨天、睡觉不受限、到点自动结束、放弃与接着计；"睡觉"预设只补一次。
+// 计时（commands/timer.dart）：开始 / 结束取整、每次的"最长"与不跨天、休息可跨天、分类预设的最长、到点自动结束、放弃与接着计；
+// 跨日界线的休息挪动时间页的一天（domain/day_window.dart）。
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:zizhuan_core/assembly/assembly.dart';
@@ -8,9 +9,9 @@ import 'package:zizhuan_core/base/src/tz.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/time/src/commands/preset_colors.dart';
 import 'package:zizhuan_core/time/src/commands/time_blocks.dart';
 import 'package:zizhuan_core/time/src/commands/timer.dart';
+import 'package:zizhuan_core/time/src/domain/day_window.dart';
 
 void main() {
   late AppDb db;
@@ -33,12 +34,13 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('上限：3 小时；不过这一天的日界线（4:00）；睡觉 24 小时', () {
-    int cap(int start, {bool sleep = false}) => timerCapMs(start, sleep: sleep, boundaryMin: 240, tz: 'Asia/Shanghai');
+  test('上限：开始 + 最长；不是休息的不过这一天的日界线（4:00）；休息可以跨天', () {
+    int cap(int start, {int max = 180, bool rest = false}) => timerCapMs(start, maxMin: max, rest: rest, boundaryMin: 240, tz: 'Asia/Shanghai');
     expect(cap(sh(10, 14)), sh(10, 17));
+    expect(cap(sh(10, 14), max: 90), sh(10, 15, 30));
     expect(cap(sh(11, 2, 30)), sh(11, 4)); // 凌晨 2:30 还算 10 日，到 4:00 为止
-    expect(cap(sh(10, 23), sleep: true), sh(11, 23));
-    expect([isSleepCategory('sleep', '休息一下'), isSleepCategory(null, '午睡'), isSleepCategory('rest', '休息')], [true, true, false]);
+    expect(cap(sh(10, 23), max: 720, rest: true), sh(11, 11));
+    expect([isRestCategory('rest', '歇会'), isRestCategory(null, '午睡'), isRestCategory('fun', '娱乐')], [true, true, false]);
   });
 
   test('开始按 5 分钟向下取整，结束按最近的 5 分钟、至少 5 分钟', () async {
@@ -54,31 +56,41 @@ void main() {
     expect((await t.stop())!.endUtcMs - sh(10, 14, 40), 300000); // 开始 14:40，马上结束也记 5 分钟
   });
 
-  test('到点自动结束：3 小时；睡觉过了半夜也不停', () async {
-    await t.start(RunningTimer(startUtcMs: sh(10, 14), categoryId: 'tc-study'));
-    clock.ms = sh(10, 16, 59);
+  test('到点自动结束：按这次的最长；休息过了日界线也不停，到 12 小时停', () async {
+    await t.start(RunningTimer(startUtcMs: sh(10, 14), categoryId: 'tc-study', maxMin: 120));
+    clock.ms = sh(10, 15, 59);
     expect(await t.settle(), isNull);
     clock.ms = sh(10, 20);
     expect(await t.settle(), isNotNull);
-    expect(await saved(), [(sh(10, 14), sh(10, 17), 'tc-study')]);
+    expect(await saved(), [(sh(10, 14), sh(10, 16), 'tc-study')]);
     expect(await t.running(), isNull);
 
     clock.ms = sh(10, 23);
-    await t.start(RunningTimer(startUtcMs: clock.ms, categoryId: 'tc-sleep'));
+    await t.start(RunningTimer(startUtcMs: clock.ms, categoryId: 'tc-rest', maxMin: 720));
     clock.ms = sh(11, 7, 32);
     expect(await t.settle(), isNull);
-    expect((await t.stop())!.endUtcMs, sh(11, 7, 30));
+    clock.ms = sh(11, 13);
+    expect(await t.settle(), isNotNull);
+    expect((await saved()).last, (sh(10, 23), sh(11, 11), 'tc-rest'));
+  });
+
+  test('分类的最长：休息默认 12 小时、其它 3 小时，可以改；只收半小时到 12 小时', () async {
+    expect([await t.maxFor('tc-rest'), await t.maxFor('tc-fun'), await t.maxFor(null)], [720, 180, 180]);
+    await t.setCategoryMax('tc-fun', 360);
+    expect([await t.maxFor('tc-fun'), await t.maxFor('tc-rest')], [360, 720]);
+    await expectLater(t.setCategoryMax('tc-fun', 750), rejected('max_invalid'));
+    await expectLater(t.start(RunningTimer(startUtcMs: sh(10, 14), maxMin: 45)), rejected('max_invalid'));
   });
 
   test('不收：开始晚于现在、到现在已过上限；开始新的先结束正在计的', () async {
     await expectLater(t.start(RunningTimer(startUtcMs: sh(10, 14, 10))), rejected('timer_future'));
     await expectLater(t.start(RunningTimer(startUtcMs: sh(10, 11))), rejected('timer_too_late'));
-    await t.start(RunningTimer(startUtcMs: sh(10, 11), categoryId: 'tc-sleep')); // 睡觉不受 3 小时限制
+    await t.start(RunningTimer(startUtcMs: sh(10, 11), categoryId: 'tc-rest', maxMin: 720));
     clock.ms = sh(10, 14, 30);
     final prev = await t.start(RunningTimer(startUtcMs: clock.ms, categoryId: 'tc-work'));
     expect(prev!.endUtcMs, sh(10, 14, 30));
     expect((await t.running())!.categoryId, 'tc-work');
-    expect(await saved(), [(sh(10, 11), sh(10, 14, 30), 'tc-sleep')]);
+    expect(await saved(), [(sh(10, 11), sh(10, 14, 30), 'tc-rest')]);
   });
 
   test('放弃后接着计；结束的撤销 = 删块再接着计；分类删了记成未分类', () async {
@@ -97,26 +109,12 @@ void main() {
     await expectLater(t.edit(RunningTimer(startUtcMs: sh(10, 14), categoryId: 'tc-fun')), rejected('category_missing'));
   });
 
-  test('"睡觉"预设：新装就有；已装的补一次，删掉不复活；已有同名分类就认它', () async {
-    Future<List<String>> sleepIds() async => [for (final r in await s.q("SELECT id FROM time_categories WHERE preset_key='sleep'")) r['id'] as String];
-    expect(await sleepIds(), ['tc-sleep']);
-    expect(await addSleepPreset(s), isFalse);
-
-    Future<void> asOldInstall() async {
-      await s.x("DELETE FROM time_categories WHERE preset_key='sleep'");
-      await s.x("DELETE FROM settings WHERE name='preset_sleep_added'");
-    }
-
-    await asOldInstall();
-    expect(await addSleepPreset(s), isTrue);
-    expect(await sleepIds(), ['tc-sleep']);
-    await s.x("DELETE FROM time_categories WHERE id='tc-sleep'"); // 用户删了、清理后行也没了
-    expect(await addSleepPreset(s), isFalse);
-    expect(await sleepIds(), isEmpty);
-
-    await asOldInstall();
-    final (mine, _) = await blocks.createCategory('睡觉', 0xFF336699);
-    expect(await addSleepPreset(s), isFalse);
-    expect(await sleepIds(), [mine]);
+  test('跨日界线的休息：新的一天从入睡那一刻算起，前一天到那一刻为止；没跨的不动', () {
+    final d10 = logicalDayWindow('2026-12-10', boundaryMin: 240, tz: 'Asia/Shanghai');
+    final night = (start: sh(11, 1, 20), end: sh(11, 8)), nap = (start: sh(10, 13), end: sh(10, 14));
+    expect(restShiftedWindow(d10, [night, nap]), (start: d10.start, end: sh(11, 1, 20)));
+    final d11 = logicalDayWindow('2026-12-11', boundaryMin: 240, tz: 'Asia/Shanghai');
+    expect(restShiftedWindow(d11, [night]), (start: sh(11, 1, 20), end: d11.end));
+    expect(restShiftedWindow(d11, [(start: sh(10, 15), end: sh(11, 8))]), d11); // 开始在 12 小时以前：不挪
   });
 }

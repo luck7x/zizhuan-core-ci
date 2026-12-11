@@ -714,9 +714,9 @@ void main() {
   // 时间块（docs/time-blocks-plan §2.1）：预设分类只在建库和升级到 v5 时写一次
   Future<List<String>> presets(AppDb db) async =>
       [for (final r in await db.customSelect('SELECT preset_key FROM time_categories WHERE deleted_utc_ms IS NULL ORDER BY sort_order').get()) r.data['preset_key'] as String];
-  const keys = ['work', 'study', 'sport', 'rest', 'social', 'commute', 'fun', 'chores', 'sleep']; // 睡觉 2026-12-10 加；已装的由开库时 addSleepPreset 补
+  const keys = ['work', 'study', 'sport', 'rest', 'social', 'commute', 'fun', 'chores'];
 
-  test('v4 升级到当前版本：v5 建出时间块两张表与索引，写入预设分类，旧数据不动', () async {
+  test('v4 升级到当前版本：v5 建出时间块两张表与索引，写入 8 个预设分类，旧数据不动', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(4);
     final old = v4.DatabaseAtV4(schema.newConnection());
     await old.customStatement("INSERT INTO settings (name, value_json) VALUES ('day_boundary_min', '240')");
@@ -729,7 +729,7 @@ void main() {
     } finally { await db.close(); }
   });
 
-  test('全新安装有 9 个预设；删掉一个后重新打开不会复活', () async {
+  test('全新安装有 8 个预设；删掉一个后重新打开不会复活', () async {
     final dir = await Directory.systemTemp.createTemp('tb_seed');
     final file = File('${dir.path}/db');
     try {

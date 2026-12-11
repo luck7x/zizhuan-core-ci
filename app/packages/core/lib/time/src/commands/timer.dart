@@ -1,5 +1,7 @@
-// 计时（2026-12-10 用户定）：点"开始计时"记下开始，不定结束，一直计到点"结束"，存成一个时间块（5 分钟一档）。
-// 到点自动结束：最长 3 小时，也不跨过这一天的日界线；睡觉（预设 sleep，或分类名带"睡"）不受这两条限制，只受块本身最长 24 小时的限制。
+// 计时（2026-12-10 用户定）：记录时打开"自动往后计时"，记下开始，不定结束，一直计到点"结束"，存成一个时间块（5 分钟一档）。
+// 到点自动结束：每次计时有自己的"最长"（默认取分类的预设：休息 12 小时、其它 3 小时；分类面板里每个分类可改，存 settings 的
+// time_category_max_min），普通分类还不跨过这一天的日界线；休息（预设 rest，或分类名带"休息""睡"）可以跨天——跨过日界线的休息，
+// 时间页把新的一天从入睡那一刻算起（domain/day_window.dart 的 restShiftedWindow）。
 // 计时中的状态放 settings 表（time_timer），同一时间只计一个：开始新的，先把正在计的结束。
 import 'dart:convert';
 import 'dart:math' as math;
@@ -12,30 +14,35 @@ import '../../../infra/src/db/store.dart';
 import 'time_blocks.dart';
 
 const timerSetting = 'time_timer';
-const timerMaxMs = 3 * 3600000;
-const _step = 300000, _maxSpan = 86400000;
+const categoryMaxSetting = 'time_category_max_min'; // {分类 id: 最长分钟}
+const maxMinLow = 30, maxMinHigh = 720, maxMinStep = 30; // "最长"可选半小时到 12 小时，半小时一档
+const _step = 300000;
+
+/// 分类没设过"最长"时的默认：休息 12 小时，其它 3 小时。
+int defaultMaxMin(bool rest) => rest ? 720 : 180;
+bool validMaxMin(int m) => m >= maxMinLow && m <= maxMinHigh && m % maxMinStep == 0;
 
 class RunningTimer {
-  const RunningTimer({required this.startUtcMs, this.title = '', this.categoryId, this.bigEventId, this.note = ''});
+  const RunningTimer({required this.startUtcMs, this.title = '', this.categoryId, this.bigEventId, this.note = '', this.maxMin = 180});
   factory RunningTimer.fromJson(Map<String, Object?> j) => RunningTimer(startUtcMs: j['start'] as int, title: j['title'] as String? ?? '',
-      categoryId: j['category'] as String?, bigEventId: j['event'] as String?, note: j['note'] as String? ?? '');
-  final int startUtcMs;
+      categoryId: j['category'] as String?, bigEventId: j['event'] as String?, note: j['note'] as String? ?? '', maxMin: j['max'] as int? ?? 180);
+  final int startUtcMs, maxMin; // maxMin：这次最长计多少分钟
   final String title, note;
   final String? categoryId, bigEventId;
-  Map<String, Object?> toJson() => {'start': startUtcMs, 'title': title, 'category': categoryId, 'event': bigEventId, 'note': note};
+  Map<String, Object?> toJson() => {'start': startUtcMs, 'title': title, 'category': categoryId, 'event': bigEventId, 'note': note, 'max': maxMin};
 }
 
 /// 结束计时存成的块：块 id、撤销凭据（撤销时再交给 [TimerCommands.resume] 接着计）、原来的计时、结束时刻。
 typedef TimerStopped = ({String id, TimeUndo undo, RunningTimer timer, int endUtcMs});
 
-bool isSleepCategory(String? presetKey, String name) => presetKey == 'sleep' || name.contains('睡');
+bool isRestCategory(String? presetKey, String name) => presetKey == 'rest' || name.contains('休息') || name.contains('睡');
 
-/// 计到哪里自动结束：睡觉 = 开始 + 24 小时；其它 = 开始 + 3 小时与这一天日界线中早的那个。
-int timerCapMs(int startUtcMs, {required bool sleep, required int boundaryMin, required String tz}) {
-  if (sleep) return startUtcMs + _maxSpan;
+/// 计到哪里自动结束：开始 + 最长；不是休息的，还不过这一天的日界线。
+int timerCapMs(int startUtcMs, {required int maxMin, required bool rest, required int boundaryMin, required String tz}) {
+  final cap = startUtcMs + maxMin * 60000;
+  if (rest) return cap;
   final d = logicalDate(utcMsToWall(tz, startUtcMs), boundaryMin);
-  final dayEnd = wallToUtcMs(tz, DateTime.utc(d.year, d.month, d.day + 1, boundaryMin ~/ 60, boundaryMin % 60));
-  return math.min(startUtcMs + timerMaxMs, dayEnd);
+  return math.min(cap, wallToUtcMs(tz, DateTime.utc(d.year, d.month, d.day + 1, boundaryMin ~/ 60, boundaryMin % 60)));
 }
 
 /// 结束时刻：现在按最近的 5 分钟取整，不超过 [cap]，至少 5 分钟。
@@ -56,18 +63,39 @@ class TimerCommands {
   Future<Map<String, Object?>?> _category(String? id) async =>
       id == null ? null : (await s.q('SELECT name, preset_key FROM time_categories WHERE id=? AND deleted_utc_ms IS NULL', [id])).firstOrNull;
 
-  Future<int> capOf(RunningTimer t) async {
-    final c = await _category(t.categoryId);
-    return timerCapMs(t.startUtcMs, sleep: c != null && isSleepCategory(c['preset_key'] as String?, c['name'] as String), boundaryMin: boundaryMin, tz: tz);
+  Future<bool> _rest(String? categoryId) async {
+    final c = await _category(categoryId);
+    return c != null && isRestCategory(c['preset_key'] as String?, c['name'] as String);
   }
+
+  Future<int> capOf(RunningTimer t) async => timerCapMs(t.startUtcMs, maxMin: t.maxMin, rest: await _rest(t.categoryId), boundaryMin: boundaryMin, tz: tz);
+
+  /// 各分类设过的"最长"（分钟）。
+  Future<Map<String, int>> categoryMaxes() async {
+    final r = await s.q('SELECT value_json FROM settings WHERE name=?', [categoryMaxSetting]);
+    return r.isEmpty ? {} : (jsonDecode(r.single['value_json'] as String) as Map<String, Object?>).cast<String, int>();
+  }
+
+  /// 这个分类计时默认最长多少分钟。
+  Future<int> maxFor(String? categoryId) async =>
+      (categoryId == null ? null : (await categoryMaxes())[categoryId]) ?? defaultMaxMin(await _rest(categoryId));
+
+  /// 分类面板里设"最长"。
+  Future<void> setCategoryMax(String categoryId, int minutes) => s.tx(() async {
+        if (!validMaxMin(minutes)) throw CommandRejected('max_invalid');
+        await s.x('INSERT INTO settings (name, value_json) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value_json = excluded.value_json',
+            [categoryMaxSetting, jsonEncode({...await categoryMaxes(), categoryId: minutes})]);
+      });
 
   Future<void> _put(RunningTimer t) => s.x('INSERT INTO settings (name, value_json) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value_json = excluded.value_json',
       [timerSetting, jsonEncode(t.toJson())]);
 
   /// 开始时刻按 5 分钟向下取整；晚于现在（timer_future）、到现在已过了上限（timer_too_late：该直接填结束时间）都不收。
   Future<RunningTimer> _checked(RunningTimer t) async {
-    final r = RunningTimer(startUtcMs: t.startUtcMs ~/ _step * _step, title: t.title.trim(), categoryId: t.categoryId, bigEventId: t.bigEventId, note: t.note.trim());
+    final r = RunningTimer(startUtcMs: t.startUtcMs ~/ _step * _step, title: t.title.trim(), categoryId: t.categoryId, bigEventId: t.bigEventId,
+        note: t.note.trim(), maxMin: t.maxMin);
     if (r.startUtcMs > s.now) throw CommandRejected('timer_future');
+    if (!validMaxMin(r.maxMin)) throw CommandRejected('max_invalid');
     if (r.title.characters.length > 40) throw CommandRejected('title_too_long');
     if (r.note.characters.length > 500) throw CommandRejected('note_too_long');
     if (r.categoryId != null && await _category(r.categoryId) == null) throw CommandRejected('category_missing');
