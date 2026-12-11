@@ -175,7 +175,7 @@ class BigEventCommands {
       });
 
   /// 撤销刚才那一步：涉及的行必须没再改过（否则 later_changes）；名字已被别的大事占用 → name_taken；
-  /// 撤销新建时已有块或卡片挂着它 → in_use（不偷偷解除关联）。
+  /// 撤销新建时已有卡片挂着它 → in_use（不偷偷解除关联）。
   Future<void> undo(TimeUndo u) => runUndo(s, u, () async {
         for (final r in u.rows) {
           if (!await unchangedSince(s, r)) throw CommandRejected('later_changes');
@@ -183,8 +183,7 @@ class BigEventCommands {
         final head = u.rows.first, id = head.key['id'];
         switch (u.kind) {
           case 'event_create':
-            final used = await s.q("SELECT 1 FROM time_blocks WHERE big_event_id=? AND deleted_utc_ms IS NULL "
-                "UNION ALL SELECT 1 FROM card_event_links WHERE big_event_id=? AND state='linked' LIMIT 1", [id, id]);
+            final used = await s.q("SELECT 1 FROM card_event_links WHERE big_event_id=? AND state='linked' LIMIT 1", [id]);
             if (used.isNotEmpty) throw CommandRejected('in_use');
             await putRow(s, head, {'deleted_utc_ms': s.now});
           case 'event_update':

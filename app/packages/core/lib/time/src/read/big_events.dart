@@ -1,5 +1,6 @@
-// 大事的读取（docs/milestones-plan.md §5）：列表与详情（时长、这周、12 周）、大事的卡片、卡片上的大事名、一组卡片相关的大事、标题记忆。
-// 一律过滤已删大事；时间块照常属于它的大事，块被删才不计时长。日界线与时区由调用方按当前设置传入，不存缓存。
+// 大事的读取（docs/milestones-plan.md §5）：列表与详情（卡片数、涉及几个人、最近 12 周每周挂了几张卡片）、大事的卡片、卡片上的大事名、
+// 一组卡片相关的大事。一律过滤已删大事、已删卡片。日界线与时区由调用方按当前设置传入，不存缓存。
+// 2026-12-11 时间块删掉后，统计从"花了多久"改成按卡片算（用户定：一程山水只做人与事）。
 import '../../../infra/src/db/store.dart';
 import '../domain/weeks.dart';
 
@@ -7,16 +8,16 @@ const bigEventWeeks = 12;
 
 class BigEventSummary {
   const BigEventSummary({required this.id, required this.name, required this.note, required this.status, required this.startedDate,
-      this.endedDate, required this.color, required this.revision, required this.migrated, required this.totalMs, required this.weeks,
-      required this.cards});
+      this.endedDate, required this.color, required this.revision, required this.migrated, required this.weeks, required this.cards,
+      required this.people});
   final String id, name, note, status, startedDate;
   final String? endedDate;
   final int color, revision;
   final bool migrated; // 从事件线迁来
-  final int totalMs; // 全部历史累计
-  final List<int> weeks; // 最近 12 个自然周的时长（毫秒），旧的在前、本周最后
+  final List<int> weeks; // 最近 12 个自然周每周挂了几张卡片（按卡片的记录时间），旧的在前、本周最后
   final int cards; // linked、卡片未删
-  int get weekMs => weeks.last;
+  final int people; // 这些卡片里出现的人（合并过的算一个），去重
+  int get weekCards => weeks.last;
 }
 
 /// 未删的大事：进行中在前（按排序），已结束在后（结束日新的在前）；[id] 给了就只读这一件。
@@ -27,20 +28,26 @@ Future<List<BigEventSummary>> readBigEvents(Store s, {required String today, req
       "${id == null ? '' : ' AND e.id = ?'} ORDER BY e.status = 'ended', CASE WHEN e.status = 'ended' THEN e.ended_date END DESC, e.sort_order, e.id",
       [?id]);
   if (rows.isEmpty) return const [];
-  final blocks = <String, List<({int start, int end})>>{};
-  for (final b in await s.q('SELECT big_event_id, start_utc_ms, end_utc_ms FROM time_blocks WHERE deleted_utc_ms IS NULL AND big_event_id IN '
-      '(${List.filled(rows.length, '?').join(',')})', [for (final r in rows) r['id']])) {
-    blocks.putIfAbsent(b['big_event_id'] as String, () => []).add((start: b['start_utc_ms'] as int, end: b['end_utc_ms'] as int));
+  final marks = List.filled(rows.length, '?').join(','), ids = [for (final r in rows) r['id']];
+  final times = <String, List<int>>{};
+  for (final r in await s.q('SELECT l.big_event_id, c.input_utc_ms FROM card_event_links l JOIN cards c ON c.id = l.card_id AND c.deleted_utc_ms IS NULL '
+      "WHERE l.state = 'linked' AND l.big_event_id IN ($marks)", ids)) {
+    times.putIfAbsent(r['big_event_id'] as String, () => []).add(r['input_utc_ms'] as int);
   }
+  final people = {
+    for (final r in await s.q('SELECT l.big_event_id, count(DISTINCT coalesce(pe.merged_into, pe.id)) AS n FROM card_event_links l '
+        'JOIN cards c ON c.id = l.card_id AND c.deleted_utc_ms IS NULL JOIN card_people p ON p.card_id = c.id JOIN people pe ON pe.id = p.person_id '
+        "WHERE l.state = 'linked' AND l.big_event_id IN ($marks) GROUP BY l.big_event_id", ids))
+      r['big_event_id'] as String: r['n'] as int,
+  };
   final windows = weekWindows(today, weeks: bigEventWeeks, boundaryMin: boundaryMin, tz: tz);
   return [
     for (final r in rows)
       BigEventSummary(
         id: r['id'] as String, name: r['name'] as String, note: r['note'] as String, status: r['status'] as String,
         startedDate: r['started_date'] as String, endedDate: r['ended_date'] as String?, color: r['color_argb'] as int,
-        revision: r['revision'] as int, migrated: r['legacy_thread_id'] != null, cards: r['cards'] as int,
-        totalMs: (blocks[r['id']] ?? const []).fold(0, (sum, b) => sum + b.end - b.start),
-        weeks: weeklyMs(blocks[r['id']] ?? const [], windows),
+        revision: r['revision'] as int, migrated: r['legacy_thread_id'] != null, cards: r['cards'] as int, people: people[r['id']] ?? 0,
+        weeks: [for (final w in windows) (times[r['id']] ?? const []).where((t) => t >= w.start && t < w.end).length],
       ),
   ];
 }
@@ -82,16 +89,6 @@ Future<List<({String id, String name, int cards})>> bigEventsAmongCards(Store s,
   return [for (final id in ids) (id: id, name: names[id]!, cards: count[id]!.length)];
 }
 
-/// 标题记忆（§4.2）：最近一次同标题、有关联、且大事仍进行中（未删）的块所属的大事；没有 → null。
-Future<String?> rememberedBigEvent(Store s, String title) async {
-  final t = title.trim();
-  if (t.isEmpty) return null;
-  final r = await s.q('SELECT b.big_event_id FROM time_blocks b JOIN big_events e ON e.id = b.big_event_id '
-      "WHERE b.deleted_utc_ms IS NULL AND b.title = ? AND e.deleted_utc_ms IS NULL AND e.status = 'active' "
-      'ORDER BY b.start_utc_ms DESC, b.id DESC LIMIT 1', [t]);
-  return r.firstOrNull?['big_event_id'] as String?;
-}
-
 /// 搜索大事（§7.5）：名字或说明含查询文字（不分大小写），未删；进行中在前。条数少，直接查表、不进索引。
 Future<List<({String id, String name, String status})>> searchBigEvents(Store s, String query) async {
   final q = query.trim().toLowerCase();
@@ -103,7 +100,7 @@ Future<List<({String id, String name, String status})>> searchBigEvents(Store s,
   ];
 }
 
-/// 给想法任务挂卡用的进行中大事（未删），按排序。只给名称和说明（ai-roles §6.3）。
+/// 给挂大事任务用的进行中大事（未删），按排序。只给名称和说明（ai-roles §6.3）。
 Future<List<({String id, String name, String note})>> activeBigEventsForAi(Store s) async => [
       for (final r in await s.q("SELECT id, name, note FROM big_events WHERE status='active' AND deleted_utc_ms IS NULL ORDER BY sort_order, id"))
         (id: r['id'] as String, name: r['name'] as String, note: r['note'] as String),

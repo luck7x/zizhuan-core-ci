@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift_dev/api/migrations_native.dart';
@@ -26,6 +25,7 @@ import 'generated/schema_v11.dart' as v11;
 import 'generated/schema_v12.dart' as v12;
 import 'generated/schema_v13.dart' as v13;
 import 'generated/schema_v14.dart' as v14;
+import 'generated/schema_v20.dart' as v20;
 
 void main() {
   setUpAll(() {
@@ -69,7 +69,7 @@ void main() {
           ? {...job, 'state': 'cancelled', 'lease_token': null, 'lease_until_utc_ms': null, 'last_error_class': 'extraction_retired', 'finished_utc_ms': now}
           : job;
 
-  test('v5 升级到当前版本：想法四张表与索引建出；任务种类可用 day_thoughts；旧数据、活动任务与租约原样保留', () async {
+  test('v5 升级到 v20：想法四张表与索引建出；任务种类可用 day_thoughts；旧数据、活动任务与租约原样保留（想法在 v21 删掉）', () async {
     final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(5);
     final old = v5.DatabaseAtV5(schema.newConnection());
     for (final statement in legacySampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); } // 样例里有运行中、带租约的任务
@@ -82,7 +82,7 @@ void main() {
     final clock = FakeClock(DateTime.utc(2025, 11, 18, 4).millisecondsSinceEpoch);
     final db = assembledDb(schema.newConnection(), clock: clock);
     try {
-      await verifier.migrateAndValidate(db, AppDb.currentSchemaVersion);
+      await verifier.migrateAndValidate(db, 20);
       expect(await rows(db, 'cards'), withoutV18Columns('cards', cards)); // v18 删掉识别列
       final now = await rows(db, 'processing_jobs');
       expect(now, [for (final j in jobs) retired(j, clock.ms)]);
@@ -729,17 +729,32 @@ void main() {
     } finally { await db.close(); }
   });
 
-  test('全新安装有 8 个预设；删掉一个后重新打开不会复活', () async {
-    final dir = await Directory.systemTemp.createTemp('tb_seed');
-    final file = File('${dir.path}/db');
+  test('v20 升级 v21：想法与时间块的表删掉（数据不迁移）；event_days 接过每天的改动标记与成功指纹；想法任务、相关设置清掉；任务种类可用 day_events', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(20);
+    final old = v20.DatabaseAtV20(schema.newConnection());
+    await old.customStatement('INSERT INTO thought_days (logical_date, dirty_utc_ms, done_hash, done_utc_ms, candidates, prompt_version, model) VALUES '
+        "('2026-12-01', NULL, 'h1', 5, 2, 'day_thoughts_v2', 'm'), ('2026-12-02', 7, NULL, NULL, NULL, NULL, NULL)");
+    await old.customStatement('INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) VALUES '
+        "('j1','day_thoughts','2026-12-02','day_thoughts:2026-12-02','queued',1), ('j2','day_summary','2026-12-02','day_summary:2026-12-02','queued',1)");
+    await old.customStatement("INSERT INTO settings (name, value_json) VALUES ('day_thoughts_model', '\"x\"'), ('time_timer', '{}'), "
+        "('time_category_max_min', '{}'), ('resurface_notify_on', 'true'), ('day_thoughts_requests:2026-12-02', '3'), ('day_boundary_min', '240')");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
     try {
-      var db = assembledDb(NativeDatabase(file));
-      expect(await presets(db), keys);
-      await db.customStatement("UPDATE time_categories SET deleted_utc_ms=1 WHERE preset_key='fun'");
-      await db.close();
-      db = assembledDb(NativeDatabase(file));
-      expect(await presets(db), [for (final k in keys) if (k != 'fun') k]);
-      await db.close();
-    } finally { await dir.delete(recursive: true); }
+      await verifier.migrateAndValidate(db, 21);
+      Future<List<Map<String, Object?>>> q(String sql) async => [for (final r in await db.customSelect(sql).get()) r.data];
+      expect(await q('SELECT * FROM event_days ORDER BY logical_date'), [
+        {'logical_date': '2026-12-01', 'dirty_utc_ms': null, 'done_hash': 'h1', 'done_utc_ms': 5, 'prompt_version': 'day_thoughts_v2', 'model': 'm'},
+        {'logical_date': '2026-12-02', 'dirty_utc_ms': 7, 'done_hash': null, 'done_utc_ms': null, 'prompt_version': null, 'model': null},
+      ]);
+      expect(await q('SELECT id FROM processing_jobs'), [{'id': 'j2'}]);
+      final names = {for (final r in await q('SELECT name FROM settings')) r['name']};
+      expect(names, contains('day_boundary_min'));
+      expect(names.intersection({'day_thoughts_model', 'time_timer', 'time_category_max_min', 'resurface_notify_on', 'day_thoughts_requests:2026-12-02'}), isEmpty);
+      expect(await q("SELECT name FROM sqlite_master WHERE name GLOB 'thought*' OR name GLOB 'time_*' OR name GLOB 'resurface*'"), isEmpty);
+      await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
+          "VALUES ('j3','day_events','2026-12-02','day_events:2026-12-02','queued',2)");
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
   });
 }

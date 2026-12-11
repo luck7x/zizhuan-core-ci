@@ -11,7 +11,6 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/people/src/read/person_cards.dart';
 import 'package:zizhuan_core/time/src/commands/big_events.dart';
-import 'package:zizhuan_core/time/src/commands/time_blocks.dart';
 import 'package:zizhuan_core/time/src/domain/weeks.dart';
 import 'package:zizhuan_core/time/src/read/big_events.dart';
 import '../support/people_source.dart' show markObserved;
@@ -22,19 +21,19 @@ void main() {
   late AppDb db;
   late Store s;
   late BigEventCommands e;
-  late TimeCommands t;
   // 2026-11-25 是周三；上海 = UTC+8，日界线 4:00
   int at(int day, int h, [int m = 0]) => DateTime.utc(2026, 11, day, h - 8, m).millisecondsSinceEpoch;
   Matcher rejected(String reason) => throwsA(isA<CommandRejected>().having((x) => x.reason, 'reason', reason));
   Future<Map<String, Object?>> row(String id) async => (await s.q('SELECT * FROM big_events WHERE id=?', [id])).single;
   Future<List<BigEventSummary>> list({String today = '2026-11-25'}) => readBigEvents(s, today: today, boundaryMin: 240, tz: tz);
+  Future<void> link(String card, String event) => s.x('INSERT INTO card_event_links (card_id, big_event_id, source, state, basis_card_revision, '
+      "created_utc_ms, updated_utc_ms) VALUES (?, ?, 'user', 'linked', 1, 1, 1)", [card, event]);
 
   setUpAll(initTimeZones);
   setUp(() {
     db = assembledDb(NativeDatabase.memory());
     s = assembledStore(db, FakeClock(at(25, 12)), newId: sequentialIds('x'));
     e = BigEventCommands(s);
-    t = TimeCommands(s);
   });
   tearDown(() => db.close());
 
@@ -67,17 +66,18 @@ void main() {
     await expectLater(e.reopen(a, expectedRevision: 4), rejected('not_ended'));
   });
 
-  test('删除是软删：名字可再用；撤销删除时名字被占用就拒绝；块与卡片关联原样保留', () async {
+  test('删除是软删：名字可再用；撤销删除时名字被占用就拒绝；卡片关联原样保留', () async {
     final (a, _) = await e.create('搬家', color: red, startedDate: '2026-11-10');
-    final (blockId, _) = await t.createBlock(title: '打包', startUtcMs: at(25, 9), endUtcMs: at(25, 10), tz: tz, bigEventId: a);
+    final card = await cardCommands(s).writeCard('打包。', inputUtcMs: at(25, 9), autoAnalyze: false);
+    await link(card, a);
     final del = await e.delete(a, expectedRevision: 1);
     expect(await list(), isEmpty);
-    expect((await s.q('SELECT big_event_id FROM time_blocks WHERE id=?', [blockId])).single['big_event_id'], a, reason: '引用照留');
+    expect(await s.q('SELECT big_event_id FROM card_event_links WHERE card_id=?', [card]), [{'big_event_id': a}], reason: '引用照留');
     final (b, _) = await e.create('搬家', color: blue, startedDate: '2026-11-25');
     await expectLater(e.undo(del), rejected('name_taken'));
     await e.delete(b, expectedRevision: 1);
     await e.undo(del);
-    expect([for (final x in await list()) '${x.name}|${x.totalMs ~/ 60000}'], ['搬家|60']);
+    expect([for (final x in await list()) '${x.name}|${x.cards}'], ['搬家|1']);
   });
 
   test('排序：与相邻交换，头尾返回 null；撤销两行一起回去，任何一行后来改过就拒绝', () async {
@@ -93,11 +93,12 @@ void main() {
     await expectLater(e.undo(m2), rejected('later_changes'));
   });
 
-  test('撤销新建：已有块或卡片挂着它就拒绝（in_use），否则软删', () async {
+  test('撤销新建：已有卡片挂着它就拒绝（in_use），否则软删', () async {
     final (a, ua) = await e.create('跑步', color: red, startedDate: '2026-11-25');
-    final (blockId, _) = await t.createBlock(title: '晨跑', startUtcMs: at(25, 7), endUtcMs: at(25, 8), tz: tz, bigEventId: a);
+    final card = await cardCommands(s).writeCard('晨跑。', inputUtcMs: at(25, 7), autoAnalyze: false);
+    await link(card, a);
     await expectLater(e.undo(ua), rejected('in_use'));
-    await t.deleteBlock(blockId);
+    await s.x("UPDATE card_event_links SET state='removed' WHERE card_id=?", [card]);
     await e.undo(ua);
     expect((await row(a))['deleted_utc_ms'], isNotNull);
   });
@@ -133,40 +134,32 @@ void main() {
     expect((await row(b))['deleted_utc_ms'], isNull);
   });
 
-  test('时间块的大事：新选择必须进行中且未删；关联没变时历史块照常保存；撤销连带恢复关联', () async {
-    final (a, _) = await e.create('写论文', color: red, startedDate: '2026-11-01');
-    final (b, _) = await e.create('旧项目', color: blue, startedDate: '2026-10-01');
-    final (blockId, _) = await t.createBlock(title: '写第三章', startUtcMs: at(25, 9), endUtcMs: at(25, 11), tz: tz, bigEventId: b);
-    await e.end(b, expectedRevision: 1, date: '2026-11-20');
-    // 历史块关联到已结束的大事：改标题照常
-    await t.updateBlock(blockId, title: '写第三章（改）', startUtcMs: at(25, 9), endUtcMs: at(25, 11), bigEventId: b);
-    await expectLater(t.createBlock(title: 'x', startUtcMs: at(25, 12), endUtcMs: at(25, 13), tz: tz, bigEventId: b), rejected('big_event_unavailable'));
-    await expectLater(t.createBlock(title: 'x', startUtcMs: at(25, 12), endUtcMs: at(25, 13), tz: tz, bigEventId: 'nope'), rejected('big_event_unavailable'));
-    final u = (await t.updateBlock(blockId, title: '写第三章（改）', startUtcMs: at(25, 9), endUtcMs: at(25, 11), bigEventId: a))!;
-    expect((await s.q('SELECT big_event_id FROM time_blocks WHERE id=?', [blockId])).single['big_event_id'], a);
-    await t.undo(u);
-    expect((await s.q('SELECT big_event_id FROM time_blocks WHERE id=?', [blockId])).single['big_event_id'], b);
-    expect(await rememberedBigEvent(s, '写第三章（改）'), isNull, reason: '它的大事已结束');
-    await t.createBlock(title: '读文献', startUtcMs: at(24, 9), endUtcMs: at(24, 10), tz: tz, bigEventId: a);
-    expect([await rememberedBigEvent(s, ' 读文献 '), await rememberedBigEvent(s, '别的')], [a, null]);
-  });
-
-  test('自然周：周一日界线起、半开区间；跨周的块按交集分开；并行块相加；共 N 小时 = 全部历史', () async {
+  test('自然周与统计：周一日界线起、半开区间；按卡片的记录时间算每周几张；涉及的人合并过的算一个；删掉的卡片不算', () async {
     final w = weekWindows('2026-11-29', weeks: 2, boundaryMin: 240, tz: tz); // 11-29 是周日
     expect([for (final x in w) x.monday], ['2026-11-16', '2026-11-23']);
     expect(w.last.start, at(23, 4));
     expect(w.last.end, at(30, 4));
     final (a, _) = await e.create('写论文', color: red, startedDate: '2026-01-01');
-    Future<void> block(int start, int end) => t.createBlock(title: 'b', startUtcMs: start, endUtcMs: end, tz: tz, bigEventId: a);
-    await block(at(23, 3), at(23, 5)); // 跨周一 4:00：上周 1 小时、这周 1 小时
-    await block(at(25, 9), at(25, 10));
-    await block(at(25, 9), at(25, 11)); // 并行
-    await block(DateTime.utc(2026, 1, 5, 2).millisecondsSinceEpoch, DateTime.utc(2026, 1, 5, 3).millisecondsSinceEpoch); // 12 周以前
-    final x = (await list()).single;
-    expect([x.weeks.length, x.weekMs ~/ 60000, x.weeks[10] ~/ 60000, x.totalMs ~/ 60000], [12, 240, 60, 360]);
-    final (gone, _) = await t.createBlock(title: 'b', startUtcMs: at(24, 9), endUtcMs: at(24, 10), tz: tz, bigEventId: a);
-    await t.deleteBlock(gone);
-    expect((await list()).single.weekMs ~/ 60000, 240, reason: '删掉的块不计');
+    final cards = [
+      for (final t in [at(23, 3), at(23, 5), at(25, 9), at(25, 10), DateTime.utc(2026, 1, 5, 2).millisecondsSinceEpoch])
+        await cardCommands(s).writeCard('写了一段。', inputUtcMs: t, autoAnalyze: false),
+    ];
+    for (final c in cards) {
+      await link(c, a);
+    }
+    for (final (id, name, into) in [('p1', '小王', null), ('p2', '王', 'p1'), ('p3', '老周', null)]) {
+      await s.x('INSERT INTO people (id, display_name, palette_id, merged_into, confirmed_utc_ms) VALUES (?, ?, 0, ?, 1)', [id, name, into]);
+    }
+    for (final (card, person) in [(cards[2], 'p1'), (cards[3], 'p2'), (cards[3], 'p3')]) {
+      await markObserved(s, card);
+      await s.x("INSERT INTO card_people (id, card_id, card_revision, observation_id, person_id, role, surface, source) VALUES (?, ?, 1, 'obs', ?, 'participant', '某人', 'ai')",
+          [s.newId(), card, person]);
+    }
+    var x = (await list()).single;
+    expect([x.weeks.length, x.weekCards, x.weeks[10], x.cards, x.people], [12, 3, 1, 5, 2]); // 23 日 3:00 还算上周
+    await cardCommands(s).deleteCard(cards[2]);
+    x = (await list()).single;
+    expect([x.weekCards, x.cards], [2, 4]);
   });
 
   test('列表：进行中在前（按排序），已结束在后（结束日新的在前）；卡片数只算 linked、未删卡片', () async {

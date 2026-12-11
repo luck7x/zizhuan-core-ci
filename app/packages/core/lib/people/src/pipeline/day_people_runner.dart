@@ -1,6 +1,6 @@
 // 按天认人的执行者（docs/extraction-retire-plan.md §3.2、§3.3）：领取 → 读固定批次里仍有效的卡 → 请求（每次请求前核对租约、预占额度）→
 // 校验，不合格或缺卡时返修一次 → 发布事务：逐卡核对版本、代际、归日与暂停，写来源与标识、重建人物结果、记失败、结算任务。
-// 照想法任务的执行者（thoughts/src/jobs/day_thoughts_runner.dart）；不同处：逐卡发布、逐卡计失败。
+// 照挂大事任务的执行者（time/src/jobs/day_events_runner.dart，原想法任务的执行者）；不同处：逐卡发布、逐卡计失败。
 import 'dart:async';
 import 'dart:convert';
 
