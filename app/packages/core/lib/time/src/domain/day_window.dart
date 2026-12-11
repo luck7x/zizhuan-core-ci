@@ -13,6 +13,23 @@ import '../../../base/src/logical_day.dart' show utcMsToWall, wallToUtcMs;
   return (start: wallToUtcMs(tz, wall(startLocal)), end: wallToUtcMs(tz, wall(endLocal)));
 }
 
+/// 休息最长 12 小时：只有开始在日界线前 12 小时以内的休息才挪动分界。
+const restLookbackMs = 12 * 3600000;
+
+/// 跨过日界线的休息（入睡；2026-12-10 用户定）：新的一天从入睡那一刻开始，前一天到那一刻为止；没有就还是日界线。
+/// 只用于时间页的日视图；卡片归哪天不受影响。[rests]：休息块的起止（UTC 毫秒）。
+({int start, int end}) restShiftedWindow(({int start, int end}) w, Iterable<({int start, int end})> rests) {
+  int edge(int e) {
+    var x = e;
+    for (final r in rests) {
+      if (r.start < x && r.end > e && e - r.start <= restLookbackMs) x = r.start;
+    }
+    return x;
+  }
+
+  return (start: edge(w.start), end: edge(w.end));
+}
+
 ({double start, double end})? clipToWindow(
   int startUtcMs,
   int endUtcMs,
