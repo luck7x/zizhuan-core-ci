@@ -33,7 +33,11 @@ String? normalizeProxy(String input, {bool socks = false}) {
 }
 
 HttpClient _client(String? proxy) {
-  final c = HttpClient()..connectionTimeout = const Duration(seconds: 10); // SOCKS 握手 + TLS 也算在内
+  final c = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 10) // SOCKS 握手 + TLS 也算在内
+    // 空闲连接只留 4 秒（默认 15 秒）：中转服务常在几秒后关掉空闲连接，复用到已断的连接会让下一次请求立刻失败
+    // （晴耕雨读 2026-12-12 真机上发现：测试连接通、接着发消息"连不上"；两个项目用同一份客户端）
+    ..idleTimeout = const Duration(seconds: 4);
   final p = proxy == null ? null : Uri.parse(proxy);
   if (p == null) {
     c.findProxy = HttpClient.findProxyFromEnvironment;
