@@ -36,11 +36,14 @@ Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
 /// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
 const modelServiceKinds = ['person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind];
 
-/// 恢复识别服务：去掉暂停标记，唤醒等凭据的任务；因服务错误停下的认人重新排（认人失败满 3 次的不动）。用户暂停的卡不受影响。
+/// 恢复识别服务（保存识别服务设置、充值后"继续"）：去掉暂停标记，唤醒等凭据的任务；因服务错误停下的认人重新排（认人失败满 3 次的不动）。
+/// 另外（2026-12-12）：退避中的模型任务马上再试；因服务出错收场（dead）的整理、挂大事、图片说明、人物资料改成取消，
+/// 让它们按正常规则重新排——换了模型或服务修好之后不用等几个小时的退避，也不用一天天去点"重试"。用户暂停的卡不受影响。
 Future<void> resumeModelService(Store s) => s.tx(() async {
       await clearServicePause(s);
       await wakeCredentialWaits(s, modelServiceKinds);
       await clearServiceFailures(s);
+      await reviveServiceJobs(s, modelServiceKinds);
     });
 
 /// 装配好的数据库入口：最外层事务提交前刷新搜索的增量索引（脏队列由 SQL 触发器登记）。

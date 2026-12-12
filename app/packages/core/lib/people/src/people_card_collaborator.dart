@@ -4,6 +4,7 @@ import '../../cards/src/card_collaboration.dart';
 import '../../infra/src/db/confirmations.dart';
 import '../../infra/src/db/store.dart';
 import 'commands/person_overrides.dart';
+import 'pipeline/day_people_jobs.dart' show startDayPeople;
 import 'projection/card_people_rebuild.dart';
 import 'projection/card_people_source.dart';
 
@@ -36,9 +37,12 @@ class PeopleCardCollaborator extends CardCollaborator {
 
 /// 手动认人（记录页、失败列表）：马上认，不等到期；同时取消用户的暂停。已删除或没有这张卡时返回 false。
 /// 旧结果在认完之前照常显示：重建一次，打开的待确认换到新代际，认的期间、认失败了也照样能确认。
+/// 这一天已有认人任务在退避时提前到现在（2026-12-12：原来只提出请求，任务还在等几小时后的重试，点了没有任何动静）。
 Future<bool> recognizeCardPeople(Store s, String cardId) => s.tx(() async {
-      if ((await s.q('SELECT 1 FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [cardId])).isEmpty) return false;
+      final card = await s.q('SELECT record_date FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [cardId]);
+      if (card.isEmpty) return false;
       await requestCardPeople(s, cardId, urgent: true, paused: false);
       await rebuildCardPeople(s, cardId);
+      await startDayPeople(s, card.single['record_date'] as String);
       return true;
     });

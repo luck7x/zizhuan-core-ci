@@ -27,5 +27,17 @@ Future<int> wakeCredentialWaits(Store s, List<String> kinds) => s.x(
   kinds,
 );
 
+/// 服务设置改了（换模型、修好服务）之后：[kinds] 里退避中的任务马上再试；因服务出错收场（dead）的改成取消，
+/// 让它们按各自的正常规则重新排（不用等几个小时的退避，也不用一天天去点"重试"；2026-12-12）。在调用方的事务里。
+Future<void> reviveServiceJobs(Store s, List<String> kinds) async {
+  final ks = List.filled(kinds.length, '?').join(',');
+  await s.x("UPDATE processing_jobs SET next_attempt_utc_ms=? WHERE kind IN ($ks) AND state='retry_wait'", [s.now, ...kinds]);
+  await s.x(
+    "UPDATE processing_jobs SET state='cancelled', last_error_class='service_resumed' WHERE kind IN ($ks) AND state='dead' "
+    "AND last_error_class IN ('unavailable','modelUnavailable','badRequest','network','timeout','rateLimited','badResponse')",
+    kinds,
+  );
+}
+
 /// 去掉暂停标记。在调用方的事务里。
 Future<void> clearServicePause(Store s) => s.x('DELETE FROM settings WHERE name=?', [pausedSetting]);

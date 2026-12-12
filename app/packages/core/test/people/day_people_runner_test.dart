@@ -20,6 +20,7 @@ import 'package:zizhuan_core/infra/src/jobs/request_quota.dart';
 import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
 import 'package:zizhuan_core/people/src/ai/day_people_model.dart';
 import 'package:zizhuan_core/people/src/pipeline/day_people_jobs.dart';
+import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 import 'package:zizhuan_core/people/src/pipeline/day_people_runner.dart';
 import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 
@@ -105,6 +106,18 @@ void main() {
       await s.tx(() => requestCardPeople(s, a, urgent: true));
       expect([await runner.runNext(), model.requests.length], [JobRunResult.done, 3]);
       expect([await runner.runNext(), model.requests.length], [null, 3], reason: '没有要认的卡：不请求模型');
+    });
+
+    test('手动认人（记录页"认人"）：没有任务就马上排上；任务在退避就提前到现在（2026-12-12：原来点了没动静）', () async {
+      final a = await write('上午和小郝开会');
+      expect(await recognizeCardPeople(s, a), isTrue);
+      expect((await lastJob())['state'], 'queued');
+      await s.x("UPDATE processing_jobs SET state='retry_wait', last_error_class='unavailable', attempt=4, next_attempt_utc_ms=? WHERE kind='day_people'",
+          [clock.ms + 6 * 3600000]);
+      expect(await recognizeCardPeople(s, a), isTrue);
+      expect([(await jobs()).length, (await lastJob())['next_attempt_utc_ms']], [1, clock.ms]);
+      while (await runner.runNext() != null) {}
+      expect(await observed(a), isTrue);
     });
 
     test('从没失败过的卡也会排上（失败代际为空）；暂停的、删了的、没登记过的不认', () async {

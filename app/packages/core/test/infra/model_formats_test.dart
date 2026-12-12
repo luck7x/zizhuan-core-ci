@@ -155,6 +155,35 @@ void main() {
     }
   });
 
+  test('模型用不了（下线、名字不对）单独分类；别的上游错误仍是暂时不可用（2026-12-12）', () {
+    expect(classifyModelHttp(503, {'type': 'error', 'error': {'message': '没有可用提供商支持模型 claude-haiku-4-5-20251001 的同步请求', 'type': 'overloaded_error'}}),
+        ProviderErrorKind.modelUnavailable);
+    expect(classifyModelHttp(200, {'error': {'message': '当前分组 default 下对于模型 x 无可用渠道'}}), ProviderErrorKind.modelUnavailable);
+    expect(classifyModelHttp(404, {'error': {'message': 'The model `gpt-x` does not exist or you do not have access to it.'}}), ProviderErrorKind.modelUnavailable);
+    expect(classifyChat(200, {'error': {'message': 'model_not_found'}}), ProviderErrorKind.modelUnavailable);
+    expect(classifyModelHttp(200, {'type': 'error', 'error': {'message': 'standard text sync exhausted all local candidates', 'type': 'overloaded_error'}}),
+        ProviderErrorKind.unavailable);
+    expect(classifyModelHttp(503, {}), ProviderErrorKind.unavailable);
+  });
+
+  test('Messages 没遵守强制工具调用：文字里有 JSON 就用；没有就马上重发一次，两次都没有算内容不完整（2026-12-13）', () async {
+    final model = modelOf(const ModelConfig(baseUrl: 'https://p.example/v1', format: ApiFormat.messages, model: 'm'));
+    HttpOutcome reply(List<Map> content) => HttpOutcome(200, {'stop_reason': 'end_turn', 'content': content}, Duration.zero);
+    final thinking = {'type': 'thinking', 'thinking': '想一想'};
+    http.script.add(reply([thinking, {'type': 'text', 'text': '结果如下：```json\n{"ok": true}\n```'}]));
+    var r = await model.request(messages());
+    expect([r.error, r.raw], [isNull, {'ok': true}]);
+    expect(http.calls, hasLength(1));
+    http.script.addAll([reply([thinking, {'type': 'text', 'text': '我来看看这张卡。'}]), reply([thinking, {'type': 'tool_use', 'name': 'submit_extraction', 'input': {'ok': 2}}])]);
+    r = await model.requestWithFallback(messages());
+    expect([r.error, r.raw], [isNull, {'ok': 2}]);
+    expect(http.calls, hasLength(3));
+    http.script.addAll([reply([{'type': 'text', 'text': '没有'}]), reply([{'type': 'text', 'text': '还是没有'}])]);
+    r = await model.request(messages());
+    expect([r.error, r.raw], [ProviderErrorKind.badResponse, isNull]);
+    expect(http.calls, hasLength(5), reason: '只重发一次');
+  });
+
   test('认证错误直接返回，不发送降级请求', () async {
     for (final format in [ApiFormat.chat, ApiFormat.responses]) {
       final model = modelOf(ModelConfig(baseUrl: 'https://provider.example/v1', format: format, model: 'gpt-oss-120b-medium'));

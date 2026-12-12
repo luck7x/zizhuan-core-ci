@@ -10,6 +10,9 @@ import 'model_config.dart';
 typedef ModelReply = ({ProviderErrorKind? error, Object? raw});
 
 const _tool = 'submit_extraction';
+
+/// Messages 格式这次没拿到工具调用、文字里也没有 JSON（[ModelCall] 内部用，不会交给调用方）。
+const _noToolUse = Object();
 Map<String, String> _headers(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages
     ? {'x-api-key': key, 'anthropic-version': '2023-06-01'} : const {};
 String _bearer(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages ? '' : key;
@@ -39,13 +42,21 @@ class ModelCall {
   /// 只发一次：不做结构化参数被拒时的降级，返修与重试由调用方自己控制（全天整理用）。
   Future<ModelReply> request(List<Map<String, Object?>> messages) {
     final (path, body) = _body(messages);
-    return _send(path, body);
+    return _sendStructured(path, body);
+  }
+
+  /// 有的中转渠道不一定遵守强制工具调用（2026-12-13 实测：一个渠道 16 次里 6 次只回 thinking + 文字）：
+  /// Messages 格式没拿到结构化结果时马上再发一次；第二次还没有，按"内容不完整"交给调用方（它们自己返修、退避）。
+  Future<ModelReply> _sendStructured(String path, Map<String, Object?> body) async {
+    var r = await _send(path, body);
+    if (identical(r.raw, _noToolUse)) r = await _send(path, body);
+    return identical(r.raw, _noToolUse) ? (error: ProviderErrorKind.badResponse, raw: null) : r;
   }
 
   /// 结构化参数被拒（unavailable / badRequest）时，去掉结构化参数、把 schema 写进提示词再发一次；不递归。
   Future<ModelReply> requestWithFallback(List<Map<String, Object?>> messages) async {
     final (path, body) = _body(messages);
-    final reply = await _send(path, body);
+    final reply = await _sendStructured(path, body);
     if (cfg.format == ApiFormat.messages || !const {ProviderErrorKind.unavailable, ProviderErrorKind.badRequest}.contains(reply.error)) return reply;
     final fallback = Map<String, Object?>.from(body);
     final fallbackPrompt = '$systemPrompt\n\nJSON Schema:\n${jsonEncode(jsonSchema)}\n只输出一个符合该 schema 的 JSON 对象，不要其它文字。';
@@ -99,10 +110,19 @@ class ModelCall {
           return (error: null, raw: _jsonObject(out.toString()));
         case ApiFormat.messages:
           if (data['stop_reason'] == 'max_tokens') return (error: ProviderErrorKind.badResponse, raw: null);
+          final text = StringBuffer();
           for (final part in data['content'] as List) {
             if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: part['input']);
+            if (part['type'] == 'text' && part['text'] is String) text.write(part['text']);
           }
-          return (error: ProviderErrorKind.badResponse, raw: null);
+          // 没遵守强制工具调用：文字里有 JSON 对象就用它（照样经调用方的 schema 与业务校验），没有就让 [_sendStructured] 重发
+          Object? fromText;
+          try {
+            fromText = _jsonObject(text.toString());
+          } on FormatException {
+            fromText = null;
+          }
+          return fromText is Map ? (error: null, raw: fromText) : (error: ProviderErrorKind.badResponse, raw: _noToolUse);
       }
     } on FormatException {
       return (error: ProviderErrorKind.badResponse, raw: null);

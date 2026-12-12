@@ -6,7 +6,7 @@ import '../../base/src/day_due.dart';
 import '../../cards/src/day_cards.dart';
 import '../../infra/src/db/store.dart';
 import '../../infra/src/jobs/job_queue.dart';
-import '../../people/src/pipeline/day_people_jobs.dart' show startDayPeople;
+import '../../people/src/pipeline/day_people_jobs.dart' show activeDayPeopleJob, startDayPeople;
 
 const dayDirtyPrefix = 'day_dirty:';
 const dayCheckpointHours = [12, 17, 23];
@@ -31,6 +31,9 @@ bool dayTimeDue(int lastChangedMs, int nowMs, List<int> checkpointsMs) =>
 /// 没有认人任务就先排上，判断和排队在调用方的同一个事务里。"现在整理"也一样会等。
 /// 起点按"日期 + 内容"记一次：重启、重排、反复点都不重新计时；内容变了才重新开始。
 Future<int?> waitForDayPeople(Store s, String date, String hash) async {
+  // 认人正在出错重试（服务不可用、模型用不了……）：不等它，先整理，人物可能不全（2026-12-12：原来会干等到 2 小时）
+  final people = await activeDayPeopleJob(s, date);
+  if (people != null && people['state'] == 'retry_wait' && !const {null, 'quota'}.contains(people['last_error_class'])) return null;
   if (!await startDayPeople(s, date)) return null;
   await s.x(
     'INSERT INTO day_summary_waits (logical_date, source_hash, since_utc_ms) VALUES (?1, ?2, ?3) ON CONFLICT(logical_date) DO UPDATE '
