@@ -272,6 +272,24 @@ void main() {
     expect(fake.calls, hasLength(1));
   });
 
+  test('保存识别服务（resume，2026-12-12）：退避中的整理马上再试；因服务出错放弃的整理改成取消，按正常规则重新排上', () async {
+    await write('上午去医院。');
+    at(12);
+    fake.script.add((_, _) => const DaySummaryOutcome(error: ProviderErrorKind.modelUnavailable));
+    await drain();
+    expect((await s.q("SELECT state, last_error_class FROM processing_jobs WHERE kind='day_summary'")).single,
+        {'state': 'retry_wait', 'last_error_class': 'modelUnavailable'});
+    await resumeModelService(s);
+    expect((await s.q("SELECT next_attempt_utc_ms FROM processing_jobs WHERE kind='day_summary'")).single['next_attempt_utc_ms'], clock.ms);
+    await s.x("UPDATE processing_jobs SET state='dead', next_attempt_utc_ms=NULL WHERE kind='day_summary'"); // 退避用完
+    await drain();
+    expect(fake.calls, hasLength(1), reason: '同一份内容放弃过，不再自动排');
+    await resumeModelService(s);
+    expect((await summaryJobs()).single, containsPair('state', 'cancelled'));
+    await drain();
+    expect([fake.calls, await summary()], [hasLength(2), isNotNull]);
+  });
+
   group('先等认人再整理', () {
     Future<Map<String, Object?>> job() async =>
         (await s.q("SELECT state, last_error_class, next_attempt_utc_ms, attempt FROM processing_jobs WHERE kind='day_summary' ORDER BY rowid DESC LIMIT 1")).single;
@@ -296,6 +314,17 @@ void main() {
       expect([for (final p in fake.calls.single.people) p.name], ['小郝']);
       expect([fake.calls.single.recognizing, (await job())['state'], (await job())['attempt']], [0, 'done', before['attempt']]);
       expect([await waits(), await dirty()], [isEmpty, isFalse]);
+    });
+
+    test('认人在出错重试（服务不可用等）：不等它，直接整理，标出人物可能不全（2026-12-12）', () async {
+      await cmd.writeCard('上午和小郝去医院。');
+      at(12, 30);
+      expect(await runner.runNext(), JobRunResult.waiting);
+      await s.x("UPDATE processing_jobs SET state='retry_wait', last_error_class='unavailable', attempt=1, next_attempt_utc_ms=? WHERE kind='day_people'",
+          [clock.ms + 3600000]);
+      expect(await enqueueDaySummaries(s, manual: day), 1);
+      await drain();
+      expect([fake.calls.single.recognizing, (await job())['state']], [1, 'done']);
     });
 
     test('"现在整理"也等，反复点、重启都不重新计时；到截止时间照样整理，并标出人物可能不全', () async {

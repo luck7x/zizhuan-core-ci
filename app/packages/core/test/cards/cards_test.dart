@@ -67,7 +67,8 @@ void main() {
     expect([(await state(c))['paused'], (await state(c))['generation'], await enqueueDayPeople(s)], [1, 3, 0], reason: '改几个字不会把内容发出去');
     expect(await recognizeCardPeople(s, c), isTrue);
     expect([(await state(c))['paused'], (await state(c))['generation'], (await state(c))['requested_utc_ms']], [0, 4, 0]);
-    expect([await wanted(c), await enqueueDayPeople(s)], [[c], 1], reason: '手动的不等到期');
+    expect([await wanted(c), [for (final j in await s.q("SELECT state FROM processing_jobs WHERE kind='day_people'")) j['state']], await enqueueDayPeople(s)],
+        [[c], ['queued'], 0], reason: '手动的不等到期：马上排上（2026-12-12）');
   });
 
   test('手动认人：已删除、不存在的卡不行', () async {
@@ -176,7 +177,7 @@ void main() {
     final p = await pending(c);
     final confirmed = await peopleCommands(s).confirmPerson(p['id'] as String, const NewPerson(), generation: p['generation'] as int);
     await recognizeCardPeople(s, c);
-    expect(await enqueueDayPeople(s), 1); // 排好的批次也跟着卡片删除
+    expect((await s.q("SELECT 1 FROM processing_jobs WHERE kind='day_people' AND state='queued'")).length, 1); // 手动认人马上排上；排好的批次也跟着卡片删除
     await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('manual', '手建人物', 0, ?)", [s.now]);
     await s.x("INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms, origin_command_id) VALUES ('global', 'not_a_person', '其它写法', ?, ?)", [s.now, confirmed.commandId]);
     final people = await s.q('SELECT * FROM people ORDER BY id'), live = await card(c);
