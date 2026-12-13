@@ -164,6 +164,10 @@ void main() {
     expect(classifyModelHttp(200, {'type': 'error', 'error': {'message': 'standard text sync exhausted all local candidates', 'type': 'overloaded_error'}}),
         ProviderErrorKind.unavailable);
     expect(classifyModelHttp(503, {}), ProviderErrorKind.unavailable);
+    // 一时性的说法不算模型用不了；结构化的 model_not_found 直接算（2026-12-13）
+    expect(classifyModelHttp(503, {'error': {'message': '当前分组 default 下对于模型 x 无可用渠道，正在冷却，请稍后再试'}}), ProviderErrorKind.unavailable);
+    expect(classifyModelHttp(503, {'error': {'message': 'No available channel for model x, temporarily cooling down'}}), ProviderErrorKind.unavailable);
+    expect(classifyModelHttp(400, {'error': {'code': 'model_not_found', 'message': 'invalid model'}}), ProviderErrorKind.modelUnavailable);
   });
 
   test('Messages 没遵守强制工具调用：文字里有 JSON 就用；没有就马上重发一次，两次都没有算内容不完整（2026-12-13）', () async {

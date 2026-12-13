@@ -8,11 +8,15 @@ enum ProviderErrorKind { auth, paymentRequired, blockedUserAgent, rateLimited, u
 /// 服务返回的错误里说的是"这个模型用不了"：new-api / one-api 等中转、OpenAI、Anthropic 常见的几种说法。
 final _modelGone = RegExp(r'没有可用提供商支持模型|无可用渠道|model[ _-]?not[ _-]?found|model\b[^.]{0,80}does not exist|no available (channel|provider)', caseSensitive: false);
 
+/// 一时性的说法（"无可用渠道，正在冷却""稍后再试"）：不算模型用不了（晴耕雨读评审 R12 发现的误判，2026-12-13 跟改）。
+final _temporary = RegExp(r'冷却|稍后|暂时|cooldown|temporar|try again|retry', caseSensitive: false);
+
 bool _saysModelGone(Object? body) {
   if (body is! Map) return false;
   final e = body['error'];
+  if (e is Map && '${e['code'] ?? ''}'.contains('model_not_found')) return true;
   final m = e is Map ? e['message'] : e ?? body['message'];
-  return m is String && _modelGone.hasMatch(m);
+  return m is String && _modelGone.hasMatch(m) && !_temporary.hasMatch(m);
 }
 
 /// 共用 HTTP 状态和 JSON 外壳分类；成功时仍需检查各格式的结果字段。
