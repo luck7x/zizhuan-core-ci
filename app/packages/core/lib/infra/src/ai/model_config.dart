@@ -1,5 +1,9 @@
 enum ApiFormat { chat, responses, messages }
 
+/// 服务地址只在末尾斜杠不同的情况下视为相同；请求端点也会移除这些斜杠。
+bool sameModelServiceAddress(String a, String b) =>
+    a.trim().replaceAll(RegExp(r'/+$'), '') == b.trim().replaceAll(RegExp(r'/+$'), '');
+
 class ModelConfig {
   const ModelConfig({required this.baseUrl, required this.format, required this.model});
   /// 不内置任何模型服务（2026-12-07 用户定：安装包公开发布，地址、模型、密钥都由用户自己填）。没填好之前不发请求。
