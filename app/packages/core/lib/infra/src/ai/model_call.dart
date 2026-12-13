@@ -159,6 +159,21 @@ class ModelServiceException implements Exception {
 }
 
 /// 设置页“测试连接”：只取模型列表，不发抽取请求。失败通过 kind 交给界面提示。
+/// 设置页"测试连接"（用户 2026-12-13：模型有回复才算没问题，光能拉到模型列表不算）：
+/// 用和后台任务一样的结构化调用（同样的地址、格式、工具调用 / json_schema）让模型交一个小 JSON，交对了才算通过。
+Future<({ProviderErrorKind? error, Duration took})> testModel(ModelHttp http, ModelConfig cfg, String key) async {
+  final sw = Stopwatch()..start();
+  final r = await ModelCall(http, cfg,
+      key: key,
+      systemPrompt: '这是连接测试。按要求提交结果：ok 填 true。',
+      jsonSchema: const {'type': 'object', 'properties': {'ok': {'type': 'boolean'}}, 'required': ['ok'], 'additionalProperties': false},
+      schemaName: 'connection_test',
+      maxTokens: 1024, // 带思考的模型先想一会儿，太小会被截断
+      timeout: const Duration(seconds: 60)).request([{'role': 'user', 'content': '连接测试：请提交 ok = true。'}]);
+  final answered = r.error == null && r.raw is Map && (r.raw as Map)['ok'] == true;
+  return (error: r.error ?? (answered ? null : ProviderErrorKind.badResponse), took: sw.elapsed);
+}
+
 Future<List<String>> listModels(ModelHttp http, ModelConfig cfg, String key) async {
   final HttpOutcome r;
   try {
