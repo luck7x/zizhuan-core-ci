@@ -184,6 +184,27 @@ void main() {
     expect(http.calls, hasLength(5), reason: '只重发一次');
   });
 
+  test('测试连接要模型真的回复：交对了才算通过；没回、用不了、交错了都说清楚（2026-12-13）', () async {
+    for (final format in ApiFormat.values) {
+      http.calls.clear();
+      http.outcome = HttpOutcome(200, switch (format) {
+        ApiFormat.chat => {'choices': [{'message': {'content': '{"ok":true}'}, 'finish_reason': 'stop'}]},
+        ApiFormat.responses => {'status': 'completed', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': '{"ok":true}'}]}]},
+        ApiFormat.messages => {'stop_reason': 'tool_use', 'content': [{'type': 'thinking', 'thinking': '…'}, {'type': 'tool_use', 'name': 'submit_extraction', 'input': {'ok': true}}]},
+      }, Duration.zero);
+      final cfg = ModelConfig(baseUrl: 'https://p.example/v1', format: format, model: 'm');
+      expect((await testModel(http, cfg, 'k')).error, isNull, reason: format.name);
+      expect(http.calls.single.method, 'POST', reason: '真的发了一次模型请求，不是只拉列表');
+    }
+    const cfg = ModelConfig(baseUrl: 'https://p.example/v1', format: ApiFormat.messages, model: 'old');
+    http.outcome = HttpOutcome(503, {'type': 'error', 'error': {'message': '没有可用提供商支持模型 old 的同步请求', 'type': 'overloaded_error'}}, Duration.zero);
+    expect((await testModel(http, cfg, 'k')).error, ProviderErrorKind.modelUnavailable);
+    http.outcome = HttpOutcome(200, {'stop_reason': 'tool_use', 'content': [{'type': 'tool_use', 'name': 'submit_extraction', 'input': {'ok': false}}]}, Duration.zero);
+    expect((await testModel(http, cfg, 'k')).error, ProviderErrorKind.badResponse, reason: '交错了不算通过');
+    http.outcome = HttpOutcome(401, {'error': 'bad key'}, Duration.zero);
+    expect((await testModel(http, cfg, 'k')).error, ProviderErrorKind.auth);
+  });
+
   test('认证错误直接返回，不发送降级请求', () async {
     for (final format in [ApiFormat.chat, ApiFormat.responses]) {
       final model = modelOf(ModelConfig(baseUrl: 'https://provider.example/v1', format: format, model: 'gpt-oss-120b-medium'));
