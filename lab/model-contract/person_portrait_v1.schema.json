@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "tags", "findings", "network", "gaps", "questions"],
+  "properties": {
+    "summary": {"type": "string", "description": "4–8 句综合分析"},
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "layer", "cards"],
+        "properties": {
+          "text": {"type": "string", "description": "2–8 个字"},
+          "layer": {"type": "string", "enum": ["L1_fact", "L2_relation", "L3_trait", "L4_motive", "L5_style", "L6_rhythm", "L7_speculation", "network"]},
+          "cards": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["layer", "dimension", "statement", "framework", "cards"],
+        "properties": {
+          "layer": {"type": "string", "enum": ["L1_fact", "L2_relation", "L3_trait", "L4_motive", "L5_style", "L6_rhythm", "L7_speculation", "network"]},
+          "dimension": {"type": "string", "enum": [
+            "role", "work_study", "family", "place", "important_date",
+            "tie_strength", "reciprocity", "conflict_repair", "last_contact",
+            "extraversion", "agreeableness", "conscientiousness", "openness", "emotional_stability",
+            "values", "need_autonomy", "need_competence", "need_relatedness",
+            "dominance", "warmth", "conflict_mode", "giving_taking",
+            "routine", "periodicity",
+            "network_position", "other"
+          ]},
+          "statement": {"type": "string", "description": "具体、带事例的分析与判断"},
+          "framework": {"type": "string", "enum": ["role", "tie_strength", "social_exchange", "big_five", "schwartz_values", "sdt_needs", "interpersonal_circumplex", "conflict_mode", "habit", "network", "none"]},
+          "cards": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "network": {"type": "string", "description": "TA 在你关系网里的位置与作用"},
+    "gaps": {"type": "array", "items": {"type": "string"}},
+    "questions": {"type": "array", "items": {"type": "string"}}
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["edges"],
+  "properties": {
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["a", "b", "type", "label", "polarity", "directed", "card", "quote"],
+        "properties": {
+          "a": {"type": "string", "description": "人物编号，如 P1"},
+          "b": {"type": "string", "description": "人物编号，与 a 不同"},
+          "type": {"type": "string", "enum": ["stated_relation", "interaction", "referral"]},
+          "label": {"type": "string", "description": "2–8 个字的关系词或互动，如 女朋友、表妹、带教、一起打球、吵架、劝和"},
+          "polarity": {"type": "string", "enum": ["positive", "neutral", "negative"]},
+          "directed": {"type": "boolean", "description": "true 表示 a 对 b"},
+          "card": {"type": "string", "description": "依据的卡片编号"},
+          "quote": {"type": "string", "description": "原文片段，30 字以内"}
+        }
+      }
+    }
+  }
+}

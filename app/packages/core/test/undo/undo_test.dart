@@ -117,8 +117,13 @@ void main() {
       await addPerson(personId);
       return id;
     });
+    // AI 的画像与划掉的结论是派生数据（v22）：不算"被用过"，随人物一起删
+    await s.x("INSERT INTO person_portraits (person_id, portrait_json, source_hash, card_ids_json, generated_utc_ms, model, prompt_version) "
+        "VALUES (?, '{}', 'h', '[]', 1, 'm', 'v')", [personId]);
+    await s.x("INSERT INTO portrait_revocations (id, person_id, text, created_utc_ms) VALUES ('rv', ?, '不对', 1)", [personId]);
     await undo.undo(commandId);
     expect(await s.q('SELECT id FROM people WHERE id=?', [personId]), isEmpty);
+    expect(await s.q('SELECT 1 FROM person_portraits UNION ALL SELECT 1 FROM portrait_revocations'), isEmpty);
     expect((await s.q('SELECT undone_utc_ms FROM command_log WHERE id=?', [commandId])).single['undone_utc_ms'], s.now);
   });
 

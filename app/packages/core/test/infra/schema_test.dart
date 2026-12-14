@@ -32,7 +32,7 @@ void main() {
   var currentSql = schemaSql
       .replaceFirst(
         "'suggest_threads','purge'",
-        "'suggest_threads','purge','person_info','resolve_people','day_thoughts','day_people','caption_images','day_events'",
+        "'suggest_threads','purge','person_info','resolve_people','day_thoughts','day_people','caption_images','day_events','day_relations','person_portrait'",
       )
       .replaceFirst(RegExp(r'CREATE TABLE embeddings \([\s\S]*?\);\s*'), '')
       .replaceFirst('  centroid BLOB,\n', '')
@@ -77,6 +77,7 @@ void main() {
   final cardPeopleSourceSql = File('lib/people/src/db/card_people_source.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '')
       .replaceAll(RegExp(r'\)\s+AS\s+\w+;'), ');'); // v14：认人来源（去掉 drift 的行类名语法）
   final avatarsSql = File('lib/people/src/db/avatars.drift').readAsStringSync(); // v20：头像
+  final networkSql = File('lib/people/src/db/person_network.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), ''); // v22：关系网与画像
   final imagesSql = File('lib/cards/src/db/card_images.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), ''); // v19：卡片图片
   final daySql = File('lib/day/src/db/day_scenes.drift').readAsStringSync().replaceAll(RegExp(r"import '[^']*schema\.drift';"), '')
       .replaceAll(RegExp(r'\)\s+AS\s+\w+;'), ');'); // v10：全天整理 v2 条目（去掉 drift 的行类名语法）
@@ -109,9 +110,10 @@ void main() {
     raw.execute(daySql);
     raw.execute(imagesSql);
     raw.execute(avatarsSql);
+    raw.execute(networkSql);
     final viaRaw = _byName(raw.select(_master));
     raw.close();
-    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(52)); // v21：删想法五张、时间块两张，加 event_days；v20：头像；v19：图片四张；v18：删逐卡识别 14 张；v17：回顾批次；v16：我的看法两张；v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张；v14：认人来源与批次五张、整理等待一张
+    expect(viaDrift.keys.where((k) => k.startsWith('table:')), hasLength(56)); // v22：关系网与画像四张；v21：删想法五张、时间块两张，加 event_days；v20：头像；v19：图片四张；v18：删逐卡识别 14 张；v17：回顾批次；v16：我的看法两张；v7：card_person_overrides；v8：card_people；v9：删 mentions / mention_spans；v10：day_* 五张；v11：大事两张；v13：删事件线六张；v14：认人来源与批次五张、整理等待一张
     expect(viaDrift.keys.toSet(), viaRaw.keys.toSet());
     final diffs = [
       for (final k in viaRaw.keys)

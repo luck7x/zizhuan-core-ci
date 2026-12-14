@@ -1,5 +1,5 @@
 // 一个数据库实例的装配（architecture §2.5 第 4、5 条）：开库步骤、提交前钩子、卡片协作者的固定顺序。App 与测试用同一个装配，不靠全局隐式登记。
-// 顺序：人物（要不要认人、纠正的锚点、恢复时重建）→ 全天整理（标记待整理）→ 大事（标记要重新挂大事）。
+// 顺序：人物（要不要认人、纠正的锚点、恢复时重建）→ 全天整理（标记待整理）→ 大事（标记要重新挂大事）→ 人际关系（标记要重新抽关系）。
 import 'package:drift/drift.dart' show QueryExecutor;
 
 import '../base/src/clock.dart';
@@ -18,10 +18,16 @@ import '../search/src/search_index_store.dart';
 import '../people/src/commands/people.dart';
 import '../people/src/commands/person_corrections.dart';
 import '../people/src/ai/day_people_model.dart';
+import '../people/src/ai/person_network_model.dart';
+import '../people/src/network/relation_card_collaborator.dart';
+import '../people/src/network/relations_jobs.dart' show dayRelationsKind, markRelationDayDirty;
+import '../people/src/network/relations_runner.dart';
 import '../people/src/people_card_collaborator.dart';
 import '../people/src/pipeline/day_people_jobs.dart' show dayPeopleKind;
 import '../people/src/pipeline/day_people_runner.dart';
 import '../people/src/pipeline/group_suggestions.dart' show SharedMoments;
+import '../people/src/portrait/portrait_jobs.dart' show personPortraitKind;
+import '../people/src/portrait/portrait_runner.dart';
 import '../people/src/projection/card_people_source.dart' show clearServiceFailures;
 import '../time/src/event_card_collaborator.dart';
 import '../time/src/jobs/day_events_jobs.dart' show dayEventsKind, markEventDayDirty;
@@ -34,7 +40,7 @@ Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
     db.transaction(() => ensureSearchIndex(db, forceRebuild: hadUpgrade));
 
 /// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
-const modelServiceKinds = ['person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind];
+const modelServiceKinds = ['person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind, dayRelationsKind, personPortraitKind];
 
 /// 恢复识别服务（保存识别服务设置、充值后"继续"）：去掉暂停标记，唤醒等凭据的任务；因服务错误停下的认人重新排（认人失败满 3 次的不动）。
 /// 另外（2026-12-12）：退避中的模型任务马上再试；因服务出错收场（dead）的整理、挂大事、图片说明、人物资料改成取消，
@@ -51,7 +57,7 @@ Store assembledStore(AppDb db, Clock clock, {IdGen? newId}) =>
     Store(db, clock, newId: newId, beforeCommit: [refreshSearchIndex]);
 
 List<CardCollaborator> cardCollaborators(Store s) =>
-    [PeopleCardCollaborator(s), DayCardCollaborator(s), EventCardCollaborator(s)];
+    [PeopleCardCollaborator(s), DayCardCollaborator(s), EventCardCollaborator(s), RelationCardCollaborator(s)];
 
 /// 装配好的卡片命令。
 CardCommands cardCommands(Store s) => CardCommands(s, collaborators: cardCollaborators(s));
@@ -63,8 +69,20 @@ Future<List<String>> groupCardTitles(Store s, Set<String> cardIds) async =>
 /// 分组建议的证据：全天整理里一起参与的时间线条目（people 不直接依赖 day）。
 const SharedMoments groupMoments = readSharedScenes;
 
-/// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理。
-DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) => DayPeopleRunner(s, model, onSettled: dayPeopleSettled);
+/// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理，并标记那一天要重新抽人际关系（认出的人可能变了）。
+DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) => DayPeopleRunner(s, model, onSettled: _peopleSettled);
+
+Future<void> _peopleSettled(Store s, String date) async {
+  await dayPeopleSettled(s, date);
+  await markRelationDayDirty(s, date);
+}
+
+/// 按天抽人际关系的执行者（模型 = 识别模型）。
+DayRelationsRunner dayRelationsRunner(Store s, StructuredTaskModel? model) => DayRelationsRunner(s, model);
+
+/// AI 人物画像的执行者（模型 = 设置里的"画像模型"，没填用识别模型）。
+PersonPortraitRunner personPortraitRunner(Store s, StructuredTaskModel? model, {required String tzName}) =>
+    PersonPortraitRunner(s, model, tzName: tzName);
 
 /// 看图任务：说明写好后，用到这些图的卡片那一天的全天整理、挂大事任务标待重跑（说明进了输入与指纹），卡片重新进搜索（card-images-plan §4）。
 ImageCaptionRunner imageCaptionRunner(Store s, ImageCaptionModel? model) => ImageCaptionRunner(s, model, onCaptioned: _captioned);

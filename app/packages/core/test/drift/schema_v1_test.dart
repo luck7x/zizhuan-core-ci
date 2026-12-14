@@ -62,6 +62,8 @@ void main() {
             .replaceFirst(RegExp(r",\s*'day_thoughts'"), '') // v6：想法任务
             .replaceFirst(RegExp(r",\s*'day_people'"), '') // v14：按天认人
             .replaceFirst(RegExp(r",\s*'day_events'"), '') // v21：挂大事任务（从想法任务拆出）
+            .replaceFirst(RegExp(r",\s*'day_relations'"), '') // v22：人际关系与画像
+            .replaceFirst(RegExp(r",\s*'person_portrait'"), '')
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
         for (final name in [
           'table:person_resolution_suggestions',
@@ -125,6 +127,14 @@ void main() {
           'table:image_captions',
           'table:draft_images',
           'table:avatars', // v20：头像
+          'table:ai_relations', // v22：人际关系网与 AI 画像
+          'index:ai_relations_date',
+          'index:ai_relations_a',
+          'index:ai_relations_b',
+          'table:relation_days',
+          'table:person_portraits',
+          'table:portrait_revocations',
+          'index:portrait_revocations_person',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }
