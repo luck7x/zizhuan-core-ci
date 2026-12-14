@@ -26,6 +26,7 @@ import 'generated/schema_v12.dart' as v12;
 import 'generated/schema_v13.dart' as v13;
 import 'generated/schema_v14.dart' as v14;
 import 'generated/schema_v20.dart' as v20;
+import 'generated/schema_v21.dart' as v21;
 
 void main() {
   setUpAll(() {
@@ -754,6 +755,26 @@ void main() {
       expect(await q("SELECT name FROM sqlite_master WHERE name GLOB 'thought*' OR name GLOB 'time_*' OR name GLOB 'resurface*'"), isEmpty);
       await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
           "VALUES ('j3','day_events','2026-12-02','day_events:2026-12-02','queued',2)");
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v21 升级 v22：建出关系网与画像四张空表；任务种类可用 day_relations、person_portrait；旧任务与数据原样', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(21);
+    final old = v21.DatabaseAtV21(schema.newConnection());
+    await old.customStatement('INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) VALUES '
+        "('j1','day_events','2026-12-02','day_events:2026-12-02','queued',1)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 22);
+      Future<List<Map<String, Object?>>> q(String sql) async => [for (final r in await db.customSelect(sql).get()) r.data];
+      expect(await q('SELECT id, kind, state FROM processing_jobs'), [{'id': 'j1', 'kind': 'day_events', 'state': 'queued'}]);
+      for (final t in const ['ai_relations', 'relation_days', 'person_portraits', 'portrait_revocations']) {
+        expect(await q('SELECT * FROM $t'), isEmpty, reason: t);
+      }
+      await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
+          "VALUES ('j2','day_relations','2026-12-02','day_relations:2026-12-02','queued',2), ('j3','person_portrait','p','person_portrait:p','queued',2)");
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });

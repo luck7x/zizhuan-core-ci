@@ -27,6 +27,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../day/src/db/day_scenes.drift',
     '../../../cards/src/db/card_images.drift',
     '../../../people/src/db/avatars.drift',
+    '../../../people/src/db/person_network.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -40,7 +41,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 21;
+  static const currentSchemaVersion = 22;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -256,6 +257,18 @@ class AppDb extends _$AppDb {
       await m.alterTable(TableMigration(schema.processingJobs));
       await customStatement("DELETE FROM settings WHERE name IN ('day_thoughts_model', 'resurface_notify_on', 'resurface_notify_minute', "
           "'time_timer', 'time_category_max_min') OR name GLOB 'day_thoughts_requests:*'");
+    },
+    from21To22: (m, schema) async {
+      // 2026-12-14：人与人之间的关系网（AI 按天从卡片里抽）与 AI 人物画像；任务种类加 day_relations、person_portrait（CHECK 只加不减）。
+      await m.createTable(schema.aiRelations);
+      for (final i in [schema.aiRelationsDate, schema.aiRelationsA, schema.aiRelationsB]) {
+        await m.createIndex(i);
+      }
+      await m.createTable(schema.relationDays);
+      await m.createTable(schema.personPortraits);
+      await m.createTable(schema.portraitRevocations);
+      await m.createIndex(schema.portraitRevocationsPerson);
+      await m.alterTable(TableMigration(schema.processingJobs));
     },
   );
 }

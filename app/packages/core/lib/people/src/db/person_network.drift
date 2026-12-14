@@ -1,0 +1,54 @@
+-- v22（2026-12-14）：人与人之间的关系网（AI 从卡片里抽）与 AI 人物画像。都和用户自己建的关系、标签、分组、看法分开存，AI 不碰那些表。
+import '../../../infra/src/db/schema.drift';
+
+-- AI 从卡片里找到的人与人之间的边（明说的关系 / 一件事里的互动 / 转述与引荐）。按天抽：重抽某一天时整批替换那一天的。
+-- 两端存抽取时的人物 id；读时沿 merged_into 归到合并后的人。卡片删了（软删）读时不算；彻底删除随卡片级联删掉。
+CREATE TABLE ai_relations (
+  id TEXT PRIMARY KEY,
+  logical_date TEXT NOT NULL,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  a_person_id TEXT NOT NULL REFERENCES people(id),
+  b_person_id TEXT NOT NULL REFERENCES people(id),
+  type TEXT NOT NULL CHECK (type IN ('stated_relation', 'interaction', 'referral')),
+  label TEXT NOT NULL,
+  polarity TEXT NOT NULL CHECK (polarity IN ('positive', 'neutral', 'negative')),
+  directed INTEGER NOT NULL CHECK (directed IN (0, 1)),
+  quote TEXT NOT NULL,
+  revoked_utc_ms INTEGER,                              -- 用户点了"不对"：不再显示，重抽时也不再写回同一条
+  created_utc_ms INTEGER NOT NULL,
+  CHECK (a_person_id <> b_person_id)
+);
+CREATE INDEX ai_relations_date ON ai_relations(logical_date);
+CREATE INDEX ai_relations_a ON ai_relations(a_person_id);
+CREATE INDEX ai_relations_b ON ai_relations(b_person_id);
+
+-- 关系抽取的进度（照 event_days）：改动时刻与上次成功的输入指纹。
+CREATE TABLE relation_days (
+  logical_date TEXT PRIMARY KEY,
+  dirty_utc_ms INTEGER,
+  done_hash TEXT,
+  done_utc_ms INTEGER,
+  prompt_version TEXT,
+  model TEXT,
+  CHECK ((done_hash IS NULL) = (done_utc_ms IS NULL))
+);
+
+-- AI 人物画像：每人一份，整份重算（输入指纹变了才算）。portrait_json 是校验过的模型输出，卡片编号已换成卡片 id。
+CREATE TABLE person_portraits (
+  person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+  portrait_json TEXT NOT NULL,
+  source_hash TEXT NOT NULL,
+  card_ids_json TEXT NOT NULL,                          -- 这次分析用到的卡片 id
+  generated_utc_ms INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL
+);
+
+-- 用户在画像里划掉的结论（"不对"）：不再显示，下次分析时告诉模型这些不对。
+CREATE TABLE portrait_revocations (
+  id TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  text TEXT NOT NULL CHECK (length(text) > 0),
+  created_utc_ms INTEGER NOT NULL
+);
+CREATE INDEX portrait_revocations_person ON portrait_revocations(person_id);

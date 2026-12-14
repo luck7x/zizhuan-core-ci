@@ -39,7 +39,8 @@ CREATE TABLE person_group_members (
 CREATE UNIQUE INDEX person_group_members_active ON person_group_members(group_id, person_id) WHERE revoked_utc_ms IS NULL;
 CREATE INDEX person_group_members_person ON person_group_members(person_id) WHERE revoked_utc_ms IS NULL;
 
--- "我的看法"（ai-roles A9）：你自己给 TA 的标签和评语，只给你看，不进任何模型上下文（所以不放 person_fields）。
+-- "我的看法"（ai-roles A9）：你自己给 TA 的标签和评语，只给你看（所以不放 person_fields）；不进认人、资料等模型上下文，
+-- 只在 AI 人物画像里作为"用户自己的认识"只读参考（2026-12-14 用户定）。
 -- 改一次 = 作废旧行、新建一行（历史留着）；撤销走通用的命令日志。
 CREATE TABLE person_tags (
   id TEXT PRIMARY KEY,

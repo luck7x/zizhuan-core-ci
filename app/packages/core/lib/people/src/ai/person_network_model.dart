@@ -1,0 +1,58 @@
+// 人际关系抽取与 AI 人物画像的模型调用（2026-12-14）：通用结构化调用（infra/src/ai/model_call.dart 的 request，只发一次、不隐含降级；
+// Messages 格式没给工具调用时它会从文字取 JSON 或重发一次）。地址、接口格式、密钥沿用识别服务；模型名由装配注入
+// （关系用识别模型，画像用设置里的"画像模型"，没填就用识别模型）。返修与重试由执行者控制。
+import '../../../infra/src/ai/clients.dart';
+import '../../../infra/src/ai/model_call.dart';
+import '../../../infra/src/ai/model_config.dart';
+import 'person_network_assets.dart';
+
+/// 设置里的"画像模型"（JSON 字符串；空 = 用识别模型）。
+const portraitModelSetting = 'portrait_model';
+
+abstract interface class StructuredTaskModel {
+  bool get hasCredentials;
+  String get model;
+
+  /// [beforeRequest] 在每次真正发请求前调用（核对租约）；它抛异常时原样抛出、不发请求。
+  Future<ModelReply> request(List<Map<String, Object?>> messages, {required Future<void> Function() beforeRequest});
+}
+
+class ModelStructuredTask implements StructuredTaskModel {
+  ModelStructuredTask(this.http, this.cfg,
+      {required this.key, required this.model, required this.prompt, required this.schema, required this.schemaName, required this.maxTokens,
+      this.timeout = const Duration(seconds: 300)});
+  final ModelHttp http;
+  final ModelConfig cfg;
+  final String key, prompt, schemaName;
+  @override
+  final String model;
+  final Map<String, dynamic> schema;
+  final int maxTokens;
+  final Duration timeout;
+
+  @override
+  bool get hasCredentials => key.trim().isNotEmpty;
+
+  @override
+  Future<ModelReply> request(List<Map<String, Object?>> messages, {required Future<void> Function() beforeRequest}) => ModelCall(
+        http,
+        ModelConfig(baseUrl: cfg.baseUrl, format: cfg.format, model: model),
+        key: key,
+        systemPrompt: prompt,
+        jsonSchema: schema,
+        schemaName: schemaName,
+        beforeRequest: beforeRequest,
+        maxTokens: maxTokens,
+        reasoningEffort: null,
+        timeout: timeout,
+      ).request(messages);
+}
+
+/// 按天抽人与人之间的关系。
+ModelStructuredTask relationsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model}) => ModelStructuredTask(http, cfg,
+    key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 4096);
+
+/// 一个人的分层画像：输出长（实验里一人几千字），上限给足。
+ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model}) => ModelStructuredTask(http, cfg,
+    key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 16000,
+    timeout: const Duration(seconds: 420));
