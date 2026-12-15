@@ -1,0 +1,10 @@
+{"type": "object", "additionalProperties": false, "required": ["relation", "supported", "rejected", "user_conflict", "summary"], "properties": {
+  "relation": {"type": "object", "additionalProperties": false, "required": ["label", "category", "basis", "status", "confidence"], "properties": {
+    "label": {"type": "string"},
+    "category": {"type": "string", "enum": ["partner", "family", "friend", "roommate", "classmate", "lab", "colleague", "superior", "online", "acquaintance", "other", "none"]},
+    "basis": {"type": "string", "enum": ["stated", "user", "inferred"]},
+    "status": {"type": "string", "enum": ["current", "past", "unknown"]},
+    "confidence": {"type": "string", "enum": ["high", "medium", "low"]}}},
+  "supported": {"type": "array", "items": {"type": "string"}},
+  "rejected": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "reason"], "properties": {"id": {"type": "string"}, "reason": {"type": "string"}}}},
+  "user_conflict": {"type": "string"}, "summary": {"type": "string"}}}

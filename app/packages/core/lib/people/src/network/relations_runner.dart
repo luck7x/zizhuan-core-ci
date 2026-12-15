@@ -1,5 +1,6 @@
-// 按天抽人际关系的执行者（2026-12-14，流程照挂大事的执行者）：领取 → 读快照 → 请求（每次实际请求前核对租约）→ 校验 →
-// 结构不对时返修一次（预算持久化）→ 发布事务：重核租约与当天指纹，整批替换这一天 AI 抽的边（用户划掉的同一条不写回）、成功指纹、任务完成。
+// 按天抽关系证据的执行者（2026-12-14，流程照挂大事的执行者；v2 见 docs/person-knowledge-plan.md §3）：领取 → 读快照与人物档案 → 请求
+// （每次实际请求前核对租约）→ 校验 → 结构不对时返修一次（预算持久化）→ 发布事务：重核租约与当天指纹，整批替换这一天 AI 抽的证据
+// （用户划掉的同一条不写回；一端是"我"时换成 is_self 的人，没有就建）、成功指纹、任务完成。按对核对由它自己的任务看证据变了没有。
 // 用户 2026-12-14 定：不设每日上限，排队分批做。
 import 'dart:async';
 import 'dart:convert';
@@ -10,6 +11,7 @@ import '../../../infra/src/jobs/job_queue.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/person_network_assets.dart';
 import '../ai/person_network_model.dart';
+import '../knowledge/archive.dart';
 import 'relations_check.dart';
 import 'relations_input.dart';
 import 'relations_jobs.dart';
@@ -80,10 +82,11 @@ class DayRelationsRunner {
         return JobRunResult.values.byName(await queue.fail(job, error.name, permanent: error == ProviderErrorKind.badRequest));
       }
 
-      final user = {'role': 'user', 'content': input.userMessage()};
+      final archive = await readArchive(s, include: input.people);
+      final user = {'role': 'user', 'content': input.userMessage(archive)};
       var reply = await m.request([user], beforeRequest: before);
       if (await failed(reply.error) case final r?) return r;
-      var check = checkRelations(reply.raw, input);
+      var check = checkRelations(reply.raw, input, archive);
       if (check.structural.isNotEmpty) {
         if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
         Future<void> beforeRepair() async {
@@ -96,7 +99,7 @@ class DayRelationsRunner {
           {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'},
         ], beforeRequest: beforeRepair);
         if (await failed(reply.error) case final r?) return r;
-        check = checkRelations(reply.raw, input);
+        check = checkRelations(reply.raw, input, archive);
         if (check.structural.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
       return await _publish(job, input, check.links, m.model, valid);
@@ -123,14 +126,30 @@ class DayRelationsRunner {
           for (final r in await s.q('SELECT card_id, a_person_id, b_person_id, type, label FROM ai_relations WHERE logical_date=? AND revoked_utc_ms IS NOT NULL', [input.date]))
             keyOf(r['card_id'] as String, r['a_person_id'] as String, r['b_person_id'] as String, r['type'] as String, r['label'] as String),
         };
-        await s.x('DELETE FROM ai_relations WHERE logical_date=? AND revoked_utc_ms IS NULL', [input.date]);
+        // 内容完全相同的旧证据原样留下（id 不变，按对核对就不用重做），其余整批替换
+        String same(Object? card, Object? a, Object? b, Object? type, Object? category, Object? label, Object? polarity, Object? directed, Object? quote,
+                Object? resolve) =>
+            jsonEncode([card, a, b, type, category, label, polarity, directed, quote, resolve]);
+        final old = {
+          for (final r in await s.q('SELECT * FROM ai_relations WHERE logical_date=? AND revoked_utc_ms IS NULL', [input.date]))
+            same(r['card_id'], r['a_person_id'], r['b_person_id'], r['type'], r['category'], r['label'], r['polarity'], r['directed'], r['quote'], r['resolve']):
+                r['id'] as String,
+        };
+        final me = links.any((l) => l.a == meRef || l.b == meRef) ? await ensureSelfPerson(s) : '';
+        final keep = <String>{};
         for (final l in links) {
-          if (revoked.contains(keyOf(l.cardId, l.a, l.b, l.type, l.label))) continue;
+          final a = l.a == meRef ? me : l.a, b = l.b == meRef ? me : l.b;
+          if (revoked.contains(keyOf(l.cardId, a, b, l.type, l.label))) continue;
+          final kept = old[same(l.cardId, a, b, l.type, l.category, l.label, l.polarity, l.directed ? 1 : 0, l.quote, l.resolve)];
+          if (kept != null && keep.add(kept)) continue;
           await s.x(
-            'INSERT INTO ai_relations (id, logical_date, card_id, a_person_id, b_person_id, type, label, polarity, directed, quote, created_utc_ms) '
-            'VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-            [s.newId(), input.date, l.cardId, l.a, l.b, l.type, l.label, l.polarity, l.directed ? 1 : 0, l.quote, s.now],
+            'INSERT INTO ai_relations (id, logical_date, card_id, a_person_id, b_person_id, type, label, polarity, directed, quote, category, resolve, created_utc_ms) '
+            'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [s.newId(), input.date, l.cardId, a, b, l.type, l.label, l.polarity, l.directed ? 1 : 0, l.quote, l.category, l.resolve, s.now],
           );
+        }
+        for (final id in old.values) {
+          if (!keep.contains(id)) await s.x('DELETE FROM ai_relations WHERE id=?', [id]);
         }
         await s.x(
           'INSERT INTO relation_days (logical_date,dirty_utc_ms,done_hash,done_utc_ms,prompt_version,model) VALUES (?,NULL,?,?,?,?) '

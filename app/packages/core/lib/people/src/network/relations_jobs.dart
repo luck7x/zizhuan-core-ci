@@ -9,7 +9,7 @@ import 'relations_input.dart';
 
 const dayRelationsKind = 'day_relations';
 const _active = {'queued', 'running', 'retry_wait', 'waiting_dependency'};
-const emptyRelationsHash = 'empty'; // 这一天没有两人以上的卡片
+const emptyRelationsHash = 'empty'; // 这一天没有认出已知的人的卡片
 
 KindJobQueue dayRelationsQueue(Store s) => KindJobQueue(s, kind: dayRelationsKind);
 
@@ -19,7 +19,7 @@ Future<void> markRelationDayDirty(Store s, String date) => s.x(
       [date, s.now],
     );
 
-/// 这一天已经没有两人以上的卡片：删掉那一天 AI 抽的边（用户划掉的留着），记成"空"。
+/// 这一天已经没有认出已知的人的卡片：删掉那一天 AI 抽的证据（用户划掉的留着），记成"空"。
 Future<void> clearRelationDay(Store s, String date) async {
   final q = dayRelationsQueue(s);
   for (final j in await q.jobsFor(date)) {
@@ -64,11 +64,12 @@ Future<int> enqueueDayRelations(Store s) => s.tx(() async {
       return n;
     });
 
-/// 全面核对：有两人以上卡片、但指纹和上次成功不同的日期，以及以前抽过、现在已经没有两人以上卡片的日期，都标改动。返回标了几天。
+/// 全面核对：有认出已知的人的卡片、但指纹和上次成功不同的日期，以及以前抽过、现在已经没有这种卡片的日期，都标改动。返回标了几天。
+/// 提示词版本进了指纹，升级后所有日期都会重抽。
 Future<int> catchUpRelationDays(Store s) => s.tx(() async {
       final done = {for (final r in await s.q('SELECT logical_date, done_hash FROM relation_days')) r['logical_date'] as String: r['done_hash'] as String?};
       final dates = {
-        for (final r in await s.q('SELECT c.record_date FROM $currentPeopleSql WHERE m.person_id IS NOT NULL GROUP BY m.card_id HAVING COUNT(DISTINCT m.person_id) >= 2'))
+        for (final r in await s.q('SELECT DISTINCT c.record_date FROM $currentPeopleSql WHERE m.person_id IS NOT NULL'))
           r['record_date'] as String,
         for (final MapEntry(:key, :value) in done.entries) if (value != null && value != emptyRelationsHash) key,
       };

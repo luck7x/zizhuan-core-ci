@@ -1,0 +1,8 @@
+{"type": "object", "additionalProperties": false, "required": ["evidence"], "properties": {"evidence": {"type": "array", "items": {
+  "type": "object", "additionalProperties": false, "required": ["card", "a", "b", "kind", "category", "label", "directed", "polarity", "quote", "resolve"], "properties": {
+    "card": {"type": "string"}, "a": {"type": "string"}, "b": {"type": "string"},
+    "kind": {"type": "string", "enum": ["stated", "interaction", "referral"]},
+    "category": {"type": "string", "enum": ["partner", "family", "friend", "roommate", "classmate", "lab", "colleague", "superior", "online", "acquaintance", "other", "none"]},
+    "label": {"type": "string"}, "directed": {"type": "boolean"},
+    "polarity": {"type": "string", "enum": ["positive", "neutral", "negative"]},
+    "quote": {"type": "string"}, "resolve": {"type": "string"}}}}}}

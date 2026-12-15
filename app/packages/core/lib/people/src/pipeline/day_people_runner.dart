@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../../base/src/logical_day.dart' show utcMsToWall;
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
@@ -11,6 +12,7 @@ import '../../../infra/src/jobs/request_quota.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/day_people_model.dart';
 import '../domain/day_people_check.dart';
+import '../knowledge/archive.dart';
 import '../projection/card_people_rebuild.dart';
 import '../projection/card_people_source.dart';
 import 'day_people_jobs.dart';
@@ -26,7 +28,7 @@ class _Lost implements Exception {}
 
 class _Quota implements Exception {}
 
-typedef _Item = ({String card, int revision, int generation, String text});
+typedef _Item = ({String card, int revision, int generation, String text, String time});
 
 class DayPeopleRunner {
   DayPeopleRunner(this.s, this.model, {this.rebuild = _rebuild, this.onSettled, this.renewEvery = const Duration(seconds: 20)})
@@ -138,11 +140,15 @@ class DayPeopleRunner {
         return retry(error.name, permanent: error == ProviderErrorKind.badRequest);
       }
 
+      // 输入：人物档案（docs/person-knowledge-plan.md §1）+ 日期 + 每张卡的时间和原文；档案编号 → 人物 id 用来把 known 记成提示
+      final archive = await readArchive(s);
+      final persons = {for (final p in archive.people) p.key: p.id};
       final ids = [for (var i = 1; i <= items.length; i++) 'c$i'];
-      final user = {'role': 'user', 'content': [for (final (i, x) in items.indexed) '[${ids[i]}] ${x.text}'].join('\n\n')};
+      final cards = [for (final (i, x) in items.indexed) '[${ids[i]}] ${x.time}\n${x.text}'].join('\n\n');
+      final user = {'role': 'user', 'content': '${archive.text}\n\n日期：$date\n卡片：\n$cards'};
       final reply = await m.request([user], beforeRequest: reserve);
       if (await failed(reply.error) case final r?) return r;
-      var check = checkDayPeople(reply.raw, ids);
+      var check = checkDayPeople(reply.raw, ids, persons: persons);
       if ((check.fatal.isNotEmpty || check.missing.isNotEmpty) && job['repair_used'] != 1) {
         final errors = [...check.fatal, for (final id in check.missing) '缺少 $id'];
         try {
@@ -153,7 +159,7 @@ class DayPeopleRunner {
           ], beforeRequest: () => reserve(repair: true));
           if (again.error != null && check.fatal.isNotEmpty) return (await failed(again.error))!;
           if (again.error == null) {
-            final second = checkDayPeople(again.raw, ids);
+            final second = checkDayPeople(again.raw, ids, persons: persons);
             // 两次里取能用、缺得少的；返修后反而整份不合格时，用第一次只是缺卡的结果
             if (second.fatal.isEmpty ? check.fatal.isNotEmpty || second.missing.length <= check.missing.length : check.fatal.isNotEmpty) check = second;
           }
@@ -197,12 +203,18 @@ class DayPeopleRunner {
   /// 批次里的这张卡现在还有效（没删、没换日子、版本与代际没变、没暂停、还没满足）就返回它，否则返回 null。
   Future<_Item?> _current(Row b, String date) async {
     final rows = await s.q(
-      'SELECT c.content FROM cards c JOIN card_people_state st ON st.card_id = c.id '
+      'SELECT c.content, c.input_tz, c.input_utc_ms FROM cards c JOIN card_people_state st ON st.card_id = c.id '
       'WHERE c.id=? AND c.record_date=? AND c.revision=? AND st.generation=? AND $peopleWantedSql',
       [b['card_id'], date, b['card_revision'], b['generation']],
     );
-    return rows.isEmpty
-        ? null
-        : (card: b['card_id'] as String, revision: b['card_revision'] as int, generation: b['generation'] as int, text: rows.single['content'] as String);
+    if (rows.isEmpty) return null;
+    final r = rows.single, w = utcMsToWall(r['input_tz'] as String, r['input_utc_ms'] as int);
+    return (
+      card: b['card_id'] as String,
+      revision: b['card_revision'] as int,
+      generation: b['generation'] as int,
+      text: r['content'] as String,
+      time: '${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}',
+    );
   }
 }

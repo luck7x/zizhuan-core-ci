@@ -70,7 +70,9 @@ const changedTables = {
 Future<Map<String, Object?>> upgradedTables(Store s, Map sample) async {
   final old = {for (final r in ((sample['tables'] as Map)['user_relations'] as List).cast<Map>()) r['relation_key']};
   return {
-    for (final (table, order) in _sourceTables) table: [for (final r in await s.q('SELECT * FROM $table ORDER BY $order')) _sorted(r)],
+    // v23 起 card_person_refs 多了 hint_person_id（模型对到的档案里的人）：旧卡转换不填，样本定稿时还没有这一列
+    for (final (table, order) in _sourceTables)
+      table: [for (final r in await s.q('SELECT * FROM $table ORDER BY $order')) _sorted(table == 'card_person_refs' ? ({...r}..remove('hint_person_id')) : r)],
     'segment_local': [for (final r in await s.q('SELECT id FROM card_person_overrides WHERE segment_local=1 ORDER BY id')) r['id']],
     'relations': [
       for (final r in await s.q('SELECT * FROM user_relations ORDER BY rowid'))

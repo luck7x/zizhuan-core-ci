@@ -31,6 +31,7 @@ CREATE TABLE card_person_refs (
   surface TEXT NOT NULL,
   descriptor TEXT NOT NULL,
   alias_norm TEXT NOT NULL,                                        -- 撤销别名 / 拒绝规则时找相关卡
+  hint_person_id TEXT,                                             -- v23：认人时模型判断它指档案里的哪个人（别名对不上时用；不设外键，读时核对）
   PRIMARY KEY (card_id, ordinal)
 ) AS CardPersonRefRow; -- 行类另取名：people 已有同名的 CardPersonRef
 CREATE INDEX card_person_refs_alias ON card_person_refs (alias_norm);

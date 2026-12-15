@@ -1,9 +1,12 @@
 // AI 人物画像的读取与"不对"（2026-12-14）：画像页要的内容（画像、划掉的、任务状态）、依据卡片；
-// 用户点"不对"：画像里的一句记进 portrait_revocations（下次分析告诉模型、不再显示），关系网里 AI 找到的边记 revoked_utc_ms（重抽也不写回）。
+// 用户点"不对"：画像里的一句记进 portrait_revocations（下次分析告诉模型、不再显示）；关系网里核对后的一对人的关系：这对人的全部证据
+// 记 revoked_utc_ms（重抽也不写回），结论删掉（docs/person-knowledge-plan.md §4）。
 // 都可以马上撤回（撤销条）。这些都是 AI 的东西，不进命令日志，也不碰用户自己的标签、分组、关系。
 import 'dart:convert';
 
 import '../../../infra/src/db/store.dart';
+import '../knowledge/archive.dart' show pairKeyOf;
+import '../network/person_network.dart' show canonicalPeople;
 import 'portrait_jobs.dart';
 
 class PortraitView {
@@ -52,15 +55,29 @@ Future<String> revokePortraitItem(Store s, String personId, String text) => s.tx
 
 Future<void> undoPortraitRevocation(Store s, String id) => s.x('DELETE FROM portrait_revocations WHERE id=?', [id]);
 
-/// 关系网里 AI 找到的边"不对"（同一对人、同一个说法可能来自几张卡，一起划掉）。
-Future<void> revokeAiRelations(Store s, List<String> ids) => s.tx(() async {
-      for (final id in ids) {
-        await s.x('UPDATE ai_relations SET revoked_utc_ms=? WHERE id=? AND revoked_utc_ms IS NULL', [s.now, id]);
+/// 撤销"不对"用的快照：划掉的证据、删掉的结论。
+typedef BeliefRevocation = ({List<String> evidence, List<Row> beliefs});
+
+/// 两个人（合并后的 id，一端可以是"我"）之间的关系"不对"：两人之间没被划掉的证据全部划掉，结论删掉。
+Future<BeliefRevocation> revokeBelief(Store s, String a, String b) => s.tx(() async {
+      final canon = await canonicalPeople(s), pair = pairKeyOf(a, b);
+      String of(Row r) => pairKeyOf(canon[r['a_person_id']] ?? r['a_person_id'] as String, canon[r['b_person_id']] ?? r['b_person_id'] as String);
+      final evidence = [for (final r in await s.q('SELECT id, a_person_id, b_person_id FROM ai_relations WHERE revoked_utc_ms IS NULL')) if (of(r) == pair) r['id'] as String];
+      for (final id in evidence) {
+        await s.x('UPDATE ai_relations SET revoked_utc_ms=? WHERE id=?', [s.now, id]);
       }
+      final beliefs = [for (final r in await s.q('SELECT * FROM relation_beliefs')) if (of(r) == pair) r];
+      for (final r in beliefs) {
+        await s.x('DELETE FROM relation_beliefs WHERE pair_key=?', [r['pair_key']]);
+      }
+      return (evidence: evidence, beliefs: beliefs);
     });
 
-Future<void> undoAiRelationRevocation(Store s, List<String> ids) => s.tx(() async {
-      for (final id in ids) {
+Future<void> undoBeliefRevocation(Store s, BeliefRevocation r) => s.tx(() async {
+      for (final id in r.evidence) {
         await s.x('UPDATE ai_relations SET revoked_utc_ms=NULL WHERE id=?', [id]);
+      }
+      for (final row in r.beliefs) {
+        await s.x('INSERT OR REPLACE INTO relation_beliefs (${row.keys.join(',')}) VALUES (${List.filled(row.length, '?').join(',')})', row.values.toList());
       }
     });

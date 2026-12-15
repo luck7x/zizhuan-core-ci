@@ -22,6 +22,26 @@ const _tool = 'submit_extraction';
 const _toolInstruction = '完成后调用 $_tool 工具提交结果，不要输出其它文字。';
 const _messagesMinTokens = 8192;
 
+/// 中转不执行 strict，模型有时把数组或对象写成 JSON 字符串（ai-roles §8.3、2026-12-15 实验）：能完整解析成数组 / 对象的字符串先解开，
+/// 各任务的校验照常进行。解析不了的字符串原样保留。
+Object? decodeStringified(Object? x) {
+  if (x is String) {
+    final s = x.trim();
+    if (s.length >= 2 && ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}')))) {
+      try {
+        final v = jsonDecode(s);
+        if (v is List || v is Map) return decodeStringified(v);
+      } on FormatException {
+        return x;
+      }
+    }
+    return x;
+  }
+  if (x is Map) return {for (final MapEntry(:key, :value) in x.entries) key: decodeStringified(value)};
+  if (x is List) return [for (final v in x) decodeStringified(v)];
+  return x;
+}
+
 /// strict 工具不支持的约束（数值、字符串长度、数组个数等）：发送前去掉，由调用方的校验兜住。
 const _unsupportedSchemaKeys = {'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern',
   'minItems', 'maxItems', 'uniqueItems'};
@@ -190,7 +210,7 @@ class ModelCall {
     try {
       switch (cfg.format) {
         case ApiFormat.chat:
-          return (error: null, raw: _jsonObject((((data['choices'] as List).first as Map)['message'] as Map)['content'] as String));
+          return (error: null, raw: decodeStringified(_jsonObject((((data['choices'] as List).first as Map)['message'] as Map)['content'] as String)));
         case ApiFormat.responses:
           if (data['status'] == 'incomplete') return (error: ProviderErrorKind.badResponse, raw: null);
           final out = StringBuffer();
@@ -200,12 +220,12 @@ class ModelCall {
               if ((part as Map)['type'] == 'output_text') out.write(part['text'] as String);
             }
           }
-          return (error: null, raw: _jsonObject(out.toString()));
+          return (error: null, raw: decodeStringified(_jsonObject(out.toString())));
         case ApiFormat.messages:
           if (data['stop_reason'] == 'max_tokens') return (error: ProviderErrorKind.badResponse, raw: null);
           final text = StringBuffer();
           for (final part in data['content'] as List) {
-            if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: part['input']);
+            if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: decodeStringified(part['input']));
             if (part['type'] == 'text' && part['text'] is String) text.write(part['text']);
           }
           // 没遵守强制工具调用：文字里有 JSON 对象就用它（照样经调用方的 schema 与业务校验），没有就让 [_sendStructured] 重发
@@ -215,7 +235,7 @@ class ModelCall {
           } on FormatException {
             fromText = null;
           }
-          return fromText is Map ? (error: null, raw: fromText) : (error: ProviderErrorKind.badResponse, raw: _noToolUse);
+          return fromText is Map ? (error: null, raw: decodeStringified(fromText)) : (error: ProviderErrorKind.badResponse, raw: _noToolUse);
       }
     } on FormatException {
       return (error: ProviderErrorKind.badResponse, raw: null);

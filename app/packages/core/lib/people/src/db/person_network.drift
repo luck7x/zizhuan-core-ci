@@ -1,4 +1,5 @@
 -- v22（2026-12-14）：人与人之间的关系网（AI 从卡片里抽）与 AI 人物画像。都和用户自己建的关系、标签、分组、看法分开存，AI 不碰那些表。
+-- v23（2026-12-15，docs/person-knowledge-plan.md）：卡片里抽的是证据（一端可以是"我"），按对核对后的结论另存 relation_beliefs；图谱只用结论。
 import '../../../infra/src/db/schema.drift';
 
 -- AI 从卡片里找到的人与人之间的边（明说的关系 / 一件事里的互动 / 转述与引荐）。按天抽：重抽某一天时整批替换那一天的。
@@ -14,6 +15,8 @@ CREATE TABLE ai_relations (
   polarity TEXT NOT NULL CHECK (polarity IN ('positive', 'neutral', 'negative')),
   directed INTEGER NOT NULL CHECK (directed IN (0, 1)),
   quote TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'none',               -- v23：明说的关系的分类（partner、family、friend、roommate、classmate、lab……）；互动、转述为 none
+  resolve TEXT NOT NULL DEFAULT '',                    -- v23：模型的指代判断（"他"对到谁、凭什么），核对时用
   revoked_utc_ms INTEGER,                              -- 用户点了"不对"：不再显示，重抽时也不再写回同一条
   created_utc_ms INTEGER NOT NULL,
   CHECK (a_person_id <> b_person_id)
@@ -52,3 +55,26 @@ CREATE TABLE portrait_revocations (
   created_utc_ms INTEGER NOT NULL
 );
 CREATE INDEX portrait_revocations_person ON portrait_revocations(person_id);
+
+-- v23：按对核对的结论（docs/person-knowledge-plan.md §4）：一对人（合并后的人，id 按序）一行；证据集合或双方用户资料变了就重新核对。
+CREATE TABLE relation_beliefs (
+  pair_key TEXT PRIMARY KEY,                           -- a_person_id|b_person_id
+  a_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  b_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  category TEXT NOT NULL,
+  basis TEXT NOT NULL CHECK (basis IN ('stated', 'user', 'inferred')),
+  status TEXT NOT NULL CHECK (status IN ('current', 'past', 'unknown')),
+  confidence TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low')),
+  supported_json TEXT NOT NULL,                        -- 支持的证据（ai_relations.id）
+  rejected_json TEXT NOT NULL,                         -- 否掉的证据 [{id, reason}]
+  user_conflict TEXT NOT NULL DEFAULT '',              -- 与用户资料不一致、值得用户确认的地方
+  summary TEXT NOT NULL,
+  source_hash TEXT NOT NULL,
+  generated_utc_ms INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  CHECK (a_person_id < b_person_id)
+);
+CREATE INDEX relation_beliefs_a ON relation_beliefs(a_person_id);
+CREATE INDEX relation_beliefs_b ON relation_beliefs(b_person_id);

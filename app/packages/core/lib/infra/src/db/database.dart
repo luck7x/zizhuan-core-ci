@@ -41,7 +41,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 22;
+  static const currentSchemaVersion = 23;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -268,6 +268,17 @@ class AppDb extends _$AppDb {
       await m.createTable(schema.personPortraits);
       await m.createTable(schema.portraitRevocations);
       await m.createIndex(schema.portraitRevocationsPerson);
+      await m.alterTable(TableMigration(schema.processingJobs));
+    },
+    from22To23: (m, schema) async {
+      // 2026-12-15 人物知识层（docs/person-knowledge-plan.md）：认人时模型对到档案里的人（提示列）；关系证据加分类与指代判断；
+      // 按对核对的结论表；任务种类加 relation_reconcile（CHECK 只加不减）。
+      await m.addColumn(schema.cardPersonRefs, schema.cardPersonRefs.hintPersonId);
+      await m.addColumn(schema.aiRelations, schema.aiRelations.category);
+      await m.addColumn(schema.aiRelations, schema.aiRelations.resolve);
+      await m.createTable(schema.relationBeliefs);
+      await m.createIndex(schema.relationBeliefsA);
+      await m.createIndex(schema.relationBeliefsB);
       await m.alterTable(TableMigration(schema.processingJobs));
     },
   );

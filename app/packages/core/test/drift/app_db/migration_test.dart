@@ -27,6 +27,7 @@ import 'generated/schema_v13.dart' as v13;
 import 'generated/schema_v14.dart' as v14;
 import 'generated/schema_v20.dart' as v20;
 import 'generated/schema_v21.dart' as v21;
+import 'generated/schema_v22.dart' as v22;
 
 void main() {
   setUpAll(() {
@@ -775,6 +776,31 @@ void main() {
       }
       await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
           "VALUES ('j2','day_relations','2026-12-02','day_relations:2026-12-02','queued',2), ('j3','person_portrait','p','person_portrait:p','queued',2)");
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v22 升级 v23：证据加分类与指代两列（旧行 none / 空）、提及加模型提示一列、建出按对核对的空表；任务种类可用 relation_reconcile', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(22);
+    final old = v22.DatabaseAtV22(schema.newConnection());
+    await old.customStatement("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('pa','小张',1,0,1), ('pb','老王',2,0,1)");
+    await old.customStatement("INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, created_utc_ms, updated_utc_ms) "
+        "VALUES ('c1','小张和老王吃饭',1,'Asia/Shanghai',480,'2026-12-02',240,1,1)");
+    await old.customStatement("INSERT INTO ai_relations (id,logical_date,card_id,a_person_id,b_person_id,type,label,polarity,directed,quote,created_utc_ms) "
+        "VALUES ('e1','2026-12-02','c1','pa','pb','interaction','饭友','positive',0,'吃饭',1)");
+    await old.customStatement('INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) VALUES '
+        "('j1','day_relations','2026-12-02','day_relations:2026-12-02','queued',1)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 23);
+      Future<List<Map<String, Object?>>> q(String sql) async => [for (final r in await db.customSelect(sql).get()) r.data];
+      expect(await q('SELECT id, label, category, resolve FROM ai_relations'), [{'id': 'e1', 'label': '饭友', 'category': 'none', 'resolve': ''}]);
+      expect(await q('SELECT id, kind, state FROM processing_jobs'), [{'id': 'j1', 'kind': 'day_relations', 'state': 'queued'}]);
+      expect(await q('SELECT * FROM relation_beliefs'), isEmpty);
+      expect([for (final r in await q('PRAGMA table_info(card_person_refs)')) r['name']], contains('hint_person_id'));
+      await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
+          "VALUES ('j2','relation_reconcile','pa|pb','relation_reconcile:pa|pb','queued',2)");
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });

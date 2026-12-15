@@ -1,35 +1,38 @@
-// 按天认人：随包的提示词与结构、整批的结构检查、一张卡里的称呼与位置（docs/extraction-retire-plan.md §3.3、§3.5）。全部虚构。
+// 按天认人：随包的提示词与结构、整批的结构检查、一张卡里的称呼与位置（docs/extraction-retire-plan.md §3.3、§3.5；v3 的分类与提示见
+// docs/person-knowledge-plan.md §2）。全部虚构。
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zizhuan_core/people/src/ai/day_people_v2_assets.dart';
+import 'package:zizhuan_core/people/src/ai/person_network_assets.dart';
 import 'package:zizhuan_core/people/src/domain/day_people_check.dart';
 
-Map person(String name, {String note = '', String role = 'with'}) => {'name': name, 'note': note, 'role': role};
+Map person(String name, {String note = '', String role = 'with', String kind = 'new', String p = ''}) =>
+    {'name': name, 'kind': kind, 'person': p, 'note': note, 'role': role};
+DayPeopleReply check(Object? raw, List<String> ids, [Map<String, String> persons = const {}]) => checkDayPeople(raw, ids, persons: persons);
 Map reply(Map<String, List<Map>> cards) => {'cards': [for (final e in cards.entries) {'card': e.key, 'people': e.value}]};
 
 void main() {
   test('随包的提示词与结构和定稿的实验版逐字一致', () {
     String lab(String path) => File('../../../lab/$path').readAsStringSync();
-    expect(dayPeopleV2Prompt, lab('model-contract/day_people_v2.prompt.md'));
-    expect(dayPeopleV2Schema, jsonDecode(lab('model-contract/day_people_v2.schema.json')));
+    expect(dayPeopleV3Prompt, lab('model-contract/day_people_v3.prompt.md'));
+    expect(dayPeopleV3Schema, jsonDecode(lab('model-contract/day_people_v3.schema.json')));
   });
 
   group('整批的结构', () {
     test('合格：各编号对上，没有人的卡是空数组', () {
-      final r = checkDayPeople(reply({'c1': [person('小郝')], 'c2': []}), ['c1', 'c2']);
+      final r = check(reply({'c1': [person('小郝')], 'c2': []}), ['c1', 'c2']);
       expect([r.fatal, r.missing], [isEmpty, isEmpty]);
       expect([r.cards['c1'], r.cards['c2']], [hasLength(1), isEmpty]);
     });
 
     test('缺卡只列进 missing，不算整份不合格', () {
-      final r = checkDayPeople(reply({'c2': []}), ['c1', 'c2', 'c3']);
+      final r = check(reply({'c2': []}), ['c1', 'c2', 'c3']);
       expect([r.fatal, r.missing], [isEmpty, ['c1', 'c3']]);
     });
 
     test('整份不合格：不是对象、cards 不是数组（含写成字符串）、编号多余或重复、条目缺字段、role 不合法', () {
-      List<String> fatal(Object? raw) => checkDayPeople(raw, ['c1']).fatal;
+      List<String> fatal(Object? raw) => check(raw, ['c1']).fatal;
       for (final raw in [null, 'x', [], {}, {'cards': '[]'}, {'cards': null}]) {
         expect(fatal(raw), ['cards 必须是数组'], reason: '$raw');
       }
@@ -40,6 +43,29 @@ void main() {
       for (final bad in [{'name': '小郝', 'role': 'with'}, {'name': 1, 'note': '', 'role': 'with'}, person('小郝', role: 'participant'), '小郝']) {
         expect(fatal({'cards': [{'card': 'c1', 'people': [bad]}]}), [contains('role 不是')], reason: '$bad');
       }
+      for (final bad in [person('小郝', kind: 'friend'), {'name': '小郝', 'note': '', 'role': 'with'}]) {
+        expect(fatal({'cards': [{'card': 'c1', 'people': [bad]}]}), [contains('kind 不是')], reason: '$bad');
+      }
+    });
+
+    test('只有 known、new 算人；known 的档案编号换成人物 id 记成提示，编号对不上的不记', () {
+      final r = check(
+          reply({
+            'c1': [
+              person('对象', kind: 'known', p: 'P2'),
+              person('阿杰'),
+              person('舍友', kind: 'generic'),
+              person('某博主', kind: 'public'),
+              person('豆包', kind: 'ai_or_product'),
+              person('他妈', kind: 'not_person'),
+              person('老韩', kind: 'known', p: 'P9'),
+              person('小郝', kind: 'new', p: 'P1'),
+            ],
+          }),
+          ['c1'],
+          {'P1': 'id-hao', 'P2': 'id-lin'});
+      expect(r.fatal, isEmpty);
+      expect([for (final p in r.cards['c1']!) (p['name'], p['hint'])], [('对象', 'id-lin'), ('阿杰', null), ('老韩', null), ('小郝', null)]);
     });
   });
 
@@ -90,6 +116,13 @@ void main() {
       expect(show('🏀和阿哲打球🏀', [person('阿哲')]), ['阿哲||participant|3-5'], reason: 'UTF-16 位置，表情占两个');
       final family = resolveDayPeople('👨‍👩‍👧合影', [person('👩')]);
       expect([family.people, family.dropped], [isEmpty, ['👩']], reason: '不能落在一个组合表情中间');
+    });
+
+    test('提示：同一写法几条时取第一条非空的；转成认人输入时带上', () {
+      const text = '和对象吃饭，对象买单。';
+      final found = resolveDayPeople(text, [person('对象'), {...person('对象'), 'hint': 'id-lin'}, {...person('对象'), 'hint': 'id-x'}]).people;
+      expect([for (final p in found) (p.name, p.hint)], [('对象', 'id-lin')]);
+      expect([for (final r in dayPeopleInput(text, found).refs) r.hint], ['id-lin']);
     });
 
     test('转成认人输入：整卡一段，每个称呼一条提及，顺序与位置照搬', () {

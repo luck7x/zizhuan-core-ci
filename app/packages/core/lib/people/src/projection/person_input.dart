@@ -3,8 +3,9 @@
 
 /// 来源里声明的一个人（抽取输出的 people 一项）。事实按 [ref] 求身份。
 class PersonRef {
-  const PersonRef(this.ref, this.surface, this.descriptor);
+  const PersonRef(this.ref, this.surface, this.descriptor, [this.hint = '']);
   final String ref, surface, descriptor;
+  final String hint; // v23：认人时模型判断它指档案里的哪个人（人物 id；空 = 没判断）。别名对不上时用，用户的纠正始终优先
 }
 
 /// 一次出现。[origin]：`mention` = 某段的人物提及（带角色与段内位置；位置可能为空，由认人丢弃）；

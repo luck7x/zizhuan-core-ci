@@ -1,17 +1,23 @@
-// 人与人之间的关系网（2026-12-14）：AI 从卡片里抽的边（ai_relations）+ 同一张卡里出现（card_people），全部归到合并后的人；
-// 每人的网络指标在本地算，不调用模型。"我"（is_self）不进这张网（你和每个人的关系另有统计）；用户自己建的关系（user_relations）另有读取。
+// 人与人之间的关系网（2026-12-14；v23 起边是按对核对后的结论，docs/person-knowledge-plan.md §4）：核对后的关系（relation_beliefs，
+// 分类不是 none、把握不是 low 的）+ 同一张卡里出现（card_people），全部归到合并后的人；每人的网络指标在本地算，不调用模型。
+// "我"（is_self）不进这张网：和"我"的核对结论单独放在 [PersonNetwork.toMe]；用户自己建的关系（user_relations）另有读取。
 // 指标依据见 docs/person-network-plan.md §3：只是一起被提到的不算相连（实验里"妈妈和小张同卡被提到"算出了假桥），
-// 有 AI 边、或两人都在场的同卡才算相连。
+// 有核对后的关系、或两人都在场的同卡才算相连。
+import 'dart:convert';
 import 'dart:math' as math;
 
 import '../../../infra/src/db/store.dart';
 import '../read/current_people.dart';
 
+/// 核对后的一对人的关系（relation_beliefs 一行）。
 class NetworkEdge {
-  const NetworkEdge({required this.id, required this.a, required this.b, required this.type, required this.label, required this.polarity,
-      required this.directed, required this.cardId, required this.quote, required this.date});
-  final String id, a, b, type, label, polarity, cardId, quote, date; // a、b 是合并后的人物 id
-  final bool directed;
+  const NetworkEdge({required this.id, required this.a, required this.b, required this.label, required this.category, required this.basis,
+      required this.status, required this.confidence, required this.summary, required this.userConflict, required this.evidence, required this.cards});
+  final String id; // pair_key（"不对"按它划掉）
+  final String a, b; // 合并后的人物 id（和"我"的一条里有一端是"我"）
+  final String label, category, basis, status, confidence, summary, userConflict;
+  final List<String> evidence; // 支持它的证据（ai_relations.id，没被划掉、卡片还在的）
+  final List<String> cards; // 这些证据所在的卡片（去重，按时间）
 }
 
 class PersonMetrics {
@@ -28,15 +34,17 @@ class PersonMetrics {
 }
 
 class PersonNetwork {
-  PersonNetwork._(this.names, this.edges, this.cooccur, this.together, this.adj, this._metrics);
+  PersonNetwork._(this.names, this.edges, this.toMe, this.cooccur, this.together, this.adj, this._metrics);
   final Map<String, String> names; // 合并后的人物 id → 显示名（不含"我"）
-  final List<NetworkEdge> edges;
+  final List<NetworkEdge> edges; // 人与人之间的（不含"我"）
+  final Map<String, NetworkEdge> toMe; // 人物 id → 和"我"的核对结论（分类为 none 的也在，可能带着与用户资料不一致的提示）
   final Map<(String, String), List<String>> cooccur; // 一对人（id 按序）→ 同时出现的卡片 id
   final Map<(String, String), int> together; // 一对人 → 两人都在场的卡片数
   final Map<String, Set<String>> adj;
   final Map<String, PersonMetrics> _metrics;
   PersonMetrics? metrics(String personId) => _metrics[personId];
   List<NetworkEdge> edgesOf(String personId) => [for (final e in edges) if (e.a == personId || e.b == personId) e];
+  NetworkEdge? between(String x, String y) => edges.where((e) => (e.a == x && e.b == y) || (e.a == y && e.b == x)).firstOrNull;
 }
 
 (String, String) pairOf(String x, String y) => x.compareTo(y) < 0 ? (x, y) : (y, x);
@@ -84,13 +92,27 @@ Future<PersonNetwork> readNetwork(Store s, {required String today}) async {
       }
     }
   }
-  final edges = <NetworkEdge>[];
-  for (final r in await s.q('SELECT r.*, c.record_date FROM ai_relations r JOIN cards c ON c.id = r.card_id AND c.deleted_utc_ms IS NULL '
-      'WHERE r.revoked_utc_ms IS NULL ORDER BY c.record_date, r.rowid')) {
+  // 核对后的结论：支持的证据只算没被划掉、卡片还在的
+  final cardOf = {
+    for (final r in await s.q('SELECT r.id, r.card_id FROM ai_relations r JOIN cards c ON c.id = r.card_id AND c.deleted_utc_ms IS NULL '
+        'WHERE r.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, r.rowid'))
+      r['id'] as String: r['card_id'] as String,
+  };
+  final self = (await s.q('SELECT id FROM people WHERE is_self = 1')).firstOrNull?['id'] as String?;
+  final edges = <NetworkEdge>[], toMe = <String, NetworkEdge>{};
+  for (final r in await s.q('SELECT * FROM relation_beliefs ORDER BY pair_key')) {
     final a = canon[r['a_person_id'] as String] ?? r['a_person_id'] as String, b = canon[r['b_person_id'] as String] ?? r['b_person_id'] as String;
-    if (a == b || !names.containsKey(a) || !names.containsKey(b)) continue;
-    edges.add(NetworkEdge(id: r['id'] as String, a: a, b: b, type: r['type'] as String, label: r['label'] as String, polarity: r['polarity'] as String,
-        directed: r['directed'] == 1, cardId: r['card_id'] as String, quote: r['quote'] as String, date: r['record_date'] as String));
+    final me = a == self || b == self, other = a == self ? b : a;
+    if (a == b || !(me ? names.containsKey(other) : names.containsKey(a) && names.containsKey(b))) continue;
+    final evidence = [for (final id in (jsonDecode(r['supported_json'] as String) as List).cast<String>()) if (cardOf.containsKey(id)) id];
+    final e = NetworkEdge(id: r['pair_key'] as String, a: a, b: b, label: r['label'] as String, category: r['category'] as String,
+        basis: r['basis'] as String, status: r['status'] as String, confidence: r['confidence'] as String, summary: r['summary'] as String,
+        userConflict: r['user_conflict'] as String, evidence: evidence, cards: {for (final id in evidence) cardOf[id]!}.toList());
+    if (me) {
+      toMe[other] = e;
+    } else if (e.category != 'none' && e.confidence != 'low') {
+      edges.add(e);
+    }
   }
   final adj = <String, Set<String>>{};
   void link(String x, String y) {
@@ -132,5 +154,5 @@ Future<PersonNetwork> readNetwork(Store s, {required String today}) async {
     metrics[id] = PersonMetrics(neighbors: nb, bridges: pairs - linked, clustering: pairs == 0 ? null : linked / pairs,
         tie: tie[id] ?? 0, tieRank: rank[id] ?? names.length, cards: cards[id] ?? 0, together: withMe[id] ?? 0, first: first[id], last: last[id]);
   }
-  return PersonNetwork._(names, edges, cooccur, together, adj, metrics);
+  return PersonNetwork._(names, edges, toMe, cooccur, together, adj, metrics);
 }

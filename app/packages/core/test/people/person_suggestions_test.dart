@@ -426,7 +426,7 @@ void main() {
     await seen('许岚', ['other']);
     await recognizeCardPeople(s, card);
     final model = FakePeople()
-      ..replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '乔宁', 'note': '', 'role': 'with'}]}]});
+      ..replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '乔宁', 'note': '', 'role': 'with', 'kind': 'new'}]}]});
     expect(await dayPeopleRunner(s, model).runNext(), JobRunResult.done);
     expect(await segmentKeys(s, card), ['card:$card']);
     expect(await personInfoSeen(s, '乔宁'), {keys.last, 'other', 'card:$card'});
@@ -434,7 +434,7 @@ void main() {
     expect((await readPersonInfoContext(s, '乔宁'))!.allEventKeys.difference(await personInfoSeen(s, '乔宁')), isEmpty);
     // 已经是整卡一段的，再认一次键不变，也不会重复记
     await recognizeCardPeople(s, card);
-    model.replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '乔宁', 'note': '', 'role': 'with'}]}]});
+    model.replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '乔宁', 'note': '', 'role': 'with', 'kind': 'new'}]}]});
     expect(await dayPeopleRunner(s, model).runNext(), JobRunResult.done);
     expect(jsonDecode((await s.q("SELECT value_json FROM settings WHERE name='person_info_seen:乔宁'")).single['value_json'] as String), [keys.last, 'other', 'card:$card']);
   });

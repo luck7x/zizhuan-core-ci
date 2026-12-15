@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cards"
+  ],
+  "properties": {
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card",
+          "people"
+        ],
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "kind",
+                "person",
+                "note",
+                "role"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "known",
+                    "new",
+                    "generic",
+                    "public",
+                    "ai_or_product",
+                    "not_person"
+                  ]
+                },
+                "person": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "with",
+                    "mentioned"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -52,7 +52,7 @@ void main() {
     /// 马上认这张卡的人，模型回答"小张，一起"；按天认人的真实执行者发布。
     Future<void> recognize(String card) async {
       await recognizeCardPeople(s, card);
-      model.replies.add((ids) => {'cards': [for (final id in ids) {'card': id, 'people': [{'name': '小张', 'note': '', 'role': 'with'}]}]});
+      model.replies.add((ids) => {'cards': [for (final id in ids) {'card': id, 'people': [{'name': '小张', 'note': '', 'role': 'with', 'kind': 'new'}]}]});
       while (await recognizer.runNext() != null) {}
     }
 
