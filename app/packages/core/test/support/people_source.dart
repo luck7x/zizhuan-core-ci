@@ -7,7 +7,9 @@ import 'package:zizhuan_core/people/src/projection/card_people_rebuild.dart';
 import 'package:zizhuan_core/people/src/projection/card_people_source.dart';
 import 'package:zizhuan_core/people/src/projection/person_input.dart';
 
-Map person(String ref, String surface, [String descriptor = '']) => {'ref': ref, 'surface': surface, 'descriptor': descriptor};
+/// [hint]：模型对到的档案里的人（认人 v3 的 known），空 = 没有。
+Map person(String ref, String surface, [String descriptor = '', String hint = '']) =>
+    {'ref': ref, 'surface': surface, 'descriptor': descriptor, if (hint.isNotEmpty) 'hint': hint};
 Map mention(String ref, [String role = 'mentioned']) => {'person': ref, 'role': role};
 
 /// 按"。"分段，每段一组提及（没写位置的按称呼在段里找）。
@@ -26,10 +28,11 @@ Map extraction(String text, List<Map> people, List<List<Map>> mentions) {
 /// 抽取输出 → 来源内容。单段的证据标识与按天认人相同，多段的每段一个。
 CardPeopleContent contentOf(String cardId, String text, Map raw) {
   final x = frozenCardInput(text, raw, const {}, null), whole = x.segments.length == 1;
+  final hints = {for (final p in (raw['people'] as List).cast<Map>()) p['ref']: p['hint'] as String? ?? ''};
   return (
     input: CardPersonInput(
       segmentTexts: [for (final a in x.segments) text.substring(a.$1, a.$2)],
-      refs: [for (final r in x.refs) PersonRef(r.ref, r.surface, r.descriptor)],
+      refs: [for (final r in x.refs) PersonRef(r.ref, r.surface, r.descriptor, hints[r.ref] ?? '')],
       occurrences: [
         for (final o in x.occurrences)
           o.origin == 'fact' ? PersonOccurrence.fact(o.ref, o.segment) : PersonOccurrence.mention(o.ref, o.segment, o.role!, o.spans),

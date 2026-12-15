@@ -290,6 +290,35 @@ void main() {
       expect((await mentions()).single['source'], 'user');
     });
 
+    test('模型提示：别名对上好几个人（其中有它）或对不上时用提示，提示的人合并了归到合并后的人；别名唯一对上别人时信别名', () async {
+      for (final id in ['X', 'Y']) { await addPerson(id); }
+      await addPerson('Z', into: 'X');
+      await alias('X', '老张');
+      await alias('Y', '老张');
+      await alias('X', '小张');
+      Future<String?> who(String text, String surface, String hint) async {
+        final c = await publish(text, extraction(text, [person('p', surface, '', hint)], [[mention('p')]]));
+        return (await s.q('SELECT person_id FROM card_people WHERE card_id=?', [c])).single['person_id'] as String?;
+      }
+
+      expect(await who('老张来了。', '老张', 'Y'), 'Y');
+      expect(await who('对象来了。', '对象', 'Y'), 'Y');
+      expect(await who('阿哲来了。', '阿哲', 'Z'), 'X');
+      expect(await who('小张来了。', '小张', 'Y'), 'X');
+      expect(await who('阿明来了。', '阿明', 'nobody'), isNull);
+    });
+
+    test('用户说过"不是人"的写法：只有模型提示对到档案里的人时留下', () async {
+      await addPerson('X');
+      await s.x("INSERT INTO rejection_rules (id, kind, rule_key, rejected_utc_ms) VALUES ('r', 'not_a_person', '对象', ?)", [s.now]);
+      const text = '对象来了。';
+      final a = await publish(text, extraction(text, [person('p', '对象', '', 'X')], [[mention('p')]]));
+      final b = await publish(text, extraction(text, [person('p', '对象')], [[mention('p')]]));
+      expect((await s.q('SELECT person_id FROM card_people WHERE card_id=?', [a])).single['person_id'], 'X');
+      expect(await s.q('SELECT 1 FROM card_people WHERE card_id=?', [b]), isEmpty);
+      expect(await s.q('SELECT 1 FROM pending_confirmations WHERE card_id=?', [b]), isEmpty);
+    });
+
     test('person_binding 按卡和原始 pending key 生效，合并链归一且不改历史签名', () async {
       await addPerson('C');
       await addPerson('B', into: 'C');

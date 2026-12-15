@@ -66,10 +66,15 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
     bindings.addAll(await continueBindings(s, cardId, observed: spans, signatures: signatures, persist: persist));
   }
   String finalPerson(String id) => signatures.finalPerson(id);
-  // 模型对到的人：还在（没合并掉、不是"我"）才用；别名唯一对上了别人时信别名，没对上或对上好几个（其中有它）时用它
-  final live = {for (final r in await s.q('SELECT id FROM people WHERE merged_into IS NULL AND is_self = 0')) r['id'] as String};
+  // 模型对到的人：还在（人删掉了不算——提示列不是外键；合并了归到合并后的人；不是"我"）才用；
+  // 别名唯一对上了别人时信别名，没对上或对上好几个（其中有它）时用它
+  final everyone = <String>{}, live = <String>{};
+  for (final r in await s.q('SELECT id, merged_into, is_self FROM people')) {
+    everyone.add(r['id'] as String);
+    if (r['merged_into'] == null && r['is_self'] == 0) live.add(r['id'] as String);
+  }
   String? hinted(_ObservedPerson p) {
-    if (p.hint.isEmpty) return null;
+    if (!everyone.contains(p.hint)) return null;
     final id = finalPerson(p.hint);
     if (!live.contains(id)) return null;
     return p.candidates.isEmpty || p.candidates.contains(id) ? id : null;
@@ -98,7 +103,8 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
       final p = observed[m.pending]!;
       final key = p.key;
       final draft = drafts.putIfAbsent((m.segment, key), () => MentionDraft(m.segment, p.key, p.personId, m.role, p.source, m.alias, m.descriptor,
-          'alias:${normalizePersonText(m.alias)}', blocked: rejected.contains(normalizePersonText(m.alias)) && p.personId == null));
+          // 用户说过"不是人"的写法照旧挡掉（别名、绑定都不例外）；只有模型对到档案里的人（提示）时留下
+          'alias:${normalizePersonText(m.alias)}', blocked: rejected.contains(normalizePersonText(m.alias)) && (p.personId == null || p.source == 'user')));
       draft.observedKeys.add(p.key);
       if (m.role == 'participant') draft.baseRole = 'participant';
       for (final a in m.spans) {
