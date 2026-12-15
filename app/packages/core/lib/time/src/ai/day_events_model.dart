@@ -3,6 +3,7 @@
 import '../../../infra/src/ai/clients.dart';
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
+import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
 import 'day_events_assets.dart';
 
 abstract interface class DayEventsModel {
@@ -14,7 +15,8 @@ abstract interface class DayEventsModel {
 }
 
 class ModelDayEvents implements DayEventsModel {
-  ModelDayEvents(this.http, this.cfg, {required this.key, required this.model, this.timeout = const Duration(seconds: 300)});
+  ModelDayEvents(this.http, this.cfg, {required this.key, required this.model, this.timeout = const Duration(seconds: 300), this.fallbacks = const []});
+  final List<ModelEndpoint> fallbacks; // 主模型彻底失败后依次试（docs/ai-service-plan.md §2）
   final ModelHttp http;
   final ModelConfig cfg; // 地址与接口格式沿用卡片识别的设置
   final String key;
@@ -37,5 +39,6 @@ class ModelDayEvents implements DayEventsModel {
         maxTokens: 2048,
         reasoningEffort: null,
         timeout: timeout,
+        fallbacks: fallbacks,
       ).request(messages);
 }

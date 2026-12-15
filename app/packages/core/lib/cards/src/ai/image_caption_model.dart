@@ -8,6 +8,7 @@ import '../../../base/src/logical_day.dart';
 import '../../../infra/src/ai/clients.dart';
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
+import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
 
 const imageCaptionPromptVersion = 'image_caption_v1';
 
@@ -93,7 +94,8 @@ Map<String, Object?> captionUserMessage(ApiFormat format, List<CaptionImage> ima
 }
 
 class ModelImageCaption implements ImageCaptionModel {
-  ModelImageCaption(this.http, this.cfg, {required this.key, required this.model, this.timeout = const Duration(seconds: 300)});
+  ModelImageCaption(this.http, this.cfg, {required this.key, required this.model, this.timeout = const Duration(seconds: 300), this.fallbacks = const []});
+  final List<ModelEndpoint> fallbacks; // 主模型彻底失败后依次试；图片的消息格式随接口格式变，只用格式相同的
   final ModelHttp http;
   final ModelConfig cfg; // 地址与接口格式沿用识别服务的设置
   final String key;
@@ -119,6 +121,7 @@ class ModelImageCaption implements ImageCaptionModel {
       maxTokens: 4096,
       reasoningEffort: null,
       timeout: timeout,
+      fallbacks: [for (final f in fallbacks) if (f.cfg.format == cfg.format) f],
     ).request([
       user,
       if (repair case (final raw, final errors)) ...[

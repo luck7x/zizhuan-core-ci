@@ -9,13 +9,15 @@ import 'day_summary_v1_assets.dart';
 import 'day_summary_v2_assets.dart';
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/ai/model_config.dart';
+import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
 import '../../../infra/src/ai/model_call.dart';
 
 const daySummaryModelSetting = 'day_summary_model';
 const defaultDaySummaryModel = ''; // 空 = 和识别模型相同（不内置模型，2026-12-07）
 
 class ModelDaySummarizer implements DaySummarizer {
-  ModelDaySummarizer(this.http, this.cfg, {required this.key, required this.model, this.v2 = false});
+  ModelDaySummarizer(this.http, this.cfg, {required this.key, required this.model, this.v2 = false, this.fallbacks = const []});
+  final List<ModelEndpoint> fallbacks; // 主模型彻底失败后依次试（docs/ai-service-plan.md §2）
   final ModelHttp http;
   final ModelConfig cfg; // 地址与接口格式沿用卡片识别的设置
   final String key, model;
@@ -31,7 +33,7 @@ class ModelDaySummarizer implements DaySummarizer {
     final x = ModelCall(http, ModelConfig(baseUrl: cfg.baseUrl, format: cfg.format, model: model),
         key: key, systemPrompt: v2 ? daySummaryV2Prompt : daySummaryV1Prompt, jsonSchema: v2 ? daySummaryV2Schema : daySummaryV1Schema,
         schemaName: v2 ? daySummaryV2PromptVersion : daySummaryV1PromptVersion,
-        beforeRequest: beforeRequest, maxTokens: 16384, reasoningEffort: null, timeout: const Duration(seconds: 300)); // 实验最长 161 s
+        beforeRequest: beforeRequest, maxTokens: 16384, reasoningEffort: null, timeout: const Duration(seconds: 300), fallbacks: fallbacks); // 实验最长 161 s
     final user = {'role': 'user', 'content': input.userMessage()};
     var reply = await x.request([user]);
     if (reply.error != null) return DaySummaryOutcome(error: reply.error);

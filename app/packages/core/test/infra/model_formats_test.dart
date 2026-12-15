@@ -88,7 +88,7 @@ void main() {
       expect(call.method, 'POST');
       checkAuth(format, call.bearer, call.headers);
       expect(body['model'], 'custom-model');
-      expect(body['temperature'], format == ApiFormat.messages ? isNull : 0, reason: 'Messages 不发 temperature（新模型不收）');
+      expect(body.containsKey('temperature'), isFalse, reason: '都不发 temperature（新一代模型不收非默认值）');
       final sent = (body[format == ApiFormat.responses ? 'input' : 'messages'] as List).cast<Map>();
       expect(sent.last['content'], contains('concat != text'));
       expect(sent.any((m) => (m['content'] as String).contains('今天吃饭。')), isTrue);

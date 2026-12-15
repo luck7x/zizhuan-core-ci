@@ -12,6 +12,7 @@ class HttpOutcome {
   final Object? body;
   final Duration elapsed;
   final ProviderErrorKind? transport;
+  int? retryAfterSec; // 429 时服务器给的 Retry-After（秒）；没给为空
 }
 
 /// 设置页"代理"（settings.value_json = "http://地址:端口" 或 "socks5://地址:端口"）：所有模型请求（识别、全天整理、Cloudflare）都走它；没有就直连。
@@ -170,7 +171,9 @@ class ModelHttp {
         } on FormatException {
           parsed = {'_nonjson': raw.length > 200 ? raw.substring(0, 200) : raw};
         }
-        return HttpOutcome(res.statusCode, parsed, sw.elapsed);
+        final out = HttpOutcome(res.statusCode, parsed, sw.elapsed);
+        if (res.statusCode == 429) out.retryAfterSec = int.tryParse(res.headers.value('retry-after') ?? '');
+        return out;
       }().timeout(total);
     } on TimeoutException {
       req?.abort();
