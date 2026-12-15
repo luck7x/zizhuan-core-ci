@@ -25,10 +25,13 @@ List<Map<String, Object?>> cardMessages(String text, String inputIso, {List<Stri
         {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${repairErrors.map((e) => '- $e').join('\n')}'},
     ];
 
+/// 没拿到结构化结果时的重发间隔：三次，越等越久（坏渠道的失败会连着出现，稍等能错开）。
+const defaultNoToolUseWaits = [Duration(milliseconds: 400), Duration(seconds: 1), Duration(seconds: 2)];
+
 class ModelCall {
   ModelCall(this.http, this.cfg,
       {required this.key, required this.systemPrompt, required this.jsonSchema, required this.schemaName, this.beforeRequest,
-      this.maxTokens = 2048, this.reasoningEffort = 'none', this.timeout = const Duration(seconds: 120)});
+      this.maxTokens = 2048, this.reasoningEffort = 'none', this.timeout = const Duration(seconds: 120), this.noToolUseWaits = defaultNoToolUseWaits});
   final ModelHttp http;
   final ModelConfig cfg;
   final String key;
@@ -38,6 +41,7 @@ class ModelCall {
   final int maxTokens;
   final String? reasoningEffort; // 只用于 Chat Completions；null = 不发这个字段（模型名自带思考档位时）
   final Duration timeout;
+  final List<Duration> noToolUseWaits; // Messages 格式没拿到结构化结果时，每次重发前等多久（几次重发就几项）
 
   /// 只发一次：不做结构化参数被拒时的降级，返修与重试由调用方自己控制（全天整理用）。
   Future<ModelReply> request(List<Map<String, Object?>> messages) {
@@ -45,11 +49,17 @@ class ModelCall {
     return _sendStructured(path, body);
   }
 
-  /// 有的中转渠道不一定遵守强制工具调用（2026-12-13 实测：一个渠道 16 次里 6 次只回 thinking + 文字）：
-  /// Messages 格式没拿到结构化结果时马上再发一次；第二次还没有，按"内容不完整"交给调用方（它们自己返修、退避）。
+  /// 有的中转渠道不一定遵守强制工具调用（2026-12-13 实测：一个渠道 16 次里 6 次只回 thinking + 文字；
+  /// 2026-12-14 实测：上游中转的一条 haiku 渠道约三分之一的请求丢了系统提示和工具、只回空文字，而且会连着出现，网关选不开它）：
+  /// Messages 格式没拿到结构化结果时，稍等一下再发，最多重发 [noToolUseWaits] 那么多次（这种失败只耗几个输出 token）；
+  /// 都没有，按"内容不完整"交给调用方（它们自己返修、退避）。
   Future<ModelReply> _sendStructured(String path, Map<String, Object?> body) async {
     var r = await _send(path, body);
-    if (identical(r.raw, _noToolUse)) r = await _send(path, body);
+    for (final wait in noToolUseWaits) {
+      if (!identical(r.raw, _noToolUse)) break;
+      await Future<void>.delayed(wait);
+      r = await _send(path, body);
+    }
     return identical(r.raw, _noToolUse) ? (error: ProviderErrorKind.badResponse, raw: null) : r;
   }
 

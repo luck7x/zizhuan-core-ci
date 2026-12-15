@@ -170,8 +170,9 @@ void main() {
     expect(classifyModelHttp(400, {'error': {'code': 'model_not_found', 'message': 'invalid model'}}), ProviderErrorKind.modelUnavailable);
   });
 
-  test('Messages 没遵守强制工具调用：文字里有 JSON 就用；没有就马上重发一次，两次都没有算内容不完整（2026-12-13）', () async {
-    final model = modelOf(const ModelConfig(baseUrl: 'https://p.example/v1', format: ApiFormat.messages, model: 'm'));
+  test('Messages 没遵守强制工具调用：文字里有 JSON 就用；没有就稍等重发，最多重发三次，都没有算内容不完整（2026-12-13、12-14）', () async {
+    final model = ModelCall(http, const ModelConfig(baseUrl: 'https://p.example/v1', format: ApiFormat.messages, model: 'm'),
+        key: 'secret', systemPrompt: prompt, jsonSchema: schema, schemaName: schemaName, noToolUseWaits: const [Duration.zero, Duration.zero, Duration.zero]);
     HttpOutcome reply(List<Map> content) => HttpOutcome(200, {'stop_reason': 'end_turn', 'content': content}, Duration.zero);
     final thinking = {'type': 'thinking', 'thinking': '想一想'};
     http.script.add(reply([thinking, {'type': 'text', 'text': '结果如下：```json\n{"ok": true}\n```'}]));
@@ -182,10 +183,20 @@ void main() {
     r = await model.requestWithFallback(messages());
     expect([r.error, r.raw], [isNull, {'ok': 2}]);
     expect(http.calls, hasLength(3));
-    http.script.addAll([reply([{'type': 'text', 'text': '没有'}]), reply([{'type': 'text', 'text': '还是没有'}])]);
+    // 坏渠道：丢了系统提示和工具，只回空文字，连着几次
+    final empty = reply([{'type': 'text', 'text': ''}]);
+    http.script.addAll([empty, empty, empty, reply([{'type': 'tool_use', 'name': 'submit_extraction', 'input': {'ok': true}}])]);
+    r = await model.request(messages());
+    expect([r.error, r.raw], [isNull, {'ok': true}]);
+    expect(http.calls, hasLength(7), reason: '连着三次空回复，第四次拿到');
+    http.script.addAll([empty, empty, empty, empty]);
     r = await model.request(messages());
     expect([r.error, r.raw], [ProviderErrorKind.badResponse, isNull]);
-    expect(http.calls, hasLength(5), reason: '只重发一次');
+    expect(http.calls, hasLength(11), reason: '最多重发三次');
+  });
+
+  test('没拿到结构化结果时，重发前按默认间隔等一下（错开连着出错的渠道）', () {
+    expect(defaultNoToolUseWaits, const [Duration(milliseconds: 400), Duration(seconds: 1), Duration(seconds: 2)]);
   });
 
   test('测试连接要模型真的回复：交对了才算通过；没回、用不了、交错了都说清楚（2026-12-13）', () async {
