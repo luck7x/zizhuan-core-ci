@@ -16,6 +16,7 @@ class _ObservedPerson {
   String? personId;
   String source = 'ai';
   List<String> candidates = [];
+  String hint = ''; // v23：认人时模型对到的档案里的人（docs/person-knowledge-plan.md §2）
 }
 
 /// 按 [source] 和人工层求值；[persist] 时整卡重写人物结果与待确认，否则只求值、不写库（选目标、恢复预览）。在调用方的事务里执行。
@@ -38,7 +39,9 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
     final at = o.spans; // 旧格式（没有 spans）由调用方按称呼在段内找好
     if (at.isEmpty) continue;
     final key = pendingPersonKey(cardId, alias, descriptor);
-    (observed[key] ??= _ObservedPerson(key, alias, descriptor)).segments.add(segment);
+    final seen = observed[key] ??= _ObservedPerson(key, alias, descriptor);
+    seen.segments.add(segment);
+    if (seen.hint.isEmpty) seen.hint = p.hint;
     mentions.add((segment: segment, pending: key, alias: alias, descriptor: descriptor, role: o.role!, spans: at));
   }
   // 大事/关系引用的人也参与 S4；即使模型漏了事件提及，仍能确认事实当事人。
@@ -63,6 +66,15 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
     bindings.addAll(await continueBindings(s, cardId, observed: spans, signatures: signatures, persist: persist));
   }
   String finalPerson(String id) => signatures.finalPerson(id);
+  // 模型对到的人：还在（没合并掉、不是"我"）才用；别名唯一对上了别人时信别名，没对上或对上好几个（其中有它）时用它
+  final live = {for (final r in await s.q('SELECT id FROM people WHERE merged_into IS NULL AND is_self = 0')) r['id'] as String};
+  String? hinted(_ObservedPerson p) {
+    if (p.hint.isEmpty) return null;
+    final id = finalPerson(p.hint);
+    if (!live.contains(id)) return null;
+    return p.candidates.isEmpty || p.candidates.contains(id) ? id : null;
+  }
+
   final aliases = await s.q('SELECT person_id, alias_norm, scope, context_person_id FROM person_aliases WHERE revoked_utc_ms IS NULL');
   List<String> candidates(_ObservedPerson p, Set<String> context, {required bool globalOnly}) {
     final found = <String>{};
@@ -86,7 +98,7 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
       final p = observed[m.pending]!;
       final key = p.key;
       final draft = drafts.putIfAbsent((m.segment, key), () => MentionDraft(m.segment, p.key, p.personId, m.role, p.source, m.alias, m.descriptor,
-          'alias:${normalizePersonText(m.alias)}', blocked: rejected.contains(normalizePersonText(m.alias))));
+          'alias:${normalizePersonText(m.alias)}', blocked: rejected.contains(normalizePersonText(m.alias)) && p.personId == null));
       draft.observedKeys.add(p.key);
       if (m.role == 'participant') draft.baseRole = 'participant';
       for (final a in m.spans) {
@@ -105,7 +117,9 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
       p.source = 'user';
     } else if (!rejected.contains(normalizePersonText(p.alias))) {
       p.candidates = candidates(p, const {}, globalOnly: true);
-      if (p.candidates.length == 1) p.personId = p.candidates.single;
+      p.personId = p.candidates.length == 1 ? p.candidates.single : hinted(p);
+    } else {
+      p.personId = hinted(p); // 用户说过"不是人"的写法：只有模型对到档案里的人（如"对象"）时才算那个人
     }
     if (p.personId != null) {
       context.add(p.personId!);
@@ -117,7 +131,7 @@ Future<List<MentionDraft>> rebuildPeople(Store s, String cardId, CardPeopleSourc
     for (final p in observed.values) {
       if (p.source == 'user' || rejected.contains(normalizePersonText(p.alias))) continue;
       p.candidates = candidates(p, context, globalOnly: false);
-      p.personId = p.candidates.length == 1 ? p.candidates.single : null;
+      p.personId = p.candidates.length == 1 ? p.candidates.single : hinted(p);
     }
     // 上下文别名有歧义，或 C7 删除/换走了人物时，都不能继续靠该人物触发别名。
     // 这里只预求值，不写 needs_review；上下文稳定后才正式求值并写回，避免临时结果污染人工层。

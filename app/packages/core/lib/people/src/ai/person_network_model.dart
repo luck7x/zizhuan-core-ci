@@ -51,10 +51,16 @@ class ModelStructuredTask implements StructuredTaskModel {
       ).request(messages);
 }
 
-/// 按天抽人与人之间的关系。
+/// 按天抽关系证据（v2 每条带指代判断，比 v1 长）。
 ModelStructuredTask relationsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,
-        key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 4096,
+        key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 8192,
+        fallbacks: fallbacks);
+
+/// 按对核对一对人的关系（输入是这对人的全部证据和双方资料，输出短）。
+ModelStructuredTask reconcileModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: relationReconcilePrompt, schema: relationReconcileSchema, schemaName: relationReconcilePromptVersion, maxTokens: 8192,
         fallbacks: fallbacks);
 
 /// 一个人的分层画像：输出长（实验里一人几千字），画像模型（如 Fable）的思考一直开着、也占输出额度，上限给足。

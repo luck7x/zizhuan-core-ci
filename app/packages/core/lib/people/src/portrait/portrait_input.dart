@@ -21,6 +21,8 @@ class PortraitInput {
   final Map<String, String> cardDates; // c01 → 日期（本地算把握度用）
 }
 
+const _statuses = {'current': '现在', 'past': '以前', 'unknown': '不确定现在'}, _levels = {'high': '高', 'medium': '中', 'low': '低'};
+
 String _relationName(String kind, bool personIsA, bool directed) => switch (kind) {
       'family' => '家人',
       'partner' => '伴侣',
@@ -82,7 +84,7 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
     ]);
   }
   // 关系网
-  final m = net.metrics(personId)!, edges = net.edgesOf(personId);
+  final m = net.metrics(personId)!;
   final userRel = await s.q("SELECT a_person_id, b_person_id, kind, directed, period, label FROM user_relations WHERE state='active' "
       'AND (a_person_id IN (${ph(mine.length)}) OR b_person_id IN (${ph(mine.length)}))', [...mine, ...mine]);
   final selfIds = {for (final r in await s.q('SELECT id FROM people WHERE is_self=1')) r['id'] as String};
@@ -103,18 +105,20 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
       userBetween.putIfAbsent(other, () => []).add(relText(r));
     }
   }
+  String belief(NetworkEdge e) {
+    final cards = [for (final c in e.cards) ?keyOf[c]];
+    return '核对后：${e.label}（${_statuses[e.status]}，把握${_levels[e.confidence]}${cards.isEmpty ? '' : '，见 ${cards.join('、')}'}）'
+        '${e.summary.isEmpty ? '' : '：${e.summary}'}';
+  }
+
+  if (net.toMe[personId] case final e? when e.category != 'none') body.add('\n日记里看到的你和 $name 的关系（${belief(e)}）');
   body.add('\n$name 和其他人的关系（来自关系网）：');
   final neighbors = {...m.neighbors, ...userBetween.keys}.toList()..sort((x, y) => net.names[x]!.compareTo(net.names[y]!));
   for (final q in neighbors) {
-    final es = [
-      for (final e in edges)
-        if (e.a == q || e.b == q)
-          '${e.directed ? '${net.names[e.a]}→${net.names[e.b]} ' : ''}${e.label}${e.polarity == 'negative' ? '（负面）' : ''}（${keyOf[e.cardId] ?? e.date}）',
-    ];
     final k = pairOf(personId, q), co = net.cooccur[k]?.length ?? 0, both = net.together[k] ?? 0;
     final parts = [
       if (userBetween[q] case final u?) '你标的：${u.join('、')}',
-      if (es.isNotEmpty) es.join('；') else '没有直接互动的记录',
+      if (net.between(personId, q) case final e?) belief(e) else '没有核对过的关系',
       '同卡 $co 次${both > 0 ? '（两人都在场 $both 次）' : ''}',
     ];
     body.add('- 与 ${net.names[q]}：${parts.join('；')}');

@@ -21,6 +21,7 @@ import '../people/src/ai/day_people_model.dart';
 import '../people/src/ai/person_network_model.dart';
 import '../people/src/network/relation_card_collaborator.dart';
 import '../people/src/network/relations_jobs.dart' show dayRelationsKind, markRelationDayDirty;
+import '../people/src/network/reconcile_runner.dart';
 import '../people/src/network/relations_runner.dart';
 import '../people/src/people_card_collaborator.dart';
 import '../people/src/pipeline/day_people_jobs.dart' show dayPeopleKind;
@@ -40,7 +41,9 @@ Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
     db.transaction(() => ensureSearchIndex(db, forceRebuild: hadUpgrade));
 
 /// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
-const modelServiceKinds = ['person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind, dayRelationsKind, personPortraitKind];
+const modelServiceKinds = [
+  'person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind, dayRelationsKind, relationReconcileKind, personPortraitKind,
+];
 
 /// 恢复识别服务（保存识别服务设置、充值后"继续"）：去掉暂停标记，唤醒等凭据的任务；因服务错误停下的认人重新排（认人失败满 3 次的不动）。
 /// 另外（2026-12-12）：退避中的模型任务马上再试；因服务出错收场（dead）的整理、挂大事、图片说明、人物资料改成取消，
@@ -77,8 +80,11 @@ Future<void> _peopleSettled(Store s, String date) async {
   await markRelationDayDirty(s, date);
 }
 
-/// 按天抽人际关系的执行者（模型 = 识别模型）。
+/// 按天抽关系证据的执行者（模型 = 识别模型）。
 DayRelationsRunner dayRelationsRunner(Store s, StructuredTaskModel? model) => DayRelationsRunner(s, model);
+
+/// 按对核对关系的执行者（模型 = 识别模型；docs/person-knowledge-plan.md §4）。
+RelationReconcileRunner relationReconcileRunner(Store s, StructuredTaskModel? model) => RelationReconcileRunner(s, model);
 
 /// AI 人物画像的执行者（模型 = 设置里的"画像模型"，没填用识别模型）。
 PersonPortraitRunner personPortraitRunner(Store s, StructuredTaskModel? model, {required String tzName}) =>

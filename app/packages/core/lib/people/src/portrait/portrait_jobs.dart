@@ -94,6 +94,6 @@ Future<void> _relationsFirst(Store s) async {
   await enqueueDayRelations(s);
 }
 
-/// 关系抽取还有排着或在跑的任务（画像先等它们）。
+/// 关系抽取或按对核对还有排着或在跑的任务（画像先等它们）。
 Future<bool> relationsPending(Store s) async =>
-    (await s.q("SELECT 1 FROM processing_jobs WHERE kind='day_relations' AND state IN ('queued','running') LIMIT 1")).isNotEmpty;
+    (await s.q("SELECT 1 FROM processing_jobs WHERE kind IN ('day_relations','relation_reconcile') AND state IN ('queued','running') LIMIT 1")).isNotEmpty;

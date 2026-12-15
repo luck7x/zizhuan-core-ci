@@ -6,6 +6,7 @@ import '../domain/identity.dart';
 import '../../../base/src/text/spans.dart';
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/db/store.dart';
+import '../knowledge/archive.dart' show ensureSelfPerson;
 import '../pipeline/person_resolver.dart';
 import '../pipeline/person_resolution_context.dart' show validPersonResolutionSuggestion;
 import 'person_calibration.dart';
@@ -104,10 +105,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
   Future<void> _relationToMe(String personId, ({String kind, bool personIsA, String? label})? relation, String commandId) async {
     final selves = await s.q('SELECT id FROM people WHERE is_self=1');
     if (selves.isEmpty && relation == null) return; // 清空本来就不存在的关系，无须建立“我”。
-    final self = selves.isEmpty ? s.newId() : selves.single['id'] as String;
-    if (selves.isEmpty) {
-      await s.x("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES (?, '我', 0, 1, ?)", [self, s.now]);
-    }
+    final self = await ensureSelfPerson(s);
     final active = await s.q("SELECT * FROM user_relations WHERE state='active' AND "
         '((a_person_id=? AND b_person_id=?) OR (a_person_id=? AND b_person_id=?))', [self, personId, personId, self]);
     final fields = <String, Object?>{};

@@ -478,7 +478,7 @@ void main() {
     expect(p['generation'], 2);
     String? id;
     final model = FakePeople()
-      ..replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '小王', 'note': '', 'role': 'mentioned'}]}]})
+      ..replies.add((ids) => {'cards': [{'card': ids.single, 'people': [{'name': '小王', 'note': '', 'role': 'mentioned', 'kind': 'new'}]}]})
       ..during = () async => id = (await people.confirmPerson(p['id'] as String, const NewPerson(remember: false), generation: 2)).personId;
     expect(await dayPeopleRunner(s, model).runNext(), JobRunResult.done);
     expect(id, isNotNull);

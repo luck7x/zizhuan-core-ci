@@ -51,6 +51,7 @@ Future<void> cleanUndonePerson(Store s, String personId, String origin) async {
     await s.x('DELETE FROM ai_relations WHERE a_person_id=?1 OR b_person_id=?1', [personId]);
     await s.x('DELETE FROM person_portraits WHERE person_id=?', [personId]);
     await s.x('DELETE FROM portrait_revocations WHERE person_id=?', [personId]);
+    await s.x('DELETE FROM relation_beliefs WHERE a_person_id=?1 OR b_person_id=?1', [personId]);
     await s.x('DELETE FROM people WHERE id=?', [personId]);
   } else {
     // 07 §3：仅被本命令的已作废行引用，保留历史并归档。
@@ -59,4 +60,4 @@ Future<void> cleanUndonePerson(Store s, String personId, String origin) async {
 }
 
 /// AI 关系网与画像的表（v22）：从卡片派生、可重算，撤销新建人物时不挡删除，删人前先清掉。
-const _derived = {'ai_relations', 'person_portraits', 'portrait_revocations'};
+const _derived = {'ai_relations', 'person_portraits', 'portrait_revocations', 'relation_beliefs'};

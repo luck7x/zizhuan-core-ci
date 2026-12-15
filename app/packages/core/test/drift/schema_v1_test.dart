@@ -64,6 +64,7 @@ void main() {
             .replaceFirst(RegExp(r",\s*'day_events'"), '') // v21：挂大事任务（从想法任务拆出）
             .replaceFirst(RegExp(r",\s*'day_relations'"), '') // v22：人际关系与画像
             .replaceFirst(RegExp(r",\s*'person_portrait'"), '')
+            .replaceFirst(RegExp(r",\s*'relation_reconcile'"), '') // v23：按对核对
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
         for (final name in [
           'table:person_resolution_suggestions',
@@ -135,6 +136,9 @@ void main() {
           'table:person_portraits',
           'table:portrait_revocations',
           'index:portrait_revocations_person',
+          'table:relation_beliefs', // v23：按对核对的结论
+          'index:relation_beliefs_a',
+          'index:relation_beliefs_b',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

@@ -45,7 +45,7 @@ class FakePeople implements DayPeopleModel {
   }
 
   static Object ok(List<String> ids) => {
-        'cards': [for (final id in ids) {'card': id, 'people': [{'name': '小郝', 'note': '', 'role': 'with'}]}],
+        'cards': [for (final id in ids) {'card': id, 'people': [{'name': '小郝', 'note': '', 'role': 'with', 'kind': 'new'}]}],
       };
 }
 
@@ -153,16 +153,18 @@ void main() {
   });
 
   group('发布', () {
-    test('请求里是编号和原文；逐卡写来源、新标识和满足的代际，再重建', () async {
+    test('请求里是人物档案、日期、编号、时间和原文；逐卡写来源、新标识和满足的代际，再重建', () async {
       final a = await write('和小郝吃饭，小郝买单', urgent: true);
       clock.ms += 1000;
       final b = await write('一个人看书', urgent: true);
       model.replies.add((ids) => {'cards': [
-            {'card': 'c1', 'people': [{'name': '小郝', 'note': '同事', 'role': 'with'}, {'name': '原文没有', 'note': '', 'role': 'with'}]},
+            {'card': 'c1', 'people': [{'name': '小郝', 'note': '同事', 'role': 'with', 'kind': 'new'}, {'name': '原文没有', 'note': '', 'role': 'with', 'kind': 'new'}]},
             {'card': 'c2', 'people': []},
           ]});
       expect(await runner.runNext(), JobRunResult.done);
-      expect(model.requests.single.single['content'], '[c1] 和小郝吃饭，小郝买单\n\n[c2] 一个人看书');
+      final msg = model.requests.single.single['content'] as String;
+      expect(msg, startsWith('人物档案（用户确认过的人；"和你"等资料是用户自己填的，只作参考）：\n（还没有）\n'));
+      expect(msg, endsWith('\n\n日期：$day\n卡片：\n[c1] 09:00\n和小郝吃饭，小郝买单\n\n[c2] 09:00\n一个人看书'));
       final source = (await readCardPeopleContent(s, a, '和小郝吃饭，小郝买单'))!;
       expect([source.evidenceKeys, source.segments], [['card:$a'], [(0, 10)]]);
       expect([for (final r in source.input.refs) (r.surface, r.descriptor)], [('小郝', '同事')]);
@@ -174,6 +176,21 @@ void main() {
         expect([st['source'], st['card_revision'], st['observed_generation'], st['observed_utc_ms']], ['day_people', 1, 1, clock.ms]);
       }
       expect([rebuilt, settled, (await lastJob())['state']], [[a, b], [day], 'done']);
+    });
+
+    test('档案里的人：模型对上时编号换成人物 id 记成提示；泛称、公众人物等不算人', () async {
+      await s.x("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('px','郝师傅',1,0,1)");
+      final a = await write('老郝和医生聊了一会儿', urgent: true);
+      model.replies.add((ids) => {'cards': [
+            {'card': 'c1', 'people': [
+              {'name': '老郝', 'note': '档案里的郝师傅', 'role': 'with', 'kind': 'known', 'person': 'P1'},
+              {'name': '医生', 'note': '', 'role': 'mentioned', 'kind': 'generic', 'person': ''},
+            ]},
+          ]});
+      expect(await runner.runNext(), JobRunResult.done);
+      expect(model.requests.single.single['content'] as String, contains('\nP1 郝师傅\n'));
+      final source = (await readCardPeopleContent(s, a, '老郝和医生聊了一会儿'))!;
+      expect([for (final r in source.input.refs) (r.surface, r.hint)], [('老郝', 'px')]);
     });
 
     test('只有图片、没有文字的卡不发给模型，直接记"没有人"；整批都是这样的卡时不请求模型', () async {
@@ -191,9 +208,9 @@ void main() {
       expect((await state(a))['observed_generation'], (await state(a))['generation']);
       clock.ms += 1000;
       final b = await write('和小郝吃饭', urgent: true), c = await blank();
-      model.replies.add((ids) => {'cards': [{'card': 'c1', 'people': [{'name': '小郝', 'note': '', 'role': 'with'}]}]});
+      model.replies.add((ids) => {'cards': [{'card': 'c1', 'people': [{'name': '小郝', 'note': '', 'role': 'with', 'kind': 'new'}]}]});
       expect(await runner.runNext(), JobRunResult.done);
-      expect(model.requests.single.single['content'], '[c1] 和小郝吃饭');
+      expect(model.requests.single.single['content'] as String, endsWith('卡片：\n[c1] 09:00\n和小郝吃饭'));
       for (final id in [b, c]) {
         expect((await state(id))['observed_generation'], (await state(id))['generation']);
       }

@@ -55,7 +55,7 @@ void main() {
     s = assembledStore(db, clock, newId: sequentialIds('r'));
     cards = cardCommands(s);
     fake = FakeTaskModel('fable');
-    relFake = FakeTaskModel()..always = (error: null, raw: {'edges': []});
+    relFake = FakeTaskModel()..always = (error: null, raw: {'evidence': []});
     runner = PersonPortraitRunner(s, fake, tzName: tz);
     relations = DayRelationsRunner(s, relFake);
     await s.x("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('me','我',0,1,1), ('pa','小张',1,0,1), "
@@ -87,6 +87,9 @@ void main() {
     await card('老王一个人去钓鱼。', {'pb': p});
     await s.x("INSERT INTO ai_relations (id,logical_date,card_id,a_person_id,b_person_id,type,label,polarity,directed,quote,created_utc_ms) "
         "VALUES ('e1','2026-11-20',?,'pa','pb','interaction','饭友','positive',0,'和小张、老王吃饭',1)", [c1]);
+    await s.x("INSERT INTO relation_beliefs (pair_key,a_person_id,b_person_id,label,category,basis,status,confidence,supported_json,rejected_json,"
+        "summary,source_hash,generated_utc_ms,model,prompt_version) VALUES ('pa|pb','pa','pb','饭友','friend','inferred','current','medium','[\"e1\"]','[]',"
+        "'常一起吃饭','h',1,'m','v'), ('me|pa','me','pa','同学','classmate','user','current','high','[]','[]','一起长大','h',1,'m','v')");
     await s.x("INSERT INTO user_relations (relation_key,a_person_id,b_person_id,kind,directed,period,state,created_utc_ms) "
         "VALUES ('u1','me','pa','classmate',0,'current','active',1)");
     await s.x("INSERT INTO person_aliases (id,person_id,alias,alias_norm,scope,source,created_utc_ms) VALUES ('a1','pa','张哥','张哥','global','user',1)");
@@ -100,7 +103,8 @@ void main() {
     expect(x.message, startsWith('分析对象：小张\n你写过的、和 小张 有关的卡片（2 张，按时间）：\n'
         '[c01] 2026-11-20 12:00（小张：在场；同卡还有：老王）\n和小张、老王吃饭。\n[c02] 2026-11-28 09:00（小张：在场）\n小张帮我搬家。\n'));
     for (final line in [
-      '- 与 老王：饭友（c01）；同卡 1 次（两人都在场 1 次）',
+      '日记里看到的你和 小张 的关系（核对后：同学（现在，把握高）：一起长大）',
+      '- 与 老王：核对后：饭友（现在，把握中，见 c01）：常一起吃饭；同卡 1 次（两人都在场 1 次）',
       '- 关系网里直接关联 1 人',
       '- 也叫：张哥',
       '- 你和 TA 的关系：同学',
@@ -186,6 +190,7 @@ void main() {
   test('人归档或合并了：任务取消', () async {
     await card('小张来了。', {'pa': p});
     await requestPortrait(s, 'pa', tzName: tz);
+    await drainRelations(); // 只有一个人的卡也抽关系证据（和"我"的），画像先等它
     await s.x("UPDATE people SET archived_utc_ms=1 WHERE id='pa'");
     expect(await runner.runNext(), JobRunResult.superseded);
     expect(fake.calls, isEmpty);
@@ -194,6 +199,7 @@ void main() {
   test('结构不对返修一次；仍不对按失败退避', () async {
     await card('小张来了。', {'pa': p});
     await requestPortrait(s, 'pa', tzName: tz);
+    await drainRelations();
     fake.replies.addAll([(error: null, raw: {'summary': 'x'}), (error: null, raw: {'summary': 'x'})]);
     expect(await runner.runNext(), JobRunResult.retry);
     expect(fake.calls, hasLength(2));

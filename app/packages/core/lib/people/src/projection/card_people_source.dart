@@ -46,8 +46,8 @@ Future<void> writeCardPeopleContent(Store s, String cardId, CardPeopleContent so
     await s.x('DELETE FROM $table WHERE card_id=?', [cardId]);
   }
   for (final (i, r) in source.input.refs.indexed) {
-    await s.x('INSERT INTO card_person_refs (card_id, ordinal, ref, surface, descriptor, alias_norm) VALUES (?, ?, ?, ?, ?, ?)',
-        [cardId, i, r.ref, r.surface, r.descriptor, normalizePersonText(r.surface)]);
+    await s.x('INSERT INTO card_person_refs (card_id, ordinal, ref, surface, descriptor, alias_norm, hint_person_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [cardId, i, r.ref, r.surface, r.descriptor, normalizePersonText(r.surface), r.hint.isEmpty ? null : r.hint]);
   }
   for (final (i, o) in source.input.occurrences.indexed) {
     await s.x('INSERT INTO card_person_occurrences (card_id, ordinal, ref, origin, segment, role, spans_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -81,8 +81,8 @@ Future<CardPeopleContent?> readCardPeopleContent(Store s, String cardId, String 
     input: CardPersonInput(
       segmentTexts: [for (final a in spans) content.substring(a.$1, a.$2)],
       refs: [
-        for (final r in await s.q('SELECT ref, surface, descriptor FROM card_person_refs WHERE card_id=? ORDER BY ordinal', [cardId]))
-          PersonRef(r['ref'] as String, r['surface'] as String, r['descriptor'] as String),
+        for (final r in await s.q('SELECT ref, surface, descriptor, hint_person_id FROM card_person_refs WHERE card_id=? ORDER BY ordinal', [cardId]))
+          PersonRef(r['ref'] as String, r['surface'] as String, r['descriptor'] as String, (r['hint_person_id'] as String?) ?? ''),
       ],
       occurrences: [
         for (final r in await s.q('SELECT ref, origin, segment, role, spans_json FROM card_person_occurrences WHERE card_id=? ORDER BY ordinal', [cardId]))
@@ -96,6 +96,14 @@ Future<CardPeopleContent?> readCardPeopleContent(Store s, String cardId, String 
     segments: spans,
   );
 }
+
+/// 2026-12-15 人物知识层（docs/person-knowledge-plan.md §2）：旧版逐卡识别留下的卡（来源 legacy、当前代际已满足、没暂停、没删）
+/// 按新的认人重新认一遍（下一代际，到期规则照常）。App 启动时调；认过后来源就不是 legacy，不会重复。返回提出的张数。
+Future<int> requestLegacyPeople(Store s) => s.x(
+      "UPDATE card_people_state SET generation=generation+1, requested_utc_ms=? WHERE source='legacy' AND paused=0 AND observed_generation=generation "
+      'AND card_id IN (SELECT id FROM cards WHERE deleted_utc_ms IS NULL)',
+      [s.now],
+    );
 
 /// 提出一次认人：代际 +1（没有状态行时新建，代际 1）。[urgent] = 手动，不等到期。[paused] 非空时同时改用户暂停。
 /// 旧观察照样留着、继续显示，直到新结果发布；旧代际的失败记录随之作废。
