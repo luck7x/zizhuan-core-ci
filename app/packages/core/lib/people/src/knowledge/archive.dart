@@ -2,6 +2,7 @@
 // 用户自己填的"和你"的关系、性别、其它资料、标签和看法；用户标的和核对过的人与人关系；用户说过"不是人"的写法。
 // 都是只读参考，AI 不改它们。人很多时只放最近出现过的 [archiveMaxPeople] 个（[readArchive] 的 include 里的人一定放）。
 import '../../../infra/src/db/store.dart';
+import '../domain/belief_votes.dart';
 import '../read/current_people.dart';
 
 const archiveMaxPeople = 300;
@@ -156,7 +157,9 @@ Future<PersonArchive> readArchive(Store s, {Set<String> include = const {}}) asy
     }
   }
   final beliefs = [
-    for (final r in await s.q("SELECT a_person_id, b_person_id, label FROM relation_beliefs WHERE confidence <> 'low' AND category <> 'none' ORDER BY pair_key"))
+    for (final r in await s.q("SELECT a_person_id, b_person_id, label, votes_json FROM relation_beliefs WHERE confidence <> 'low' AND category <> 'none' "
+        'ORDER BY pair_key'))
+      if (readVotes(r['votes_json'] as String).settled)
       if (byId[r['a_person_id']] case final a?)
         if (byId[r['b_person_id']] case final b?) '${a.key} 与 ${b.key}：${r['label']}',
   ];

@@ -28,6 +28,7 @@ import 'generated/schema_v14.dart' as v14;
 import 'generated/schema_v20.dart' as v20;
 import 'generated/schema_v21.dart' as v21;
 import 'generated/schema_v22.dart' as v22;
+import 'generated/schema_v23.dart' as v23;
 
 void main() {
   setUpAll(() {
@@ -802,6 +803,21 @@ void main() {
       await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
           "VALUES ('j2','relation_reconcile','pa|pb','relation_reconcile:pa|pb','queued',2)");
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v23 升级 v24：按对核对的结论加 votes_json（旧结论记成"[]"，照旧算定了的）', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(23);
+    final old = v23.DatabaseAtV23(schema.newConnection());
+    await old.customStatement("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('pa','小张',1,0,1), ('pb','老王',2,0,1)");
+    await old.customStatement("INSERT INTO relation_beliefs (pair_key,a_person_id,b_person_id,label,category,basis,status,confidence,supported_json,rejected_json,"
+        "summary,source_hash,generated_utc_ms,model,prompt_version) VALUES ('pa|pb','pa','pb','同门','lab','stated','current','medium','[]','[]','','h',1,'m','v')");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 24);
+      expect([for (final r in await db.customSelect('SELECT pair_key, label, votes_json FROM relation_beliefs').get()) r.data],
+          [{'pair_key': 'pa|pb', 'label': '同门', 'votes_json': '[]'}]);
     } finally { await db.close(); }
   });
 }

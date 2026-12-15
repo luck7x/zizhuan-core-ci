@@ -48,7 +48,7 @@ void main() {
       }
     });
 
-    test('只有 known、new 算人；known 的档案编号换成人物 id 记成提示，编号对不上的不记', () {
+    test('只有 known、new 算人；known 的档案编号换成人物 id 记成提示（写成"P2 林晓"也认），编号对不上的不记', () {
       final r = check(
           reply({
             'c1': [
@@ -60,12 +60,13 @@ void main() {
               person('他妈', kind: 'not_person'),
               person('老韩', kind: 'known', p: 'P9'),
               person('小郝', kind: 'new', p: 'P1'),
+              person('林姐', kind: 'known', p: 'P2 林晓'),
             ],
           }),
           ['c1'],
           {'P1': 'id-hao', 'P2': 'id-lin'});
       expect(r.fatal, isEmpty);
-      expect([for (final p in r.cards['c1']!) (p['name'], p['hint'])], [('对象', 'id-lin'), ('阿杰', null), ('老韩', null), ('小郝', null)]);
+      expect([for (final p in r.cards['c1']!) (p['name'], p['hint'])], [('对象', 'id-lin'), ('阿杰', null), ('老韩', null), ('小郝', null), ('林姐', 'id-lin')]);
     });
   });
 

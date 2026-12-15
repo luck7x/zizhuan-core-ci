@@ -144,29 +144,56 @@ class DayPeopleRunner {
       final archive = await readArchive(s);
       final persons = {for (final p in archive.people) p.key: p.id};
       final ids = [for (var i = 1; i <= items.length; i++) 'c$i'];
-      final cards = [for (final (i, x) in items.indexed) '[${ids[i]}] ${x.time}\n${x.text}'].join('\n\n');
-      final user = {'role': 'user', 'content': '${archive.text}\n\n日期：$date\n卡片：\n$cards'};
+      String messageOf(List<_Item> xs) =>
+          '${archive.text}\n\n日期：$date\n卡片：\n${[for (final (i, x) in xs.indexed) '[c${i + 1}] ${x.time}\n${x.text}'].join('\n\n')}';
+      final user = {'role': 'user', 'content': messageOf(items)};
       final reply = await m.request([user], beforeRequest: reserve);
-      if (await failed(reply.error) case final r?) return r;
-      var check = checkDayPeople(reply.raw, ids, persons: persons);
-      if ((check.fatal.isNotEmpty || check.missing.isNotEmpty) && job['repair_used'] != 1) {
-        final errors = [...check.fatal, for (final id in check.missing) '缺少 $id'];
-        try {
-          final again = await m.request([
-            user,
-            {'role': 'assistant', 'content': jsonEncode(reply.raw)},
-            {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${errors.map((e) => '- $e').join('\n')}'},
-          ], beforeRequest: () => reserve(repair: true));
-          if (again.error != null && check.fatal.isNotEmpty) return (await failed(again.error))!;
-          if (again.error == null) {
-            final second = checkDayPeople(again.raw, ids, persons: persons);
-            // 两次里取能用、缺得少的；返修后反而整份不合格时，用第一次只是缺卡的结果
-            if (second.fatal.isEmpty ? check.fatal.isNotEmpty || second.missing.length <= check.missing.length : check.fatal.isNotEmpty) check = second;
+      // 好几张卡一起时整批拿不到能用的结果（空回复、解析不了，或返修后仍整份不合格）：下面拆成一张一张重发
+      final splittable = items.length > 1;
+      DayPeopleReply? first;
+      if (!splittable || reply.error != ProviderErrorKind.badResponse) {
+        if (await failed(reply.error) case final r?) return r;
+        var check = checkDayPeople(reply.raw, ids, persons: persons);
+        if ((check.fatal.isNotEmpty || check.missing.isNotEmpty) && job['repair_used'] != 1) {
+          final errors = [...check.fatal, for (final id in check.missing) '缺少 $id'];
+          try {
+            final again = await m.request([
+              user,
+              {'role': 'assistant', 'content': jsonEncode(reply.raw)},
+              {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${errors.map((e) => '- $e').join('\n')}'},
+            ], beforeRequest: () => reserve(repair: true));
+            if (again.error != null && check.fatal.isNotEmpty && !(splittable && again.error == ProviderErrorKind.badResponse)) {
+              return (await failed(again.error))!;
+            }
+            if (again.error == null) {
+              final second = checkDayPeople(again.raw, ids, persons: persons);
+              // 两次里取能用、缺得少的；返修后反而整份不合格时，用第一次只是缺卡的结果
+              if (second.fatal.isEmpty ? check.fatal.isNotEmpty || second.missing.length <= check.missing.length : check.fatal.isNotEmpty) check = second;
+            }
+          } on _Quota {
+            if (check.fatal.isNotEmpty) rethrow; // 第一次只是缺卡：额度不够返修，先发布已有的
           }
-        } on _Quota {
-          if (check.fatal.isNotEmpty) rethrow; // 第一次只是缺卡：额度不够返修，先发布已有的
+        }
+        first = check;
+      }
+      // 一张一张重发（2026-12-15 实测：一天里一张卡被服务静默拦掉时，整批回空，同一天别的卡也认不出）；拿到的照常发布，其余按单卡失败记
+      if (splittable && (first == null || first.fatal.isNotEmpty)) {
+        final got = <String, List<Map>>{};
+        for (final (i, x) in items.indexed) {
+          final r = await m.request([{'role': 'user', 'content': messageOf([x])}], beforeRequest: reserve);
+          if (r.error == ProviderErrorKind.badResponse) continue;
+          if (await failed(r.error) case final f?) return f;
+          final one = checkDayPeople(r.raw, const ['c1'], persons: persons);
+          if (one.fatal.isEmpty && one.cards['c1'] != null) got[ids[i]] = one.cards['c1']!;
+        }
+        // 一张都没拿到：和原来一样——整批是空回复按服务出错退避，整批不合格按每张卡各失败一次
+        if (got.isNotEmpty) {
+          first = (fatal: const <String>[], missing: [for (final id in ids) if (!got.containsKey(id)) id], cards: got);
+        } else if (first == null) {
+          return await retry(ProviderErrorKind.badResponse.name);
         }
       }
+      final check = first!;
       return await s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
         final usable = check.fatal.isEmpty;
