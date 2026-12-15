@@ -9,6 +9,7 @@ import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/ai/json_schema.dart' show schemaErrors;
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
+import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
 import '../../../infra/src/db/store.dart';
 
 const eventChatMaxCards = 120, eventChatCardChars = 160;
@@ -103,7 +104,9 @@ EventChatTurn? resolveEventChat(Object? raw, EventChatContext ctx) {
 }
 
 /// 一轮对话的模型调用（结构化输出，只发一次）。
-Future<ModelReply> askEventChat(ModelHttp http, ModelConfig cfg, {required String key, required String model, required String message}) => ModelCall(
+Future<ModelReply> askEventChat(ModelHttp http, ModelConfig cfg,
+        {required String key, required String model, required String message, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelCall(
       http,
       ModelConfig(baseUrl: cfg.baseUrl, format: cfg.format, model: model),
       key: key,
@@ -113,6 +116,7 @@ Future<ModelReply> askEventChat(ModelHttp http, ModelConfig cfg, {required Strin
       maxTokens: 2048,
       reasoningEffort: null,
       timeout: const Duration(seconds: 120),
+      fallbacks: fallbacks,
     ).request([{'role': 'user', 'content': message}]);
 
 /// 调用失败时给人看的一句话。

@@ -3,6 +3,7 @@
 import '../../../infra/src/ai/clients.dart';
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
+import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
 import 'day_people_v2_assets.dart';
 
 abstract interface class DayPeopleModel {
@@ -13,7 +14,8 @@ abstract interface class DayPeopleModel {
 }
 
 class ModelDayPeople implements DayPeopleModel {
-  ModelDayPeople(this.http, this.cfg, {required this.key, this.timeout = const Duration(seconds: 120)});
+  ModelDayPeople(this.http, this.cfg, {required this.key, this.timeout = const Duration(seconds: 120), this.fallbacks = const []});
+  final List<ModelEndpoint> fallbacks; // 主模型彻底失败后依次试（docs/ai-service-plan.md §2）
   final ModelHttp http;
   final ModelConfig cfg;
   final String key;
@@ -33,5 +35,6 @@ class ModelDayPeople implements DayPeopleModel {
         beforeRequest: beforeRequest,
         maxTokens: 4096,
         timeout: timeout,
+        fallbacks: fallbacks,
       ).request(messages);
 }

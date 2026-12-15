@@ -4,6 +4,7 @@
 import '../../../infra/src/ai/clients.dart';
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
+import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
 import 'person_network_assets.dart';
 
 /// 设置里的"画像模型"（JSON 字符串；空 = 用识别模型）。
@@ -20,7 +21,8 @@ abstract interface class StructuredTaskModel {
 class ModelStructuredTask implements StructuredTaskModel {
   ModelStructuredTask(this.http, this.cfg,
       {required this.key, required this.model, required this.prompt, required this.schema, required this.schemaName, required this.maxTokens,
-      this.timeout = const Duration(seconds: 300)});
+      this.timeout = const Duration(seconds: 300), this.fallbacks = const []});
+  final List<ModelEndpoint> fallbacks; // 主模型彻底失败后依次试（docs/ai-service-plan.md §2）
   final ModelHttp http;
   final ModelConfig cfg;
   final String key, prompt, schemaName;
@@ -45,14 +47,18 @@ class ModelStructuredTask implements StructuredTaskModel {
         maxTokens: maxTokens,
         reasoningEffort: null,
         timeout: timeout,
+        fallbacks: fallbacks,
       ).request(messages);
 }
 
 /// 按天抽人与人之间的关系。
-ModelStructuredTask relationsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model}) => ModelStructuredTask(http, cfg,
-    key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 4096);
+ModelStructuredTask relationsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 4096,
+        fallbacks: fallbacks);
 
 /// 一个人的分层画像：输出长（实验里一人几千字），画像模型（如 Fable）的思考一直开着、也占输出额度，上限给足。
-ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model}) => ModelStructuredTask(http, cfg,
-    key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 32000,
-    timeout: const Duration(seconds: 600));
+ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 32000,
+        timeout: const Duration(seconds: 600), fallbacks: fallbacks);

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'clients.dart';
 import 'envelope.dart';
 import 'model_config.dart';
+import 'model_route.dart';
 
 /// 一次调用的结果：失败时 error 非空；成功时 raw 是解析出的 JSON 对象（未校验）。
 typedef ModelReply = ({ProviderErrorKind? error, Object? raw});
@@ -51,10 +52,13 @@ const defaultNoToolUseWaits = [Duration(milliseconds: 400), Duration(seconds: 1)
 class ModelCall {
   ModelCall(this.http, this.cfg,
       {required this.key, required this.systemPrompt, required this.jsonSchema, required this.schemaName, this.beforeRequest,
-      this.maxTokens = 2048, this.reasoningEffort = 'none', this.timeout = const Duration(seconds: 120), this.noToolUseWaits = defaultNoToolUseWaits});
+      this.maxTokens = 2048, this.reasoningEffort = 'none', this.timeout = const Duration(seconds: 120), this.noToolUseWaits = defaultNoToolUseWaits,
+      this.fallbacks = const [], this.maxRateLimitWait = const Duration(seconds: 60)});
   final ModelHttp http;
-  final ModelConfig cfg;
+  final ModelConfig cfg; // 主服务、这一类的主模型
   final String key;
+  final List<ModelEndpoint> fallbacks; // 主模型彻底失败后依次试（主服务备用模型、备用服务），docs/ai-service-plan.md §2
+  final Duration maxRateLimitWait; // 429 时原地等多久（服务器给的 Retry-After，没给按 5 秒，不超过这个）
   final String systemPrompt, schemaName;
   final Map jsonSchema;
   final Future<void> Function()? beforeRequest;
@@ -63,52 +67,94 @@ class ModelCall {
   final Duration timeout;
   final List<Duration> noToolUseWaits; // Messages 格式没拿到结构化结果时，每次重发前等多久（几次重发就几项）
 
-  /// 只发一次：不做结构化参数被拒时的降级，返修与重试由调用方自己控制（全天整理用）。
-  Future<ModelReply> request(List<Map<String, Object?>> messages) {
-    final (path, body) = _body(messages);
-    return _sendStructured(path, body);
+  /// 不做结构化参数被拒时的降级，返修与重试由调用方自己控制。
+  Future<ModelReply> request(List<Map<String, Object?>> messages) => _route((ep) {
+        final (path, body) = _body(messages, ep);
+        return _sendStructured(path, body, ep);
+      });
+
+  /// 按候选链试（docs/ai-service-plan.md §2）：前一个彻底失败才试下一个；认证 / 欠费 / 被拦截时这个服务的其余候选跳过；
+  /// 彻底失败过的候选短时间内先跳过（链上只剩它时照试）。全部失败：主服务认证类错误优先交出（调用方据此暂停服务），
+  /// 备用服务的认证类错误不让主服务暂停，按"服务不可用"交出。只有一个候选时和原来完全一样。
+  Future<ModelReply> _route(Future<ModelReply> Function(ModelEndpoint ep) one) async {
+    final eps = [ModelEndpoint(service: 'main', cfg: cfg, key: key), ...fallbacks];
+    final down = <String>{};
+    ModelReply? last;
+    ModelEndpoint? lastEp;
+    ProviderErrorKind? mainDown;
+    for (final (i, ep) in eps.indexed) {
+      if (down.contains(ep.service)) continue;
+      final more = eps.skip(i + 1).any((e) => !down.contains(e.service));
+      if (more && modelRoute.skipped(ep)) continue;
+      final r = await one(ep);
+      if (r.error == null) {
+        modelRoute.clear(ep);
+        return r;
+      }
+      if (eps.length > 1) modelRoute.trip(ep);
+      if (serviceDown(r.error)) {
+        down.add(ep.service);
+        if (ep.service == 'main') mainDown ??= r.error;
+      }
+      last = r;
+      lastEp = ep;
+    }
+    if (mainDown != null) return (error: mainDown, raw: null);
+    if (serviceDown(last!.error) && lastEp!.service != 'main') return (error: ProviderErrorKind.unavailable, raw: null);
+    return last;
   }
 
   /// 有的中转渠道不一定遵守工具调用（2026-12-13 实测：一个渠道 16 次里 6 次只回 thinking + 文字；
   /// 2026-12-14 实测：上游中转的一条 haiku 渠道约三分之一的请求丢了系统提示和工具、只回空文字，而且会连着出现，网关选不开它；
   /// 上游还会偶尔回 502 "upstream request failed"）：Messages 格式没拿到结构化结果、或服务暂时不可用（5xx）时，稍等一下当场再发，
   /// 最多重发 [noToolUseWaits] 那么多次（空回复只耗几个输出 token）；都不行，交给调用方（它们自己返修、退避）。
-  Future<ModelReply> _sendStructured(String path, Map<String, Object?> body) async {
-    bool again(ModelReply r) => identical(r.raw, _noToolUse) || (cfg.format == ApiFormat.messages && r.error == ProviderErrorKind.unavailable);
-    var r = await _send(path, body);
+  Future<ModelReply> _sendStructured(String path, Map<String, Object?> body, ModelEndpoint ep) async {
+    bool again(ModelReply r) => identical(r.raw, _noToolUse) || (ep.cfg.format == ApiFormat.messages && r.error == ProviderErrorKind.unavailable);
+    var r = await _send(path, body, ep);
     for (final wait in noToolUseWaits) {
       if (!again(r)) break;
       await Future<void>.delayed(wait);
-      r = await _send(path, body);
+      r = await _send(path, body, ep);
+    }
+    if (r.error == ProviderErrorKind.rateLimited) {
+      // 被限流（App 的几个执行者一起打过去、或上游限速）：按服务器说的等一会儿原地再试一次；还不行再交给候选链 / 任务队列
+      final wait = Duration(seconds: _retryAfter ?? 5);
+      await Future<void>.delayed(wait < maxRateLimitWait ? wait : maxRateLimitWait);
+      r = await _send(path, body, ep);
     }
     return identical(r.raw, _noToolUse) ? (error: ProviderErrorKind.badResponse, raw: null) : r;
   }
 
+  int? _retryAfter;
+
   /// 结构化参数被拒（unavailable / badRequest）时，去掉结构化参数、把 schema 写进提示词再发一次；不递归。
-  Future<ModelReply> requestWithFallback(List<Map<String, Object?>> messages) async {
-    final (path, body) = _body(messages);
-    final reply = await _sendStructured(path, body);
-    if (cfg.format == ApiFormat.messages || !const {ProviderErrorKind.unavailable, ProviderErrorKind.badRequest}.contains(reply.error)) return reply;
+  Future<ModelReply> requestWithFallback(List<Map<String, Object?>> messages) => _route((ep) => _withStructFallback(messages, ep));
+
+  Future<ModelReply> _withStructFallback(List<Map<String, Object?>> messages, ModelEndpoint ep) async {
+    final (path, body) = _body(messages, ep);
+    final reply = await _sendStructured(path, body, ep);
+    if (ep.cfg.format == ApiFormat.messages || !const {ProviderErrorKind.unavailable, ProviderErrorKind.badRequest}.contains(reply.error)) return reply;
     final fallback = Map<String, Object?>.from(body);
     final fallbackPrompt = '$systemPrompt\n\nJSON Schema:\n${jsonEncode(jsonSchema)}\n只输出一个符合该 schema 的 JSON 对象，不要其它文字。';
-    if (cfg.format == ApiFormat.chat) {
+    if (ep.cfg.format == ApiFormat.chat) {
       fallback.remove('response_format');
       fallback['messages'] = [{'role': 'system', 'content': fallbackPrompt}, ...messages];
     } else {
       fallback.remove('text');
       fallback['instructions'] = fallbackPrompt;
     }
-    return _send(path, fallback); // 不递归；第二次的错误直接交给队列。
+    return _send(path, fallback, ep); // 不递归；第二次的错误直接交给队列。
   }
 
-  (String, Map<String, Object?>) _body(List<Map<String, Object?>> messages) {
-    final schema = {'name': schemaName, 'strict': true, 'schema': jsonSchema};
+  /// 都不发 temperature（2026-12-15）：新一代模型（Claude 5.5 / Fable、OpenAI 推理模型）不收非默认值，中转收到后行为不定。
+  (String, Map<String, Object?>) _body(List<Map<String, Object?>> messages, ModelEndpoint ep) {
+    final schema = {'name': schemaName, 'strict': true, 'schema': jsonSchema}, cfg = ep.cfg;
     return switch (cfg.format) {
-      ApiFormat.chat => ('chat/completions', {'model': cfg.model, 'temperature': 0, 'max_tokens': maxTokens,
+      ApiFormat.chat => ('chat/completions', {'model': cfg.model, 'max_tokens': maxTokens,
           if (reasoningEffort != null) 'reasoning_effort': reasoningEffort,
           'messages': [{'role': 'system', 'content': systemPrompt}, ...messages],
           'response_format': {'type': 'json_schema', 'json_schema': schema}}),
-      ApiFormat.responses => ('responses', {'model': cfg.model, 'temperature': 0, 'max_output_tokens': maxTokens,
+      ApiFormat.responses => ('responses', {'model': cfg.model, 'max_output_tokens': maxTokens,
           'instructions': systemPrompt, 'input': messages, 'text': {'format': {'type': 'json_schema', ...schema}}}),
       ApiFormat.messages => ('messages', {'model': cfg.model, 'max_tokens': maxTokens < _messagesMinTokens ? _messagesMinTokens : maxTokens,
           'system': '$systemPrompt\n\n$_toolInstruction', 'messages': messages,
@@ -117,10 +163,25 @@ class ModelCall {
     };
   }
 
-  Future<ModelReply> _send(String path, Map<String, Object?> body) async {
+  Future<ModelReply> _send(String path, Map<String, Object?> body, ModelEndpoint ep) async {
     await beforeRequest?.call();
+    final cfg = ep.cfg, uri = _endpoint(cfg, path);
     // 抽取一次要十几到几十秒（gpt-oss-120b 实测 p50 18 s、最长 28.5 s），30 s 的默认上限会把正常请求判成超时
-    final r = await http.postJson(_endpoint(cfg, path), _bearer(cfg, key), body, headers: _headers(cfg, key), total: timeout);
+    final r = await modelRoute.slot(uri.host, () => http.postJson(uri, _bearer(cfg, ep.key), body, headers: _headers(cfg, ep.key), total: timeout));
+    if (r.status == 429) {
+      _retryAfter = r.retryAfterSec;
+      modelRoute.throttled(uri.host);
+    }
+    final reply = _parse(r, cfg);
+    final usage = r.body is Map ? (r.body as Map)['usage'] : null;
+    int? n(Object? v) => v is int ? v : null;
+    modelAttemptListener?.call((service: ep.service, baseUrl: cfg.baseUrl, model: cfg.model, status: r.status, error: reply.error, ms: r.elapsed.inMilliseconds,
+        inputTokens: usage is Map ? n(usage['input_tokens'] ?? usage['prompt_tokens']) : null,
+        outputTokens: usage is Map ? n(usage['output_tokens'] ?? usage['completion_tokens']) : null));
+    return reply;
+  }
+
+  ModelReply _parse(HttpOutcome r, ModelConfig cfg) {
     if (r.status == null) return (error: r.transport ?? ProviderErrorKind.network, raw: null);
     final error = cfg.format == ApiFormat.chat ? classifyChat(r.status!, r.body) : classifyModelHttp(r.status!, r.body);
     if (error != null) return (error: error, raw: null);
