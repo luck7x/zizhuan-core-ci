@@ -86,8 +86,8 @@ void main() {
     final http = _Http();
     await ModelImageCaption(http, ModelConfig.defaults, key: 'k', model: 'claude-haiku-4-5-20251001').request(imgs, 'Asia/Shanghai', beforeRequest: () async {});
     final body = http.body as Map, content = ((body['messages'] as List).single as Map)['content'] as List;
-    expect(body['system'], imageCaptionPrompt);
-    expect((body['tool_choice'] as Map)['type'], 'tool');
+    expect(body['system'], '$imageCaptionPrompt\n\n完成后调用 submit_extraction 工具提交结果，不要输出其它文字。');
+    expect(body['tool_choice'], {'type': 'auto'});
     expect(content, [
       {'type': 'text', 'text': '图1：拍摄于 2026-12-07 12:30；位置 北纬 31.20°，西经 121.40°'},
       {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': base64Encode(png)}},

@@ -43,7 +43,8 @@ void main() {
   };
 
   const prompt = '只输出 JSON。', schema = {'type': 'object'}, schemaName = 'test_v1';
-  ModelCall modelOf(ModelConfig cfg) => ModelCall(http, cfg, key: 'secret', systemPrompt: prompt, jsonSchema: schema, schemaName: schemaName);
+  ModelCall modelOf(ModelConfig cfg) => ModelCall(http, cfg, key: 'secret', systemPrompt: prompt, jsonSchema: schema, schemaName: schemaName,
+      noToolUseWaits: const [Duration.zero, Duration.zero, Duration.zero]);
   List<Map<String, Object?>> messages({bool repair = false}) => [
         {'role': 'user', 'content': '今天吃饭。'},
         if (repair) {'role': 'user', 'content': '上一次没通过：concat != text'},
@@ -87,7 +88,7 @@ void main() {
       expect(call.method, 'POST');
       checkAuth(format, call.bearer, call.headers);
       expect(body['model'], 'custom-model');
-      expect(body['temperature'], 0);
+      expect(body['temperature'], format == ApiFormat.messages ? isNull : 0, reason: 'Messages 不发 temperature（新模型不收）');
       final sent = (body[format == ApiFormat.responses ? 'input' : 'messages'] as List).cast<Map>();
       expect(sent.last['content'], contains('concat != text'));
       expect(sent.any((m) => (m['content'] as String).contains('今天吃饭。')), isTrue);
@@ -102,11 +103,11 @@ void main() {
           expect(body['instructions'], prompt);
           expect(body['text'], {'format': {'type': 'json_schema', 'name': schemaName, 'strict': true, 'schema': schema}});
         case ApiFormat.messages:
-          expect(body['max_tokens'], 2048);
-          expect(body['system'], prompt);
-          expect(((body['tools'] as List).single as Map)['input_schema'], schema);
-          expect(((body['tools'] as List).single as Map)['name'], 'submit_extraction');
-          expect(body['tool_choice'], {'type': 'tool', 'name': 'submit_extraction'});
+          expect(body['max_tokens'], 8192, reason: '给思考留余量的下限');
+          expect(body['system'], '$prompt\n\n完成后调用 submit_extraction 工具提交结果，不要输出其它文字。');
+          expect((body['tools'] as List).single, {'name': 'submit_extraction', 'description': '提交结构化结果', 'input_schema': schema, 'strict': true});
+          expect(body['tool_choice'], {'type': 'auto'}, reason: 'Sonnet 5.5、Opus 5.5、Fable 5.1 拒绝强制工具调用');
+          expect(body.containsKey('thinking'), isFalse, reason: '思考保持模型默认');
       }
     });
   }
@@ -193,6 +194,28 @@ void main() {
     r = await model.request(messages());
     expect([r.error, r.raw], [ProviderErrorKind.badResponse, isNull]);
     expect(http.calls, hasLength(11), reason: '最多重发三次');
+  });
+
+  test('Messages 遇到 5xx（上游 502）当场稍等重发；chat 格式不重发（走降级）；strict 工具去掉不支持的约束（2026-12-14）', () async {
+    final model = ModelCall(http, const ModelConfig(baseUrl: 'https://p.example/v1', format: ApiFormat.messages, model: 'm'),
+        key: 'k', systemPrompt: prompt, jsonSchema: const {'type': 'object', 'properties': {'xs': {'type': 'array', 'maxItems': 5, 'items': {'type': 'string', 'minLength': 1}}},
+          'required': ['xs'], 'additionalProperties': false}, schemaName: schemaName, noToolUseWaits: const [Duration.zero, Duration.zero, Duration.zero]);
+    final bad = HttpOutcome(502, {'error': 'upstream request failed'}, Duration.zero);
+    http.script.addAll([bad, bad, HttpOutcome(200, {'stop_reason': 'tool_use', 'content': [{'type': 'tool_use', 'name': 'submit_extraction', 'input': {'xs': []}}]}, Duration.zero)]);
+    final r = await model.request(messages());
+    expect([r.error, r.raw], [isNull, {'xs': []}]);
+    expect(http.calls, hasLength(3));
+    expect(((http.calls.first.body as Map)['tools'] as List).single['input_schema'],
+        {'type': 'object', 'properties': {'xs': {'type': 'array', 'items': {'type': 'string'}}}, 'required': ['xs'], 'additionalProperties': false});
+    http.script.addAll([bad, bad, bad, bad]);
+    expect((await model.request(messages())).error, ProviderErrorKind.unavailable);
+    expect(http.calls, hasLength(7), reason: '最多重发三次');
+    http.calls.clear();
+    http.script.add(bad);
+    http.outcome = HttpOutcome(200, {'choices': [{'message': {'content': '{"ok":true}'}, 'finish_reason': 'stop'}]}, Duration.zero);
+    final chat = modelOf(const ModelConfig(baseUrl: 'https://p.example/v1', format: ApiFormat.chat, model: 'm'));
+    expect((await chat.requestWithFallback(messages())).raw, {'ok': true});
+    expect(http.calls, hasLength(2), reason: 'chat 格式 5xx 走一次降级，不当场重发');
   });
 
   test('没拿到结构化结果时，重发前按默认间隔等一下（错开连着出错的渠道）', () {

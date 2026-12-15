@@ -52,7 +52,7 @@ class ModelStructuredTask implements StructuredTaskModel {
 ModelStructuredTask relationsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model}) => ModelStructuredTask(http, cfg,
     key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 4096);
 
-/// 一个人的分层画像：输出长（实验里一人几千字），上限给足。
+/// 一个人的分层画像：输出长（实验里一人几千字），画像模型（如 Fable）的思考一直开着、也占输出额度，上限给足。
 ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model}) => ModelStructuredTask(http, cfg,
-    key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 16000,
-    timeout: const Duration(seconds: 420));
+    key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 32000,
+    timeout: const Duration(seconds: 600));

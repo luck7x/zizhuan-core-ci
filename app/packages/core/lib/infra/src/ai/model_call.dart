@@ -11,6 +11,26 @@ typedef ModelReply = ({ProviderErrorKind? error, Object? raw});
 
 const _tool = 'submit_extraction';
 
+/// Messages 格式的调用方式（2026-12-14 按官方文档改，对照实验见 docs/经验/08-项目现状.md §3）：
+/// - 不发 temperature：Haiku 5.5 / Sonnet 5.5 只收默认值，Opus 5.5、Fable、Sonnet 5、Opus 5 根本不收，中转收到后行为不定（502 或空回复）；
+/// - 不强制调用工具：Sonnet 5.5、Opus 5.5、Fable 5.1 拒绝 tool_choice tool/any，改用 auto + strict，并在系统提示末尾点名要它调用；
+///   structured outputs（output_config.format）中转常常不往下传，不用；
+/// - 思考保持模型默认（新模型默认开着、有的关不掉），max_tokens 至少 [_messagesMinTokens]，给思考留余量。
+/// 实测（直连上游与经网关各 6 次 + 抽关系 2 次）：Sonnet 5.5、Opus 5.5、Sonnet 5、Opus 5、经网关的 Fable 5.1 全部通过，
+/// Haiku 5.5 偶尔落到那条丢工具的渠道，由下面的重发兜住。
+const _toolInstruction = '完成后调用 $_tool 工具提交结果，不要输出其它文字。';
+const _messagesMinTokens = 8192;
+
+/// strict 工具不支持的约束（数值、字符串长度、数组个数等）：发送前去掉，由调用方的校验兜住。
+const _unsupportedSchemaKeys = {'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern',
+  'minItems', 'maxItems', 'uniqueItems'};
+
+Object? _strictSchema(Object? s) => switch (s) {
+      final Map m => {for (final MapEntry(:key, :value) in m.entries) if (!_unsupportedSchemaKeys.contains(key)) key: _strictSchema(value)},
+      final List l => [for (final x in l) _strictSchema(x)],
+      _ => s,
+    };
+
 /// Messages 格式这次没拿到工具调用、文字里也没有 JSON（[ModelCall] 内部用，不会交给调用方）。
 const _noToolUse = Object();
 Map<String, String> _headers(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages
@@ -49,14 +69,15 @@ class ModelCall {
     return _sendStructured(path, body);
   }
 
-  /// 有的中转渠道不一定遵守强制工具调用（2026-12-13 实测：一个渠道 16 次里 6 次只回 thinking + 文字；
-  /// 2026-12-14 实测：上游中转的一条 haiku 渠道约三分之一的请求丢了系统提示和工具、只回空文字，而且会连着出现，网关选不开它）：
-  /// Messages 格式没拿到结构化结果时，稍等一下再发，最多重发 [noToolUseWaits] 那么多次（这种失败只耗几个输出 token）；
-  /// 都没有，按"内容不完整"交给调用方（它们自己返修、退避）。
+  /// 有的中转渠道不一定遵守工具调用（2026-12-13 实测：一个渠道 16 次里 6 次只回 thinking + 文字；
+  /// 2026-12-14 实测：上游中转的一条 haiku 渠道约三分之一的请求丢了系统提示和工具、只回空文字，而且会连着出现，网关选不开它；
+  /// 上游还会偶尔回 502 "upstream request failed"）：Messages 格式没拿到结构化结果、或服务暂时不可用（5xx）时，稍等一下当场再发，
+  /// 最多重发 [noToolUseWaits] 那么多次（空回复只耗几个输出 token）；都不行，交给调用方（它们自己返修、退避）。
   Future<ModelReply> _sendStructured(String path, Map<String, Object?> body) async {
+    bool again(ModelReply r) => identical(r.raw, _noToolUse) || (cfg.format == ApiFormat.messages && r.error == ProviderErrorKind.unavailable);
     var r = await _send(path, body);
     for (final wait in noToolUseWaits) {
-      if (!identical(r.raw, _noToolUse)) break;
+      if (!again(r)) break;
       await Future<void>.delayed(wait);
       r = await _send(path, body);
     }
@@ -89,9 +110,10 @@ class ModelCall {
           'response_format': {'type': 'json_schema', 'json_schema': schema}}),
       ApiFormat.responses => ('responses', {'model': cfg.model, 'temperature': 0, 'max_output_tokens': maxTokens,
           'instructions': systemPrompt, 'input': messages, 'text': {'format': {'type': 'json_schema', ...schema}}}),
-      ApiFormat.messages => ('messages', {'model': cfg.model, 'temperature': 0, 'max_tokens': maxTokens, 'system': systemPrompt, 'messages': messages,
-          'tools': [{'name': _tool, 'description': '提交结构化结果', 'input_schema': jsonSchema}],
-          'tool_choice': {'type': 'tool', 'name': _tool}}),
+      ApiFormat.messages => ('messages', {'model': cfg.model, 'max_tokens': maxTokens < _messagesMinTokens ? _messagesMinTokens : maxTokens,
+          'system': '$systemPrompt\n\n$_toolInstruction', 'messages': messages,
+          'tools': [{'name': _tool, 'description': '提交结构化结果', 'input_schema': _strictSchema(jsonSchema), 'strict': true}],
+          'tool_choice': {'type': 'auto'}}),
     };
   }
 
@@ -178,7 +200,7 @@ Future<({ProviderErrorKind? error, Duration took})> testModel(ModelHttp http, Mo
       systemPrompt: '这是连接测试。按要求提交结果：ok 填 true。',
       jsonSchema: const {'type': 'object', 'properties': {'ok': {'type': 'boolean'}}, 'required': ['ok'], 'additionalProperties': false},
       schemaName: 'connection_test',
-      maxTokens: 1024, // 带思考的模型先想一会儿，太小会被截断
+      maxTokens: 1024, // 带思考的模型先想一会儿，太小会被截断（Messages 格式另有下限）
       timeout: const Duration(seconds: 60)).request([{'role': 'user', 'content': '连接测试：请提交 ok = true。'}]);
   final answered = r.error == null && r.raw is Map && (r.raw as Map)['ok'] == true;
   return (error: r.error ?? (answered ? null : ProviderErrorKind.badResponse), took: sw.elapsed);
