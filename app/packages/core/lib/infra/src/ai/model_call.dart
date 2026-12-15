@@ -53,7 +53,10 @@ Object? _strictSchema(Object? s) => switch (s) {
     };
 
 /// Messages 格式这次没拿到工具调用、文字里也没有 JSON（[ModelCall] 内部用，不会交给调用方）。
-const _noToolUse = Object();
+final _noToolUse = Object();
+// 回复被输出上限截断（推理型模型的思考也占输出额度）：[_sendStructured] 把上限翻倍再发一次。两个哨兵不能写成 const——相同的常量会合并成同一个对象
+final _truncated = Object();
+const _maxTokensCap = 32000;
 Map<String, String> _headers(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages
     ? {'x-api-key': key, 'anthropic-version': '2023-06-01'} : const {};
 String _bearer(ModelConfig cfg, String key) => cfg.format == ApiFormat.messages ? '' : key;
@@ -142,7 +145,12 @@ class ModelCall {
       await Future<void>.delayed(wait < maxRateLimitWait ? wait : maxRateLimitWait);
       r = await _send(path, body, ep);
     }
-    return identical(r.raw, _noToolUse) ? (error: ProviderErrorKind.badResponse, raw: null) : r;
+    if (identical(r.raw, _truncated)) {
+      // 被输出上限截断：上限翻倍（最多 [_maxTokensCap]）当场再发一次；模型不收这么大的上限时，错误照常交给候选链 / 任务队列
+      final key = body.containsKey('max_output_tokens') ? 'max_output_tokens' : 'max_tokens', now = body[key];
+      if (now is int && now < _maxTokensCap) r = await _send(path, {...body, key: (now * 2).clamp(now, _maxTokensCap)}, ep);
+    }
+    return identical(r.raw, _noToolUse) || identical(r.raw, _truncated) ? (error: ProviderErrorKind.badResponse, raw: null) : r;
   }
 
   int? _retryAfter;
@@ -203,6 +211,7 @@ class ModelCall {
 
   ModelReply _parse(HttpOutcome r, ModelConfig cfg) {
     if (r.status == null) return (error: r.transport ?? ProviderErrorKind.network, raw: null);
+    if (cfg.format == ApiFormat.chat && r.status == 200 && _chatTruncated(r.body)) return (error: ProviderErrorKind.badResponse, raw: _truncated);
     final error = cfg.format == ApiFormat.chat ? classifyChat(r.status!, r.body) : classifyModelHttp(r.status!, r.body);
     if (error != null) return (error: error, raw: null);
     final data = r.body as Map;
@@ -212,7 +221,7 @@ class ModelCall {
         case ApiFormat.chat:
           return (error: null, raw: decodeStringified(_jsonObject((((data['choices'] as List).first as Map)['message'] as Map)['content'] as String)));
         case ApiFormat.responses:
-          if (data['status'] == 'incomplete') return (error: ProviderErrorKind.badResponse, raw: null);
+          if (data['status'] == 'incomplete') return (error: ProviderErrorKind.badResponse, raw: _truncated);
           final out = StringBuffer();
           for (final item in data['output'] as List) {
             if ((item as Map)['type'] != 'message') continue;
@@ -222,7 +231,7 @@ class ModelCall {
           }
           return (error: null, raw: decodeStringified(_jsonObject(out.toString())));
         case ApiFormat.messages:
-          if (data['stop_reason'] == 'max_tokens') return (error: ProviderErrorKind.badResponse, raw: null);
+          if (data['stop_reason'] == 'max_tokens') return (error: ProviderErrorKind.badResponse, raw: _truncated);
           final text = StringBuffer();
           for (final part in data['content'] as List) {
             if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: decodeStringified(part['input']));
@@ -243,6 +252,16 @@ class ModelCall {
       return (error: ProviderErrorKind.badResponse, raw: null);
     }
   }
+}
+
+/// Chat 格式的回复被输出上限截断：报了 length；或者正文为空却已经产出了 token（2026-12-15 实测 deepseek-v4.1-flash · high
+/// 推理耗光上限时这样回，还报 stop）。一个 token 都没有的空回复不算（多半是服务静默拦掉的，加大上限没用）。
+bool _chatTruncated(Object? body) {
+  final choices = body is Map ? body['choices'] : null;
+  if (choices is! List || choices.isEmpty || choices.first is! Map) return false;
+  final choice = choices.first as Map, message = choice['message'], content = message is Map ? message['content'] : null;
+  final used = (body as Map)['usage'] is Map ? (body['usage'] as Map)['completion_tokens'] : null;
+  return choice['finish_reason'] == 'length' || ((content == null || '$content'.trim().isEmpty) && used is int && used > 0);
 }
 
 /// 取第一个完整 JSON 对象；围栏、前后说明被跳过，字符串内的括号与转义不参与计数。

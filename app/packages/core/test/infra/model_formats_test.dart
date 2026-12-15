@@ -60,6 +60,26 @@ void main() {
     }
   }
 
+  test('回复被输出上限截断：上限翻倍当场再发一次（最多 32000）；Chat 格式正文为空但产出了 token 也算截断，一个 token 都没有的空回复不算', () async {
+    for (final format in ApiFormat.values) {
+      final cfg = ModelConfig(baseUrl: 'https://provider.example/v1', format: format, model: 'm');
+      http.calls.clear();
+      http.script.addAll([HttpOutcome(200, response(format, truncated: true), Duration.zero), HttpOutcome(200, response(format), Duration.zero)]);
+      expect((await modelOf(cfg).request(messages())).raw, {'ok': true}, reason: format.name);
+      final key = format == ApiFormat.responses ? 'max_output_tokens' : 'max_tokens';
+      expect([for (final c in http.calls) (c.body as Map)[key]], format == ApiFormat.messages ? [8192, 16384] : [2048, 4096], reason: format.name);
+    }
+    final chat = ModelConfig(baseUrl: 'https://provider.example/v1', format: ApiFormat.chat, model: 'm');
+    Map empty(int used) => {'choices': [{'message': {'content': ''}, 'finish_reason': 'stop'}], 'usage': {'completion_tokens': used}};
+    http.calls.clear();
+    http.script.addAll([HttpOutcome(200, empty(2048), Duration.zero), HttpOutcome(200, response(ApiFormat.chat), Duration.zero)]);
+    expect((await modelOf(chat).request(messages())).raw, {'ok': true});
+    http.calls.clear();
+    http.script.add(HttpOutcome(200, empty(0), Duration.zero));
+    expect((await modelOf(chat).request(messages())).error, ProviderErrorKind.badResponse);
+    expect(http.calls, hasLength(1), reason: '服务静默拦掉的空回复：加大上限没用，交给候选链 / 任务队列');
+  });
+
   for (final format in ApiFormat.values) {
     test('${format.name}：请求结构、认证、修复消息与成功/认证/截断/异常信封映射', () async {
       final cfg = ModelConfig(baseUrl: 'https://provider.example/v1///', format: format, model: 'custom-model');

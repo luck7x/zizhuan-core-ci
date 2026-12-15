@@ -2,6 +2,7 @@
 import '../../../base/src/text/spans.dart';
 import '../projection/person_input.dart';
 import 'identity.dart';
+import 'model_refs.dart';
 
 /// 一批的结构检查。[fatal] 非空 = 整份不能用；[missing] = 没有输出的编号；[cards] = 各编号的原始条目（字段齐全，内容还没核对原文）。
 typedef DayPeopleReply = ({List<String> fatal, List<String> missing, Map<String, List<Map>> cards});
@@ -34,7 +35,7 @@ DayPeopleReply checkDayPeople(Object? raw, List<String> ids, {required Map<Strin
       } else if (!dayPeopleKinds.contains(p['kind'])) {
         fatal.add('$id 里有一条的 kind 不是 ${dayPeopleKinds.join(' / ')}');
       } else if (p['kind'] == 'known' || p['kind'] == 'new') {
-        final hint = p['kind'] == 'known' && p['person'] is String ? persons[(p['person'] as String).trim()] : null;
+        final hint = p['kind'] == 'known' ? persons[refOf(p['person'])] : null;
         people.add({'name': p['name'], 'note': p['note'], 'role': p['role'], 'hint': ?hint});
       }
     }

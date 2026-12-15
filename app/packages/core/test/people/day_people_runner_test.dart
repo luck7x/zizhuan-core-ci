@@ -274,8 +274,9 @@ void main() {
       clock.ms += 1000;
       final b = await write('小郝来了', urgent: true);
       Object bad(List<String> ids) => {'cards': 'x'};
-      model.replies.addAll([bad, bad]);
+      model.replies.addAll([bad, bad, bad, bad]); // 整批、返修，再拆开一张一张也都不合格
       expect(await runner.runNext(), JobRunResult.dead);
+      expect([for (final r in model.requests) FakePeople.idsOf(r)], [['c1', 'c2'], ['c1', 'c2'], ['c1'], ['c1']]);
       expect([(await state(a))['failures'], (await state(b))['failures'], (await lastJob())['last_error_class']], [1, 1, 'schemaViolation']);
 
       model.replies.addAll([bad, bad, bad, bad]); // a 又失败两次
@@ -285,6 +286,21 @@ void main() {
 
       await s.tx(() => requestCardPeople(s, a, urgent: true));
       expect([await runner.runNext(), rebuilt, (await state(a))['failures']], [JobRunResult.done, [b, a], 0]);
+    });
+
+    test('整批回复为空或返修后仍不合格：拆开一张一张重发，拿到的照常发布，单张仍不行的只记那张', () async {
+      final a = await write('和小郝吃饭', urgent: true);
+      clock.ms += 1000;
+      final b = await write('骂了一通', urgent: true);
+      model.replies.addAll([(ids) => ProviderErrorKind.badResponse, FakePeople.ok, (ids) => ProviderErrorKind.badResponse]);
+      expect(await runner.runNext(), JobRunResult.done);
+      final sent = [for (final r in model.requests) r.single['content'] as String];
+      expect([sent[1].contains('和小郝吃饭') && !sent[1].contains('骂了一通'), sent[2].contains('骂了一通') && !sent[2].contains('和小郝吃饭')], [true, true]);
+      expect([await observed(a), await observed(b), (await state(b))['failures'], rebuilt], [true, false, 1, [a]]);
+
+      model.replies.addAll([(ids) => ProviderErrorKind.badResponse]); // 只剩一张：不用拆，按服务出错退避
+      expect(await runner.runNext(), JobRunResult.retry);
+      expect(model.requests, hasLength(4));
     });
 
     test('缺卡：返修后仍缺的只记那张；返修反而整份不合格时用第一次的结果；返修缺得更多时也用第一次的', () async {

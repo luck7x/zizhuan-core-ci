@@ -41,7 +41,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 23;
+  static const currentSchemaVersion = 24;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -280,6 +280,10 @@ class AppDb extends _$AppDb {
       await m.createIndex(schema.relationBeliefsA);
       await m.createIndex(schema.relationBeliefsB);
       await m.alterTable(TableMigration(schema.processingJobs));
+    },
+    from23To24: (m, schema) async {
+      // 2026-12-15 按对核对每对独立跑几次（docs/person-knowledge-plan.md §4.1）：每次的结论；旧结论没有这一列，按"未投票"处理、照旧显示
+      await m.addColumn(schema.relationBeliefs, schema.relationBeliefs.votesJson);
     },
   );
 }

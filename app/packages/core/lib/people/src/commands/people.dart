@@ -6,7 +6,9 @@ import '../domain/identity.dart';
 import '../../../base/src/text/spans.dart';
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/db/store.dart';
-import '../knowledge/archive.dart' show ensureSelfPerson;
+import '../domain/belief_votes.dart';
+import '../knowledge/archive.dart' show ensureSelfPerson, pairKeyOf;
+import '../network/person_network.dart' show canonicalPeople;
 import '../pipeline/person_resolver.dart';
 import '../pipeline/person_resolution_context.dart' show validPersonResolutionSuggestion;
 import 'person_calibration.dart';
@@ -125,6 +127,24 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
       await journal.insertOwned('user_relations', commandId, {...fields, 'relation_key': s.newId(), 'state': 'active', 'created_utc_ms': s.now});
     }
   }
+
+  /// 按对核对几次不一致、AI 拿不准的一对人（一端可以是"我"），用户点"是"：按最该问的说法记成用户标的关系
+  /// （docs/person-knowledge-plan.md §4.1；之后的核对、档案、图谱都以它为准）。可撤销。返回命令 ID。
+  Future<String> confirmRelation(String x, String y) => s.tx(() async {
+    final canon = await canonicalPeople(s), pair = pairKeyOf(canon[x] ?? x, canon[y] ?? y);
+    String of(Row r) => pairKeyOf(canon[r['a_person_id']] ?? r['a_person_id'] as String, canon[r['b_person_id']] ?? r['b_person_id'] as String);
+    final belief = [for (final r in await s.q('SELECT * FROM relation_beliefs')) if (of(r) == pair) r].firstOrNull;
+    final proposal = belief == null ? null : readVotes(belief['votes_json'] as String).proposal;
+    if (proposal == null) throw CommandRejected('stale');
+    final [a, b] = pair.split('|');
+    final log = CommandJournal(s);
+    final commandId = await log.record('confirmRelation', args: {'a': a, 'b': b, 'category': proposal.category, 'label': proposal.label});
+    await log.insertOwned('user_relations', commandId, {
+      'relation_key': s.newId(), 'a_person_id': a, 'b_person_id': b, 'kind': proposal.category, 'directed': 0,
+      'period': belief!['status'] == 'past' ? 'past' : 'current', 'label': proposal.label, 'state': 'active', 'created_utc_ms': s.now,
+    });
+    return commandId;
+  });
 
   /// 06 §6.1 确认事务。返回人物 id（NotAPerson → null）与供撤销使用的命令 ID。
   Future<({String? personId, String commandId})> confirmPerson(String pendingId, PersonChoice choice, {required int generation}) async {

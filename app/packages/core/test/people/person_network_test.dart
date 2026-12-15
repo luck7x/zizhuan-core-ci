@@ -19,12 +19,14 @@ import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/ai/person_network_assets.dart';
 import 'package:zizhuan_core/people/src/knowledge/archive.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
+import 'package:zizhuan_core/people/src/network/reconcile_input.dart';
 import 'package:zizhuan_core/people/src/network/reconcile_runner.dart';
 import 'package:zizhuan_core/people/src/network/relations_check.dart';
 import 'package:zizhuan_core/people/src/network/relations_input.dart';
 import 'package:zizhuan_core/people/src/network/relations_jobs.dart';
 import 'package:zizhuan_core/people/src/network/relations_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_read.dart' show revokeBelief, undoBeliefRevocation;
+import 'package:zizhuan_core/undo/src/undo.dart';
 
 import '../support/fake_task_model.dart';
 import '../support/people_source.dart' show markObserved;
@@ -227,7 +229,7 @@ void main() {
       expect((await s.q('SELECT dirty_utc_ms FROM relation_days WHERE logical_date=?', [d])).single['dirty_utc_ms'], isNotNull);
     });
 
-    test('校验：card 漏了或写错时用原文唯一对上；两端不是档案里的人或 ME、两端相同、原文对不上、类型不对、关系词过长的丢掉；同卡同一对同类只留一条', () async {
+    test('校验：编号写成"P1 小张"也认；card 漏了或写错时用原文唯一对上；两端不是档案里的人或 ME、一端在卡里没有着落、两端相同、原文对不上、类型不对、关系词过长的丢掉；同卡同一对同类只留一条', () async {
       final c1 = await card('小张和老王一起打球，妈妈打电话来。', {'pa': p, 'pb': p});
       final c2 = await card('晚上和小李吃饭。', {'pd': p}, minute: 5);
       final input = (await readRelationsInput(s, await date(c1)))!;
@@ -246,6 +248,9 @@ void main() {
           ev('c1', 'P1', 'P2', '一起打球', kind: 'friend'),
           'x',
           ev('c1', 'P1', 'P2', '一起打球', kind: 'stated', category: 'friend', label: '朋友'),
+          ev('c1', 'P1 小张', 'P2（老王）', '小张和老王', kind: 'referral', label: '提到'),
+          ev('c1', 'P4', 'P1', '一起打球', kind: 'stated', category: 'friend', label: '球友'),
+          ev('c1', 'P1', 'P5', '小张和老王', kind: 'stated', category: 'classmate', label: '同学', resolve: '"小张"就是张同学'),
         ],
       }, input, archive);
       expect(r.structural, isEmpty);
@@ -254,17 +259,21 @@ void main() {
         '吃饭|c2|ME-pd|interaction|none',
         '打电话|c1|pc-ME|interaction|none',
         '朋友|c1|pa-pb|stated_relation|friend',
+        '提到|c1|pa-pb|referral|none',
+        '同学|c1|pa-pa2|stated_relation|classmate',
       ]);
-      expect(r.dropped, hasLength(7));
+      expect(r.dropped, hasLength(8), reason: '小李（P4）在这张卡里没有着落：丢掉；张同学（P5）在指代判断里点了名：留下');
       expect(checkRelations({'edges': []}, input, archive).structural, isNotEmpty);
     });
   });
 
   group('按对核对', () {
-    Future<void> extract() async {
+    Future<void> extract({bool userPair = true}) async {
       await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('f1','pa','关系','大学同学',0,1), ('f2','pa','性别','男',1,1)");
-      await s.x("INSERT INTO user_relations (relation_key,a_person_id,b_person_id,kind,directed,period,state,created_utc_ms) "
-          "VALUES ('u1','pa','pb','colleague',0,'current','active',1)");
+      if (userPair) {
+        await s.x("INSERT INTO user_relations (relation_key,a_person_id,b_person_id,kind,directed,period,state,created_utc_ms) "
+            "VALUES ('u1','pa','pb','colleague',0,'current','active',1)");
+      }
       await card('和小张一起跑步。', {'pa': p}, minute: 1);
       await card('他请小张吃火锅。', {'pa': p}, minute: 2);
       fake.replies.add(evidence([
@@ -277,12 +286,11 @@ void main() {
     test('证据发布后按对排核对：输入有两人的档案、用户自己的说法、全部证据；结论写进去；指纹不变不重做，用户资料变了重做', () async {
       await extract();
       final ids = await evIds();
-      recFake.replies.addAll([
-        verdict('大学同学', category: 'classmate', basis: 'user', confidence: 'high'),
-        verdict('同事', category: 'colleague', confidence: 'high', supported: ['e1', 'e9'], conflict: '资料说是同事，卡片里更像朋友', summary: '同事，老王请小张吃过饭'),
-      ]);
+      final mine = verdict('大学同学', category: 'classmate', basis: 'user', confidence: 'high');
+      final theirs = verdict('同事', category: 'colleague', confidence: 'high', supported: ['e1', 'e9'], conflict: '资料说是同事，卡片里更像朋友', summary: '同事，老王请小张吃过饭');
+      recFake.replies.addAll([mine, mine, mine, theirs, theirs, theirs]); // 每对独立核对 3 次
       await drain(rec);
-      expect([for (final c in recFake.calls) c.single['content']], [
+      expect({for (final c in recFake.calls) c.single['content']}.toList(), [
         '两个人：\n- ME：用户本人\n- 小张｜和你：大学同学｜性别：男\n用户自己说的和这个人的关系：大学同学\n证据：\n'
             '[e1] 2026-11-28 interaction none「一起跑步」ME—小张 原文：「和小张一起跑步」 指代：无',
         '两个人：\n- 小张｜和你：大学同学｜性别：男\n- 老王\n用户自己标的这两人的关系：小张 与 老王：同事\n证据：\n'
@@ -295,12 +303,13 @@ void main() {
       // 证据只有一条（e9 对不上丢掉）：把握最多 medium
       expect([b['pa|pb']!['category'], b['pa|pb']!['confidence'], b['pa|pb']!['supported_json'], b['pa|pb']!['user_conflict']],
           ['colleague', 'medium', jsonEncode([ids['请客']]), '资料说是同事，卡片里更像朋友']);
+      expect(jsonDecode(b['pa|pb']!['votes_json'] as String), [for (var i = 0; i < 3; i++) {'category': 'colleague', 'label': '同事'}]);
       expect(await rec.runNext(), isNull); // 指纹没变
-      expect(recFake.calls, hasLength(2));
+      expect(recFake.calls, hasLength(6));
       await s.x("UPDATE person_fields SET value='高中同学' WHERE id='f1'");
       recFake.always = verdict('同学');
       await drain(rec);
-      expect(recFake.calls, hasLength(4)); // 两对都带着小张的资料
+      expect(recFake.calls, hasLength(12)); // 两对都带着小张的资料
     });
 
     test('没有成立的证据、又不是依据用户资料：分类记 none（不进图谱）；否掉的证据记原因', () async {
@@ -327,14 +336,51 @@ void main() {
       expect((await beliefs()).keys, ['me|pa']);
     });
 
-    test('结构不对返修一次；仍不对按失败退避', () async {
+    test('输出校验：证据编号写成"e1（说明）"也认，对不上的丢掉；否掉的不算支持；证据不到两条把握最多 medium', () {
+      final input = ReconcileInput('pa|pb', '输入', {'e1': 'x1', 'e2': 'x2', 'e3': 'x3'});
+      final r = checkReconcile({
+        'relation': {'label': '球友', 'category': 'friend', 'basis': 'stated', 'status': 'current', 'confidence': 'high'},
+        'supported': ['e1（一起打球）', 'e9', 'e3'],
+        'rejected': [{'id': 'e2 指代错', 'reason': '说的是别人'}, {'id': 'e3', 'reason': '不成立'}],
+        'user_conflict': '', 'summary': '一起打球',
+      }, input).result!;
+      expect([r.supported, r.rejected, r.confidence], [['x1'], [{'id': 'x2', 'reason': '说的是别人'}, {'id': 'x3', 'reason': '不成立'}], 'medium']);
+    });
+
+    test('格式不对的那次作废、多发一次补足；合格的不到两份按失败退避', () async {
       await card('和小张一起跑步。', {'pa': p});
       fake.replies.add(evidence([ev('c1', 'ME', 'P1', '和小张一起跑步', label: '一起跑步')]));
       await runner.runNext();
-      recFake.replies.addAll([(error: null, raw: {'relation': {'label': ''}}), (error: null, raw: [])]);
+      final bad = (error: null, raw: {'relation': {'label': ''}});
+      recFake.replies.addAll([bad, verdict('朋友'), verdict('朋友'), verdict('朋友')]);
+      expect(await rec.runNext(), JobRunResult.done);
+      expect(recFake.calls, hasLength(4));
+      recFake.calls.clear();
+      await s.x("DELETE FROM relation_beliefs");
+      recFake.always = bad;
+      await markRelationDayDirty(s, '2026-11-28');
       expect(await rec.runNext(), JobRunResult.retry);
-      expect(recFake.calls, hasLength(2));
-      expect(recFake.calls.last.last['content'], contains('relation.label 不能为空'));
+      expect(recFake.calls, hasLength(4));
+    });
+
+    test('几次核对不一致：不画边、不进档案，交给用户——"是"记成用户标的关系（问题消失，可撤销），"不是"划掉证据和结论', () async {
+      await extract(userPair: false);
+      recFake.replies.addAll([verdict('一起跑步', category: 'friend', basis: 'user'), verdict('一起跑步', category: 'friend', basis: 'user'),
+        verdict('一起跑步', category: 'friend', basis: 'user'), verdict('同门', category: 'lab'), verdict('认识', category: 'acquaintance'), verdict('同门', category: 'lab')]);
+      await drain(rec);
+      var net = await readNetwork(s, today: '2026-11-28');
+      expect([net.edges, [for (final q in net.questions) '${q.id}:${q.proposal}']], [isEmpty, ['pa|pb:(category: lab, label: 同门)']]);
+      expect((await readArchive(s)).text, contains('已知的人与人关系：无'));
+      final undo = await peopleCommands(s).confirmRelation('pb', 'pa');
+      expect(await s.q("SELECT a_person_id, b_person_id, kind, directed, period, label FROM user_relations WHERE state='active'"),
+          [{'a_person_id': 'pa', 'b_person_id': 'pb', 'kind': 'lab', 'directed': 0, 'period': 'current', 'label': '同门'}]);
+      net = await readNetwork(s, today: '2026-11-28');
+      expect(net.questions, isEmpty);
+      expect((await readArchive(s)).text, contains('- P1 与 P2：同门（你标的）'));
+      await UndoCommands(s).undo(undo);
+      expect((await readNetwork(s, today: '2026-11-28')).questions, hasLength(1));
+      await revokeBelief(s, 'pa', 'pb');
+      expect([(await readNetwork(s, today: '2026-11-28')).questions, (await beliefs()).keys], [isEmpty, ['me|pa']]);
     });
   });
 

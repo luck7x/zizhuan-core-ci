@@ -1,5 +1,6 @@
 -- v22（2026-12-14）：人与人之间的关系网（AI 从卡片里抽）与 AI 人物画像。都和用户自己建的关系、标签、分组、看法分开存，AI 不碰那些表。
 -- v23（2026-12-15，docs/person-knowledge-plan.md）：卡片里抽的是证据（一端可以是"我"），按对核对后的结论另存 relation_beliefs；图谱只用结论。
+-- v24（2026-12-15）：核对每对跑几次（自一致性），每次的结论存在 relation_beliefs.votes_json。
 import '../../../infra/src/db/schema.drift';
 
 -- AI 从卡片里找到的人与人之间的边（明说的关系 / 一件事里的互动 / 转述与引荐）。按天抽：重抽某一天时整批替换那一天的。
@@ -69,6 +70,7 @@ CREATE TABLE relation_beliefs (
   supported_json TEXT NOT NULL,                        -- 支持的证据（ai_relations.id）
   rejected_json TEXT NOT NULL,                         -- 否掉的证据 [{id, reason}]
   user_conflict TEXT NOT NULL DEFAULT '',              -- 与用户资料不一致、值得用户确认的地方
+  votes_json TEXT NOT NULL DEFAULT '[]',               -- v24：每次独立核对的 [{category, label}]；全部一致才进图谱，不一致的问用户
   summary TEXT NOT NULL,
   source_hash TEXT NOT NULL,
   generated_utc_ms INTEGER NOT NULL,

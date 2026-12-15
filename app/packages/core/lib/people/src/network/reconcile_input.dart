@@ -1,18 +1,22 @@
 // 按对核对（docs/person-knowledge-plan.md §4）的输入与输出校验。一对人 = 合并后的两个人（一端可以是"我"，两端都还在、没归档）；
 // 证据 = 这对人没被划掉、卡片还在的全部 ai_relations。输入：两人的档案（不带编号）、用户标的关系（和"我"的一对用"和你"）、全部证据。
-// 指纹 = 提示词版本 + 整段输入 + 证据 id：证据或双方用户资料变了就重新核对。
+// 指纹 = 提示词版本 + 投票次数 + 整段输入 + 证据 id：证据或双方用户资料变了就重新核对。
+// 每对独立核对 [reconcileVotes] 次（自一致性，docs/person-knowledge-plan.md §4.1）：全部一致才进图谱，不一致的交给用户确认。
 import 'dart:convert';
 
 import '../../../base/src/content_hash.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
+import '../domain/model_refs.dart';
 import '../knowledge/archive.dart';
 import 'person_network.dart' show canonicalPeople;
 import 'relations_check.dart' show relationCategories;
 
+const reconcileVotes = 3;
+
 class ReconcileInput {
   ReconcileInput(this.pairKey, this.message, this.evidence)
-      : hash = contentHash(jsonEncode([relationReconcilePromptVersion, message, ...evidence.values]));
+      : hash = contentHash(jsonEncode([relationReconcilePromptVersion, reconcileVotes, message, ...evidence.values]));
   final String pairKey, message, hash;
   final Map<String, String> evidence; // 编号 e1、e2…… → ai_relations.id
   String get a => pairKey.split('|').first;
@@ -94,12 +98,12 @@ const _bases = {'stated', 'user', 'inferred'}, _statuses = {'current', 'past', '
   if (errors.isNotEmpty) return (result: null, structural: errors);
   final rejected = <Map<String, String>>[], gone = <String>{};
   for (final r in raw['rejected'] is List ? raw['rejected'] as List : const []) {
-    final id = r is Map ? input.evidence[r['id']] : null;
+    final id = r is Map ? input.evidence[refOf(r['id'], prefix: 'e')] : null;
     if (id != null && gone.add(id)) rejected.add({'id': id, 'reason': r['reason'] is String ? (r['reason'] as String).trim() : ''});
   }
   final supported = <String>[
     for (final k in {...(raw['supported'] is List ? raw['supported'] as List : const [])})
-      if (input.evidence[k] case final id? when !gone.contains(id)) id,
+      if (input.evidence[refOf(k, prefix: 'e')] case final id? when !gone.contains(id)) id,
   ];
   final basis = rel['basis'] as String;
   var confidence = rel['confidence'] as String;
@@ -119,4 +123,14 @@ const _bases = {'stated', 'user', 'inferred'}, _statuses = {'current', 'past', '
     ),
     structural: const [],
   );
+}
+
+/// 几次核对的多数：分类出现最多的（一样多取先出现的），结论取多数里的第一份；[votes] 是每次的分类与说法（存进 votes_json）。
+({ReconcileResult result, List<Map<String, String>> votes}) majorityOf(List<ReconcileResult> runs) {
+  final count = <String, int>{};
+  for (final r in runs) {
+    count[r.category] = (count[r.category] ?? 0) + 1;
+  }
+  final top = runs.map((r) => r.category).reduce((x, y) => count[y]! > count[x]! ? y : x);
+  return (result: runs.firstWhere((r) => r.category == top), votes: [for (final r in runs) {'category': r.category, 'label': r.label}]);
 }
