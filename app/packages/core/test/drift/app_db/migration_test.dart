@@ -29,6 +29,7 @@ import 'generated/schema_v20.dart' as v20;
 import 'generated/schema_v21.dart' as v21;
 import 'generated/schema_v22.dart' as v22;
 import 'generated/schema_v23.dart' as v23;
+import 'generated/schema_v24.dart' as v24;
 
 void main() {
   setUpAll(() {
@@ -818,6 +819,26 @@ void main() {
       await verifier.migrateAndValidate(db, 24);
       expect([for (final r in await db.customSelect('SELECT pair_key, label, votes_json FROM relation_beliefs').get()) r.data],
           [{'pair_key': 'pa|pb', 'label': '同门', 'votes_json': '[]'}]);
+    } finally { await db.close(); }
+  });
+
+  test('v24 升级 v25：看法加录入时间（旧的一条为空，读时按保存时间算）；建出代词、资料线索、代词进度与聊天的空表；任务种类可用 day_pronouns', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(24);
+    final old = v24.DatabaseAtV24(schema.newConnection());
+    await old.customStatement("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('pa','小张',1,0,1)");
+    await old.customStatement("INSERT INTO person_notes (id, person_id, text, created_utc_ms) VALUES ('n1','pa','做事踏实',5)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 25);
+      expect([for (final r in await db.customSelect('SELECT id, text, input_utc_ms, input_tz FROM person_notes').get()) r.data],
+          [{'id': 'n1', 'text': '做事踏实', 'input_utc_ms': null, 'input_tz': null}]);
+      for (final table in ['card_pronouns', 'card_person_profile', 'pronoun_days', 'person_chats', 'person_chat_turns', 'person_chat_notes', 'person_chat_summaries']) {
+        expect(await db.customSelect('SELECT * FROM $table').get(), isEmpty, reason: table);
+      }
+      await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
+          "VALUES ('j1','day_pronouns','2026-12-19','day_pronouns:2026-12-19','queued',1)");
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
     } finally { await db.close(); }
   });
 }

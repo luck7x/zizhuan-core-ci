@@ -56,6 +56,11 @@ Future<void> carryPersonInfoSeen(Store s, Set<String> old, String now) async {
   }
 }
 
+/// 0.6.0 升级（docs/person-views-plan.md §2）：还没填性别或关系的人，人物资料建议从头再看一遍（提示词 v2 会建议这两项）。
+Future<void> resetPersonInfoSeenWithoutDefaults(Store s) => s.x(
+    "DELETE FROM settings WHERE name GLOB 'person_info_seen:*' AND substr(name, 18) IN (SELECT id FROM people p WHERE "
+    "(SELECT COUNT(DISTINCT label) FROM person_fields f WHERE f.person_id = p.id AND f.label IN ('性别', '关系') AND f.value <> '' AND f.revoked_utc_ms IS NULL) < 2)");
+
 class _PersonInfoLost implements Exception {}
 
 /// 人物资料每天最多 20 次请求（自然日额度，实际 HTTP 请求前预占）。

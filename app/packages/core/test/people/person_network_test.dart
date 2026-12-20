@@ -98,8 +98,8 @@ void main() {
     expect(personRelationsSchema, jsonDecode(read('person_relations_v2.schema.json')));
     expect(relationReconcilePrompt, read('relation_reconcile_v1.prompt.md'));
     expect(relationReconcileSchema, jsonDecode(read('relation_reconcile_v1.schema.json')));
-    expect(personPortraitPrompt, read('person_portrait_v1.prompt.md'));
-    expect(personPortraitSchema, jsonDecode(read('person_portrait_v1.schema.json')));
+    expect(personPortraitPrompt, read('person_portrait_v2.prompt.md'));
+    expect(personPortraitSchema, jsonDecode(read('person_portrait_v2.schema.json')));
   });
 
   test('人物档案：确认过的人按确认先后编号，带用户自己的资料、和你的关系（有向的分清谁是谁）、标的与核对过的关系、"不是人"的写法', () async {
@@ -120,7 +120,7 @@ void main() {
     await s.x("INSERT INTO rejection_rules (id,kind,rule_key,rejected_utc_ms) VALUES ('x1','not_a_person','他妈',1)");
     final a = await readArchive(s);
     expect(a.text, '人物档案（用户确认过的人；"和你"等资料是用户自己填的，只作参考）：\n'
-        'P1 小张｜也叫：张哥｜和你：大学同学｜性别：男｜生日：3月5日｜你的标签：靠谱｜你的看法：大学室友\n'
+        'P1 小张｜也叫：张哥｜和你：大学同学｜性别：男｜生日：3月5日｜你的标签：靠谱\n'
         'P2 老王｜和你：老师\n'
         'P3 妈妈｜认识于：2020-09-01｜备注：住在老家\n'
         'P4 小李｜和你：你是 TA 的上级\n'

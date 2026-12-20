@@ -22,8 +22,6 @@ const retiredCommands = {
   'deleteMilestone', 'rejectRelation', 'applyCardEdit',
 };
 
-/// 还会撤销的人工表（事件的覆盖 user_overrides 已退役，v18 删表）。
-const _tables = commandOwnedTables;
 
 /// 退役的拒绝规则（事件线、大事、AI 关系）。
 const _retiredRules = {'new_thread', 'thread_link', 'milestone', 'relation'};
@@ -38,7 +36,12 @@ class UndoCommands {
   UndoCommands(this.s);
   final Store s;
 
+  /// 还会撤销的人工表（事件的覆盖 user_overrides 已退役，v18 删表）。只看库里有的：升级测试会在旧版本的库上撤销（那时还没有后来加的表）。
+  List<String> _tables = commandOwnedTables;
+
   Future<String> undo(String commandId, {bool includeLater = false}) => s.tx(() async {
+    final existing = {for (final r in await s.q("SELECT name FROM sqlite_master WHERE type='table'")) r['name'] as String};
+    _tables = [for (final t in commandOwnedTables) if (existing.contains(t)) t];
     final all = await s.q('SELECT rowid AS command_order, * FROM command_log ORDER BY rowid');
     final active = {for (final row in all) if (row['undone_utc_ms'] == null) row['id'] as String: row};
     final root = active[commandId];

@@ -7,6 +7,8 @@ import '../../cards/src/day_cards.dart';
 import '../../cards/src/images.dart' show imageNoteLine;
 import '../../infra/src/db/store.dart';
 import '../../people/src/pipeline/day_people_jobs.dart' show dayPeopleCards;
+import '../../people/src/domain/pronouns.dart' show annotatePronouns;
+import '../../people/src/pronouns/pronoun_read.dart' show CardPronounNote, readCardPronouns;
 import '../../people/src/read/current_people.dart';
 
 class DayCard {
@@ -18,9 +20,12 @@ class DayCard {
 }
 
 class DayClause {
-  const DayClause(this.id, this.card, this.start, this.end, this.text);
+  const DayClause(this.id, this.card, this.start, this.end, this.text, {String? shown}) : shown = shown ?? text;
   final String id, card, text; // id = c1.3；card = c1
   final int start, end;
+
+  /// 给模型看的这一句：原文里的"他 / 她"带上指代标注（docs/person-views-plan.md §3）；核对仍用 [text]。
+  final String shown;
 }
 
 /// 名单里的一个人。已确认的人按 person_id 去重；待确认的称呼按"卡片 + pending key"各算一个（不按称呼跨卡合并）。
@@ -54,7 +59,7 @@ class DayInput {
     for (final c in cards) {
       final w = utcMsToWall(c.tz, c.inputUtcMs);
       out.add('[${c.key}] 记录于 ${dayOf(w).isAfter(d) ? '次日 ' : ''}${clock(w.hour * 60 + w.minute)}');
-      out.addAll([for (final x in clauses.where((x) => x.card == c.key)) '${x.id} ${x.text.trim()}']);
+      out.addAll([for (final x in clauses.where((x) => x.card == c.key)) '${x.id} ${x.shown.trim()}']);
       out.addAll(c.notes);
     }
     return out.join('\n');
@@ -76,9 +81,13 @@ Future<DayInput?> readDayInput(Store s, String date) async {
           tz: r['input_tz'] as String, boundaryMin: r['day_boundary_min'] as int, inputUtcMs: r['input_utc_ms'] as int,
           notes: [for (final n in imageNotesOfRow(r)) imageNoteLine(n, r['input_tz'] as String, date)]),
   ];
+  final pronouns = await readCardPronouns(s, [for (final c in cards) c.id]);
   final clauses = [
     for (final c in cards)
-      for (final (i, (a, b)) in splitClauses(c.text).indexed) DayClause('${c.key}.${i + 1}', c.key, a, b, c.text.substring(a, b)),
+      for (final (i, (a, b)) in splitClauses(c.text).indexed)
+        DayClause('${c.key}.${i + 1}', c.key, a, b, c.text.substring(a, b), shown: annotatePronouns(c.text.substring(a, b), {
+          for (final p in pronouns[c.id] ?? const <CardPronounNote>[]) if (p.at >= a && p.at < b) p.at - a: p.name,
+        })),
   ];
   final key = {for (final c in cards) c.id: c.key};
   final ms = await s.q(

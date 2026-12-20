@@ -9,6 +9,7 @@ import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
 import '../network/person_network.dart';
 import '../network/relations_jobs.dart' show catchUpRelationDays, enqueueDayRelations;
+import '../pronouns/pronoun_jobs.dart' show catchUpPronounDays, enqueueDayPronouns;
 import 'portrait_input.dart';
 
 const personPortraitKind = 'person_portrait';
@@ -88,12 +89,15 @@ Future<int> requestAllPortraits(Store s, {required String tzName}) async {
   return enqueuePortraits(s, tzName: tzName, force: true);
 }
 
-/// 先把关系抽取该补的日期排上任务，画像执行者就会等它们做完。
+/// 先把"他 / 她"和关系抽取该补的日期排上任务，画像执行者就会等它们做完。
 Future<void> _relationsFirst(Store s) async {
+  await catchUpPronounDays(s);
+  await enqueueDayPronouns(s);
   await catchUpRelationDays(s);
   await enqueueDayRelations(s);
 }
 
-/// 关系抽取或按对核对还有排着或在跑的任务（画像先等它们）。
-Future<bool> relationsPending(Store s) async =>
-    (await s.q("SELECT 1 FROM processing_jobs WHERE kind IN ('day_relations','relation_reconcile') AND state IN ('queued','running') LIMIT 1")).isNotEmpty;
+/// "他 / 她"、关系抽取或按对核对还有排着或在跑的任务（画像先等它们）。
+Future<bool> relationsPending(Store s) async => (await s.q(
+        "SELECT 1 FROM processing_jobs WHERE kind IN ('day_pronouns','day_relations','relation_reconcile') AND state IN ('queued','running') LIMIT 1"))
+    .isNotEmpty;

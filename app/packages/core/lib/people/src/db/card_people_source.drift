@@ -68,3 +68,39 @@ CREATE TABLE day_people_batch (
   PRIMARY KEY (job_id, ordinal)
 );
 CREATE INDEX day_people_batch_card ON day_people_batch (card_id);
+
+-- v25（2026-12-19，docs/person-views-plan.md §3）：按天认人时顺带判断的"他 / 她"各指谁。随认人发布整卡替换；card_revision 不是卡片当前版本时不用。
+-- at = 代词在原文里的位置（UTF-16）；person_id = 指档案里的人（认人时的人物 id，读时沿合并归到现在的人）；name = 指这一天新出现的人（写法）。
+CREATE TABLE card_pronouns (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  card_revision INTEGER NOT NULL,
+  at INTEGER NOT NULL CHECK (at >= 0),
+  written TEXT NOT NULL CHECK (written IN ('他', '她')),
+  person_id TEXT,
+  name TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (card_id, ordinal)
+);
+
+-- v25（§2）：认人时原文里明说的性别、和"我"的关系（只给档案里还没这项的人）。随认人发布整卡替换；读时按这张卡现在的人物结果对到人，成为资料建议。
+CREATE TABLE card_person_profile (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  card_revision INTEGER NOT NULL,
+  surface TEXT NOT NULL,
+  field TEXT NOT NULL CHECK (field IN ('gender', 'to_me')),
+  value TEXT NOT NULL,
+  quote TEXT NOT NULL,
+  PRIMARY KEY (card_id, ordinal)
+);
+
+-- v25（§3）：每一天"他 / 她和资料线索"的进度（照 relation_days）：改动时刻与上次成功的输入指纹（空 = 那一天没有要看的卡）。
+CREATE TABLE pronoun_days (
+  logical_date TEXT PRIMARY KEY,
+  dirty_utc_ms INTEGER,
+  done_hash TEXT,
+  done_utc_ms INTEGER,
+  model TEXT,
+  CHECK ((done_hash IS NULL) = (done_utc_ms IS NULL))
+);

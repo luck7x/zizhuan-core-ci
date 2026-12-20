@@ -4,6 +4,7 @@
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
 import '../pipeline/day_people_jobs.dart' show activeDayPeopleJob, dayPeopleCards;
+import '../pronouns/pronoun_jobs.dart' show pronounsPending;
 import '../read/current_people.dart';
 import 'relations_input.dart';
 
@@ -39,6 +40,7 @@ Future<int> enqueueDayRelations(Store s) => s.tx(() async {
       for (final d in await s.q('SELECT logical_date, done_hash FROM relation_days WHERE dirty_utc_ms IS NOT NULL ORDER BY logical_date')) {
         final date = d['logical_date'] as String;
         if (await activeDayPeopleJob(s, date) != null || (await dayPeopleCards(s, date)).isNotEmpty) continue; // 先等这一天认完人
+        if (await pronounsPending(s, date)) continue; // 再等这一天的"他 / 她"看完（原文带上指代标注，docs/person-views-plan.md §3）
         final input = await readRelationsInput(s, date);
         if (input == null) {
           await clearRelationDay(s, date);

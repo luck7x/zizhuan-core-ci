@@ -17,6 +17,7 @@ import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
 import 'package:zizhuan_core/people/src/network/relations_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
+import 'package:zizhuan_core/people/src/pronouns/pronoun_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_jobs.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_runner.dart';
@@ -47,6 +48,7 @@ void main() {
   late FakeTaskModel fake, relFake;
   late PersonPortraitRunner runner;
   late DayRelationsRunner relations;
+  late DayPronounsRunner pronouns;
   var n = 0;
 
   setUp(() async {
@@ -58,6 +60,7 @@ void main() {
     relFake = FakeTaskModel()..always = (error: null, raw: {'evidence': []});
     runner = PersonPortraitRunner(s, fake, tzName: tz);
     relations = DayRelationsRunner(s, relFake);
+    pronouns = DayPronounsRunner(s, FakeTaskModel()..always = (error: null, raw: {'cards': []})); // 画像先等"他 / 她"和关系（docs/person-views-plan.md §3）
     await s.x("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('me','我',0,1,1), ('pa','小张',1,0,1), "
         "('pb','老王',2,0,1), ('pc','妈妈',3,0,1)");
     n = 0;
@@ -76,7 +79,7 @@ void main() {
 
   Future<PortraitInput?> input(String person) async => readPortraitInput(s, person, await readNetwork(s, today: portraitToday(s, tz)));
   Future<void> drainRelations() async {
-    while (await relations.runNext() != null) {}
+    while (await pronouns.runNext() != null || await relations.runNext() != null) {}
   }
 
   const p = 'participant', m = 'mentioned';
@@ -97,7 +100,8 @@ void main() {
     await s.x("INSERT INTO person_groups (id,name,position,created_utc_ms) VALUES ('g1','大学',0,1)");
     await s.x("INSERT INTO person_group_members (id,group_id,person_id,position,created_utc_ms) VALUES ('gm1','g1','pa',0,1)");
     await s.x("INSERT INTO person_tags (id,person_id,tag,created_utc_ms) VALUES ('t1','pa','靠谱',1)");
-    await s.x("INSERT INTO person_notes (id,person_id,text,created_utc_ms) VALUES ('n1','pa','大学室友',1)");
+    await s.x("INSERT INTO person_notes (id,person_id,text,created_utc_ms,input_utc_ms,input_tz) VALUES ('n1','pa','大学室友',1,?,'Asia/Shanghai'), "
+        "('n0','pa','话不多',1,NULL,NULL)", [DateTime.utc(2026, 11, 21, 4).millisecondsSinceEpoch]);
     await s.x("INSERT INTO portrait_revocations (id,person_id,text,created_utc_ms) VALUES ('rv','pa','迁就型',1)");
     final x = (await input('pa'))!;
     expect(x.message, startsWith('分析对象：小张\n你写过的、和 小张 有关的卡片（2 张，按时间）：\n'
@@ -111,7 +115,7 @@ void main() {
       '- 资料：生日：3月5日',
       '- 分组：大学',
       '- 你的标签：靠谱',
-      '- 你的看法：大学室友',
+      '- 你的看法（按写下的时间，较新的为准）：\n  - 1970-01-01 08:00：话不多\n  - 2026-11-21 12:00：大学室友',
       '用户说不对的（不要再写，也不要换个说法再写）：\n- 迁就型',
     ]) {
       expect(x.message, contains(line));
@@ -158,7 +162,7 @@ void main() {
 
     test('缺字段或没有一条合法分析：要返修', () {
       expect(checkPortrait({'summary': 'x'}, x).structural, isNotEmpty);
-      expect(checkPortrait(portrait(findings: [f(['c09'])]).raw, x).structural.single, contains('合法的卡片编号'));
+      expect(checkPortrait(portrait(findings: [f(['c09'])]).raw, x).structural.single, contains('合法的依据编号'));
     });
   });
 

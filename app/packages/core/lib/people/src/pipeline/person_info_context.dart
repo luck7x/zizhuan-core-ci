@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:characters/characters.dart';
 
-import '../commands/person_profiles.dart' show readPersonFields;
+import '../commands/person_profiles.dart' show readPersonFields, genderLabel, singleValueLabels;
 import '../../../base/src/content_hash.dart';
 import '../../../infra/src/db/store.dart';
 import '../read/current_people.dart';
@@ -126,6 +126,22 @@ Future<int> publishPersonInfoSuggestions(
       [context.personId, item.label, item.value],
     )).isNotEmpty) {
       continue;
+    }
+    // 性别、关系（docs/person-views-plan.md §2）：性别只收"男 / 女"；已经填了这一项、或这一项已有待定建议的不再建议
+    if (singleValueLabels.contains(item.label)) {
+      if (item.label == genderLabel && !const {'男', '女'}.contains(item.value)) continue;
+      if ((await s.q(
+        "SELECT 1 FROM person_fields WHERE person_id=? AND label=? AND value<>'' AND revoked_utc_ms IS NULL",
+        [context.personId, item.label],
+      )).isNotEmpty) {
+        continue;
+      }
+      if ((await s.q(
+        "SELECT 1 FROM person_field_suggestions WHERE person_id=? AND label=? AND state='open' AND revoked_utc_ms IS NULL",
+        [context.personId, item.label],
+      )).isNotEmpty) {
+        continue;
+      }
     }
     if ((await s.q(
       'SELECT 1 FROM person_field_suggestions WHERE person_id=? AND label=? AND value=? AND revoked_utc_ms IS NULL',

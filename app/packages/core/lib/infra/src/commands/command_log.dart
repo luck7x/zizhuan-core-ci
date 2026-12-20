@@ -5,7 +5,8 @@ import 'dart:convert';
 import '../db/store.dart';
 
 const commandOwnedTables = ['card_person_overrides', 'person_aliases', 'rejection_rules', 'user_relations',
-  'person_fields', 'person_groups', 'person_group_members', 'day_scene_overrides', 'person_tags', 'person_notes'];
+  'person_fields', 'person_groups', 'person_group_members', 'day_scene_overrides', 'person_tags', 'person_notes',
+  'person_chats', 'person_chat_turns', 'person_chat_notes'];
 
 void checkCommandTable(String table) {
   if (!commandOwnedTables.contains(table)) throw ArgumentError.value(table, 'table');

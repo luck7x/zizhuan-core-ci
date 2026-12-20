@@ -42,16 +42,17 @@ Map<String, Object?> teacherEvidence() {
 
 void main() {
   test('人物资料资产升级为稳定属性版，正式提示词与schema逐字对应，保留原响应协议', () {
-    expect(personInfoV1PromptVersion, 'person_info_v1_attributes2');
+    expect(personInfoV1PromptVersion, 'person_info_v2'); // 2026-12-19 v2：加性别与"关系"的固定写法（docs/person-views-plan.md §2）
+    expect(personInfoV1Prompt, contains('不能用“他”“她”判断'));
     expect(
       personInfoV1Prompt,
-      File('../../../lab/model-contract/person_info_v1.prompt.md')
+      File('../../../lab/model-contract/person_info_v2.prompt.md')
           .readAsStringSync(),
     );
     expect(
       personInfoV1Schema,
       jsonDecode(
-        File('../../../lab/model-contract/person_info_v1.schema.json')
+        File('../../../lab/model-contract/person_info_v2.schema.json')
             .readAsStringSync(),
       ),
     );

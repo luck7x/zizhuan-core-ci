@@ -28,6 +28,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../cards/src/db/card_images.drift',
     '../../../people/src/db/avatars.drift',
     '../../../people/src/db/person_network.drift',
+    '../../../people/src/db/person_chat.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -41,7 +42,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 24;
+  static const currentSchemaVersion = 25;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -284,6 +285,23 @@ class AppDb extends _$AppDb {
     from23To24: (m, schema) async {
       // 2026-12-15 按对核对每对独立跑几次（docs/person-knowledge-plan.md §4.1）：每次的结论；旧结论没有这一列，按"未投票"处理、照旧显示
       await m.addColumn(schema.relationBeliefs, schema.relationBeliefs.votesJson);
+    },
+    from24To25: (m, schema) async {
+      // 2026-12-19 人物这一轮（docs/person-views-plan.md）：看法带录入时间；认人顺带判断的"他 / 她"和资料线索；和 AI 聊聊 TA。
+      await m.addColumn(schema.personNotes, schema.personNotes.inputUtcMs);
+      await m.addColumn(schema.personNotes, schema.personNotes.inputTz);
+      await m.createTable(schema.cardPronouns);
+      await m.createTable(schema.cardPersonProfile);
+      await m.createTable(schema.pronounDays);
+      await m.createTable(schema.personChats);
+      await m.createIndex(schema.personChatsPerson);
+      await m.createTable(schema.personChatTurns);
+      await m.createIndex(schema.personChatTurnsChat);
+      await m.createTable(schema.personChatNotes);
+      await m.createIndex(schema.personChatNotesPerson);
+      await m.createTable(schema.personChatSummaries);
+      await m.createIndex(schema.personChatSummariesChat);
+      await m.alterTable(TableMigration(schema.processingJobs)); // 任务种类加 day_pronouns（CHECK 只加不减）
     },
   );
 }

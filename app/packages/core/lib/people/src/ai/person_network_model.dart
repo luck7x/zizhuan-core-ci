@@ -68,3 +68,22 @@ ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required Str
     ModelStructuredTask(http, cfg,
         key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 32000,
         timeout: const Duration(seconds: 600), fallbacks: fallbacks);
+
+/// 一天的"他 / 她"各指谁和资料线索（docs/person-views-plan.md §3）：输入是一整天的卡片，输出每个代词一条，和关系证据差不多长。
+ModelStructuredTask pronounsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: dayPronounsPrompt, schema: dayPronounsSchema, schemaName: dayPronounsPromptVersion, maxTokens: 8192,
+        fallbacks: fallbacks);
+
+/// 和 AI 聊聊 TA 的一句（docs/person-views-plan.md §4）：画像模型；输入和画像差不多长，回答不长，但思考也占输出额度。
+ModelStructuredTask personChatModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: personChatPrompt, schema: personChatSchema, schemaName: personChatPromptVersion, maxTokens: 16000,
+        timeout: const Duration(seconds: 300), fallbacks: fallbacks);
+
+/// 把较早的几轮对话压成摘要（同一个模型）。
+ModelStructuredTask personChatCompactModel(ModelHttp http, ModelConfig cfg,
+        {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: personChatCompactPrompt, schema: personChatCompactSchema, schemaName: personChatCompactPromptVersion,
+        maxTokens: 8192, timeout: const Duration(seconds: 300), fallbacks: fallbacks);

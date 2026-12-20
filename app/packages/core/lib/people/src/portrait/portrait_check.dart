@@ -2,6 +2,8 @@
 // 单条分析或标签的编号都不在输入里、枚举不对 → 丢掉这一条。卡片编号换成卡片 id 存。
 // 把握度在本地按依据卡片的张数与时间跨度算，不用模型自报的（报告 023 §4）：1 张低，2–3 张中，4 张以上或 3 张跨 30 天以上高；
 // 情绪稳定这类旁观者难看准的最多给"中"。
+// 2026-12-19（docs/person-views-plan.md §4）：也可以用你在聊天里说的（u1、u2……）当依据，存成 said（原话与日期）；只有你说的、没有卡片时把握"中"，
+// 有卡片也有你说的至少"中"。
 import '../ai/person_network_assets.dart';
 import 'portrait_input.dart';
 
@@ -30,11 +32,21 @@ String portraitConfidence(List<String> dates, {String? dimension}) {
   if (structural.isNotEmpty) return (portrait: null, structural: structural, dropped: const []);
   if ((raw['summary'] as String).trim().isEmpty) structural.add('summary 为空');
   final dropped = <String>[];
-  List<String>? cardsOf(Object? v) {
+  List<String> keysOf(Object? v, Map<String, Object?> valid) =>
+      v is! List ? const [] : ({for (final c in v) if (c is String && valid.containsKey(c.trim())) c.trim()}.toList()..sort());
+  // 依据：卡片编号和"你说的"编号；两样都没有 = 不合格（null）
+  ({List<String> cards, List<String> said})? cardsOf(Object? v) {
     if (v is! List) return null;
-    final keys = {for (final c in v) if (c is String && input.cardIds.containsKey(c.trim())) c.trim()}.toList()..sort();
-    return keys.isEmpty ? null : keys;
+    final cards = keysOf(v, input.cardIds), said = keysOf(v, input.said);
+    return cards.isEmpty && said.isEmpty ? null : (cards: cards, said: said);
   }
+
+  String level(({List<String> cards, List<String> said}) k, {String? dimension}) {
+    final l = portraitConfidence([for (final c in k.cards) input.cardDates[c]!], dimension: dimension);
+    return k.said.isNotEmpty && l == 'low' ? 'medium' : l;
+  }
+
+  List<Map<String, String>> saidOf(List<String> keys) => [for (final k in keys) {'text': input.said[k]!.text, 'date': input.said[k]!.date}];
 
   final findings = <Map<String, Object?>>[];
   for (final f in raw['findings'] as List) {
@@ -46,8 +58,9 @@ String portraitConfidence(List<String> dates, {String? dimension}) {
     }
     findings.add({
       'layer': f['layer'], 'dimension': f['dimension'], 'framework': f['framework'], 'statement': statement.trim(),
-      'cards': [for (final k in keys) input.cardIds[k]],
-      'confidence': portraitConfidence([for (final k in keys) input.cardDates[k]!], dimension: f['dimension'] as String),
+      'cards': [for (final k in keys.cards) input.cardIds[k]],
+      if (keys.said.isNotEmpty) 'said': saidOf(keys.said),
+      'confidence': level(keys, dimension: f['dimension'] as String),
     });
   }
   final tags = <Map<String, Object?>>[], seen = <String>{};
@@ -58,10 +71,10 @@ String portraitConfidence(List<String> dates, {String? dimension}) {
       continue;
     }
     if (!seen.add(text)) continue;
-    tags.add({'text': text, 'layer': t['layer'], 'cards': [for (final k in keys) input.cardIds[k]],
-      'confidence': portraitConfidence([for (final k in keys) input.cardDates[k]!])});
+    tags.add({'text': text, 'layer': t['layer'], 'cards': [for (final k in keys.cards) input.cardIds[k]],
+      if (keys.said.isNotEmpty) 'said': saidOf(keys.said), 'confidence': level(keys)});
   }
-  if (findings.isEmpty) structural.add('没有一条 finding 带上合法的卡片编号（只能用输入里出现过的卡片编号）');
+  if (findings.isEmpty) structural.add('没有一条 finding 带上合法的依据编号（只能用输入里出现过的卡片编号或 u 编号）');
   if (structural.isNotEmpty) return (portrait: null, structural: structural, dropped: dropped);
   List<String> strings(Object? v) => [for (final x in v as List) if (x is String && x.trim().isNotEmpty) x.trim()];
   return (

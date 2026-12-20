@@ -1,5 +1,6 @@
 // 人物档案（docs/person-knowledge-plan.md §1，2026-12-15）：AI 分析人和关系之前先读它。用户确认过的人（P1、P2……）、
-// 用户自己填的"和你"的关系、性别、其它资料、标签和看法；用户标的和核对过的人与人关系；用户说过"不是人"的写法。
+// 用户自己填的"和你"的关系、性别、其它资料和标签；用户标的和核对过的人与人关系；用户说过"不是人"的写法。
+// 2026-12-19 起不带看法（docs/person-views-plan.md §1：看法是一串评价，帮不了认人，只给画像和聊天）。
 // 都是只读参考，AI 不改它们。人很多时只放最近出现过的 [archiveMaxPeople] 个（[readArchive] 的 include 里的人一定放）。
 import '../../../infra/src/db/store.dart';
 import '../domain/belief_votes.dart';
@@ -10,10 +11,10 @@ const archiveMaxPeople = 300;
 class ArchivePerson {
   ArchivePerson({required this.id, required this.key, required this.name});
   final String id, key, name;
-  final aliases = <String>[], toMe = <String>[], fields = <String>[], tags = <String>[], notes = <String>[];
+  final aliases = <String>[], toMe = <String>[], fields = <String>[], tags = <String>[];
   String gender = '', metOn = '', note = '';
 
-  /// 不带编号的一行：名字｜也叫：…｜和你：…｜性别：…｜认识于：…｜备注：…｜资料…｜你的标签：…｜你的看法：…（按对核对的输入与指纹用它）
+  /// 不带编号的一行：名字｜也叫：…｜和你：…｜性别：…｜认识于：…｜备注：…｜资料…｜你的标签：…（按对核对的输入与指纹用它）
   String get describe => [
         name,
         if (aliases.isNotEmpty) '也叫：${aliases.join('、')}',
@@ -23,7 +24,6 @@ class ArchivePerson {
         if (note.isNotEmpty) '备注：$note',
         if (fields.isNotEmpty) fields.join('；'),
         if (tags.isNotEmpty) '你的标签：${tags.join('、')}',
-        for (final n in notes) '你的看法：$n',
       ].join('｜');
 
   /// 档案里的一行：P1 名字｜……
@@ -139,9 +139,6 @@ Future<PersonArchive> readArchive(Store s, {Set<String> include = const {}}) asy
     }
     for (final r in await s.q('SELECT person_id, tag FROM person_tags WHERE revoked_utc_ms IS NULL AND person_id IN ($ph) ORDER BY created_utc_ms, id', ids)) {
       byId[r['person_id']]!.tags.add(r['tag'] as String);
-    }
-    for (final r in await s.q('SELECT person_id, text FROM person_notes WHERE revoked_utc_ms IS NULL AND person_id IN ($ph) ORDER BY created_utc_ms, id', ids)) {
-      byId[r['person_id']]!.notes.add(r['text'] as String);
     }
   }
   final selfId = (await s.q('SELECT id FROM people WHERE is_self = 1')).firstOrNull?['id'] as String?;

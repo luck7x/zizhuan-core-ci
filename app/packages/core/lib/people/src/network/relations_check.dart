@@ -4,6 +4,7 @@
 // 或者指代判断里点了 TA 的名字；都没有的（把别处的人安到这张卡上）丢掉。
 // 同一张卡、同一对人、同一类只留一条。
 import '../domain/model_refs.dart';
+import '../domain/pronouns.dart' show stripPronounNotes;
 import '../knowledge/archive.dart';
 import 'relations_input.dart';
 
@@ -21,7 +22,8 @@ const _kinds = {'stated': 'stated_relation', 'interaction': 'interaction', 'refe
 const _polarities = {'positive', 'neutral', 'negative'};
 const relationCategories = {'partner', 'family', 'friend', 'roommate', 'classmate', 'lab', 'colleague', 'superior', 'online', 'acquaintance', 'other'};
 
-String _bare(String s) => s.replaceAll(RegExp(r'\s'), '');
+// 去掉空白和"他 / 她"的指代标注再比（原文带了标注，模型照抄时可能带也可能不带）
+String _bare(String s) => stripPronounNotes(s).replaceAll(RegExp(r'\s'), '');
 
 ({List<RelationLink> links, List<String> structural, List<String> dropped}) checkRelations(Object? raw, RelationsInput input, PersonArchive archive) {
   if (raw is! Map || raw['evidence'] is! List) return (links: const [], structural: const ['顶层应是 {"evidence": [...]}'], dropped: const []);
@@ -66,7 +68,7 @@ String _bare(String s) => s.replaceAll(RegExp(r'\s'), '');
       if (!seen.add('${c.key}|${pairKeyOf(a, b)}|$type')) continue;
       final category = type != 'stated_relation' ? 'none' : (relationCategories.contains(e['category']) ? e['category'] as String : 'other');
       links.add(RelationLink(cardId: c.id, a: a, b: b, type: type, category: category, label: label, polarity: e['polarity'] as String,
-          directed: e['directed'] as bool, quote: quote, resolve: resolve));
+          directed: e['directed'] as bool, quote: stripPronounNotes(quote).trim(), resolve: resolve));
     }
   }
   return (links: links, structural: const [], dropped: dropped);

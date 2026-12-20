@@ -9,6 +9,7 @@ import '../../../cards/src/day_cards.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
 import '../knowledge/archive.dart';
+import '../pronouns/pronoun_read.dart' show annotatedCardTexts;
 import '../read/current_people.dart';
 import 'person_network.dart' show canonicalPeople;
 
@@ -53,18 +54,21 @@ Future<RelationsInput?> readRelationsInput(Store s, String date) async {
     final r = roles.putIfAbsent(m['card_id'] as String, () => {});
     if (r[id] != 'participant') r[id] = m['role'] as String;
   }
+  // 原文带上"他 / 她"的指代标注（docs/person-views-plan.md §3）；有标注的卡把标注后的原文放进指纹，标注变了就重抽（没有标注的日期指纹不变）
+  final shown = await annotatedCardTexts(s, {for (final row in rows) if (roles.containsKey(row['id'])) row['id'] as String: row['content'] as String});
   final cards = <RelationsCard>[];
   for (final row in rows) {
     final r = roles[row['id']];
     if (r == null) continue;
     final w = utcMsToWall(row['input_tz'] as String, row['input_utc_ms'] as int);
     cards.add(RelationsCard(key: 'c${cards.length + 1}', id: row['id'] as String, revision: row['revision'] as int,
-        time: '${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}', text: row['content'] as String, people: r));
+        time: '${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}', text: shown[row['id']] ?? row['content'] as String, people: r));
   }
   if (cards.isEmpty) return null;
+  final raw = {for (final row in rows) row['id'] as String: row['content'] as String};
   final hash = contentHash(jsonEncode([
     personRelationsPromptVersion,
-    for (final c in cards) [c.id, c.revision, for (final MapEntry(:key, :value) in c.people.entries) '$key=$value'],
+    for (final c in cards) [c.id, c.revision, for (final MapEntry(:key, :value) in c.people.entries) '$key=$value', if (c.text != raw[c.id]) c.text],
   ]));
   return RelationsInput(date, hash, cards);
 }

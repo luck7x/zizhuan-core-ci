@@ -377,13 +377,13 @@ void main() {
     expect(validatedPersonInfoSuggestions(ctx, proposals), hasLength(5));
     expect(
       personInfoV1Prompt,
-      File('../../../lab/model-contract/person_info_v1.prompt.md')
+      File('../../../lab/model-contract/person_info_v2.prompt.md')
           .readAsStringSync(),
     );
     expect(
       personInfoV1Schema,
       jsonDecode(
-        File('../../../lab/model-contract/person_info_v1.schema.json')
+        File('../../../lab/model-contract/person_info_v2.schema.json')
             .readAsStringSync(),
       ),
     );

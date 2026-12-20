@@ -21,7 +21,7 @@ import 'person_profiles.dart';
 
 export '../pipeline/person_resolver.dart' show readPersonResolutionHints, enqueuePeopleResolutions;
 
-export 'person_profiles.dart' show readPersonFields, readGroups, readGroupMembership, readFieldSuggestions, readGroupSuggestions, readPersonView;
+export 'person_profiles.dart' show readPersonFields, readGroups, readGroupMembership, readFieldSuggestions, readGroupSuggestions, readPersonView, readPersonThoughts, PersonThought, genderLabel, relationLabel, singleValueLabels;
 
 sealed class PersonChoice { const PersonChoice(); }
 
@@ -147,7 +147,9 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
   });
 
   /// 06 §6.1 确认事务。返回人物 id（NotAPerson → null）与供撤销使用的命令 ID。
-  Future<({String? personId, String commandId})> confirmPerson(String pendingId, PersonChoice choice, {required int generation}) async {
+  /// [fields]：新建人物时一起填上的默认资料（确认面板里点选的 AI 判断，docs/person-views-plan.md §2）；同一个命令，撤销时一起撤。
+  Future<({String? personId, String commandId})> confirmPerson(String pendingId, PersonChoice choice,
+      {required int generation, Map<String, String> fields = const {}}) async {
     final result = await s.tx(() async {
       final rows = await s.q('SELECT * FROM pending_confirmations WHERE id=?', [pendingId]);
       if (rows.isEmpty) throw CommandRejected('stale');
@@ -227,6 +229,11 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
           final args = _payload((await s.q('SELECT args_json FROM command_log WHERE id=?', [commandId])).single['args_json']);
           await log.updateArgs(commandId, {...args.cast<String, Object?>(), 'newPersonId': personId});
           await s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, ?, ?)', [personId, name, count % 12, s.now]);
+          for (final (i, MapEntry(:key, :value)) in fields.entries.indexed) {
+            if (!singleValueLabels.contains(key) || value.trim().isEmpty) continue;
+            await log.insertOwned('person_fields', commandId,
+                {'id': s.newId(), 'person_id': personId, 'label': key, 'value': value.trim(), 'position': i, 'created_utc_ms': s.now});
+          }
         } else {
           personId = await _finalPerson((choice as ExistingPerson).personId);
         }

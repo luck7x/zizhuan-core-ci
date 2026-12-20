@@ -6,6 +6,10 @@ import '../../../infra/src/commands/command_log.dart';
 
 part 'person_suggestions.dart';
 
+/// 默认资料里的两项（docs/person-views-plan.md §2）：人物页固定显示，各只有一个值；AI 的资料建议也用这两个标签。认识时间是 people.met_on。
+const genderLabel = '性别', relationLabel = '关系';
+const singleValueLabels = {genderLabel, relationLabel};
+
 Future<List<({String id, String label, String value})>> readPersonFields(
   Store s,
   String personId,
@@ -54,15 +58,26 @@ Future<Map<String, List<String>>> readGroupMembership(Store s) =>
       return result;
     });
 
-/// "我的看法"：有效的标签（按添加先后）和评语（没有就是 null）。
-Future<({List<({String id, String tag})> tags, ({String id, String text})? note})> readPersonView(Store s, String personId) async {
+/// 一条看法（docs/person-views-plan.md §1）：[inputUtcMs] 是录入时间（v24 以前的那条评语没有，按保存时间算）；[tz] 为空时按调用方的默认时区显示。
+typedef PersonThought = ({String id, String text, int inputUtcMs, String? tz});
+
+/// "我的看法"：有效的标签（按添加先后）和看法（新的在前）。
+Future<({List<({String id, String tag})> tags, List<PersonThought> thoughts})> readPersonView(Store s, String personId) async {
   final tags = [
     for (final r in await s.q('SELECT id, tag FROM person_tags WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms, id', [personId]))
       (id: r['id'] as String, tag: r['tag'] as String),
   ];
-  final note = (await s.q('SELECT id, text FROM person_notes WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms DESC, id DESC LIMIT 1',
-      [personId])).firstOrNull;
-  return (tags: tags, note: note == null ? null : (id: note['id'] as String, text: note['text'] as String));
+  return (tags: tags, thoughts: await readPersonThoughts(s, personId));
+}
+
+/// 看法，新的在前；[oldestFirst] 时按时间顺序（给模型）。
+Future<List<PersonThought>> readPersonThoughts(Store s, String personId, {bool oldestFirst = false}) async {
+  final order = oldestFirst ? 'ASC' : 'DESC';
+  return [
+    for (final r in await s.q('SELECT id, text, COALESCE(input_utc_ms, created_utc_ms) AS at, input_tz FROM person_notes '
+        'WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY at $order, created_utc_ms $order, id $order', [personId]))
+      (id: r['id'] as String, text: r['text'] as String, inputUtcMs: r['at'] as int, tz: r['input_tz'] as String?),
+  ];
 }
 
 /// 三张人工表沿用 CommandJournal 的新建/作废逆操作，PeopleCommands 直接提供这些方法。
@@ -169,15 +184,14 @@ mixin PersonProfileCommands {
     return command;
   });
 
-  /// 保存"我的看法"：[tags] 去掉首尾空白、空的和重复的；[note] 空 = 没有评语。一次保存一个命令（可撤销），没有变化不记、返回 null。
-  Future<String?> setPersonView(String personId, {required List<String> tags, required String note}) => s.tx(() async {
+  /// 保存看法标签：去掉首尾空白、空的和重复的。一次保存一个命令（可撤销），没有变化不记、返回 null。
+  Future<String?> setPersonTags(String personId, List<String> tags) => s.tx(() async {
     await _profilePerson(personId);
-    final want = {for (final t in tags) if (t.trim().isNotEmpty) t.trim()}.toList(), text = note.trim();
-    final old = await readPersonView(s, personId);
-    final drop = [for (final t in old.tags) if (!want.contains(t.tag)) t.id];
-    final add = [for (final t in want) if (!old.tags.any((x) => x.tag == t)) t];
-    final noteChanged = (old.note?.text ?? '') != text;
-    if (drop.isEmpty && add.isEmpty && !noteChanged) return null;
+    final want = {for (final t in tags) if (t.trim().isNotEmpty) t.trim()}.toList();
+    final old = (await readPersonView(s, personId)).tags;
+    final drop = [for (final t in old) if (!want.contains(t.tag)) t.id];
+    final add = [for (final t in want) if (!old.any((x) => x.tag == t)) t];
+    if (drop.isEmpty && add.isEmpty) return null;
     final journal = CommandJournal(s);
     final command = await journal.record('editPersonView', args: {'personId': personId});
     for (final id in drop) {
@@ -186,10 +200,72 @@ mixin PersonProfileCommands {
     for (final tag in add) {
       await journal.insertOwned('person_tags', command, {'id': s.newId(), 'person_id': personId, 'tag': tag, 'created_utc_ms': s.now});
     }
-    if (noteChanged) {
-      if (old.note != null) await journal.revoke('person_notes', old.note!.id, command);
-      if (text.isNotEmpty) await journal.insertOwned('person_notes', command, {'id': s.newId(), 'person_id': personId, 'text': text, 'created_utc_ms': s.now});
+    return command;
+  });
+
+  /// 默认资料里的性别、关系（[singleValueLabels]）：只有一个值，填新的就换掉旧的；[value] 空 = 清掉。没有变化返回 null。
+  Future<String?> setSingleField(String personId, String label, String value) => s.tx(() async {
+    await _profilePerson(personId);
+    if (!singleValueLabels.contains(label)) throw ArgumentError.value(label, 'label');
+    final v = value.trim();
+    if (label == genderLabel && v.isNotEmpty && !const {'男', '女'}.contains(v)) throw CommandRejected('bad_value');
+    final old = await s.q('SELECT id, value FROM person_fields WHERE person_id=? AND label=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms', [personId, label]);
+    if (old.length == (v.isEmpty ? 0 : 1) && (v.isEmpty || old.single['value'] == v)) return null;
+    final journal = CommandJournal(s);
+    final command = await journal.record('setPersonField', args: {'personId': personId, 'label': label});
+    for (final r in old) {
+      await journal.revoke('person_fields', r['id'] as String, command);
     }
+    if (v.isNotEmpty) {
+      await journal.insertOwned('person_fields', command, {
+        'id': s.newId(), 'person_id': personId, 'label': label, 'value': v,
+        'position': old.isEmpty ? await _nextPosition('person_fields', person: personId) : old.first['position'] ?? 0, 'created_utc_ms': s.now,
+      });
+    }
+    return command;
+  });
+
+  String _thoughtText(String text, int inputUtcMs) {
+    final t = text.trim();
+    if (t.isEmpty) throw CommandRejected('empty');
+    if (inputUtcMs > s.now) throw CommandRejected('future');
+    return t;
+  }
+
+  /// 写一条看法（docs/person-views-plan.md §1）：录入时间默认是现在，可以改成过去的时间。
+  Future<String> addPersonThought(String personId, String text, {required int inputUtcMs, required String tz}) => s.tx(() async {
+    await _profilePerson(personId);
+    final t = _thoughtText(text, inputUtcMs), journal = CommandJournal(s);
+    final command = await journal.record('addPersonThought', args: {'personId': personId});
+    await journal.insertOwned('person_notes', command,
+        {'id': s.newId(), 'person_id': personId, 'text': t, 'created_utc_ms': s.now, 'input_utc_ms': inputUtcMs, 'input_tz': tz});
+    return command;
+  });
+
+  Future<Row> _thought(String id) async {
+    final rows = await s.q('SELECT * FROM person_notes WHERE id=? AND revoked_utc_ms IS NULL', [id]);
+    if (rows.isEmpty) throw CommandRejected('stale');
+    await _profilePerson(rows.single['person_id'] as String);
+    return rows.single;
+  }
+
+  /// 改一条看法：作废旧行、新建一行（历史留着）。没有变化返回 null。
+  Future<String?> editPersonThought(String id, String text, {required int inputUtcMs, required String tz}) => s.tx(() async {
+    final old = await _thought(id), t = _thoughtText(text, inputUtcMs);
+    final oldAt = (old['input_utc_ms'] ?? old['created_utc_ms']) as int;
+    if (t == old['text'] && inputUtcMs == oldAt) return null;
+    final journal = CommandJournal(s);
+    final command = await journal.record('editPersonThought', args: {'personId': old['person_id'], 'noteId': id});
+    await journal.revoke('person_notes', id, command);
+    await journal.insertOwned('person_notes', command, {'id': s.newId(), 'person_id': old['person_id'], 'text': t, 'created_utc_ms': s.now,
+      'input_utc_ms': inputUtcMs, 'input_tz': inputUtcMs == oldAt ? old['input_tz'] ?? tz : tz});
+    return command;
+  });
+
+  Future<String> removePersonThought(String id) => s.tx(() async {
+    final old = await _thought(id), journal = CommandJournal(s);
+    final command = await journal.record('removePersonThought', args: {'personId': old['person_id'], 'noteId': id});
+    await journal.revoke('person_notes', id, command);
     return command;
   });
 

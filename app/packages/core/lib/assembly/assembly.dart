@@ -28,6 +28,8 @@ import '../people/src/pipeline/day_people_jobs.dart' show dayPeopleKind;
 import '../people/src/pipeline/day_people_runner.dart';
 import '../people/src/pipeline/group_suggestions.dart' show SharedMoments;
 import '../people/src/portrait/portrait_jobs.dart' show personPortraitKind;
+import '../people/src/pronouns/pronoun_jobs.dart' show dayPronounsKind, markPronounDayDirty;
+import '../people/src/pronouns/pronoun_runner.dart';
 import '../people/src/portrait/portrait_runner.dart';
 import '../people/src/projection/card_people_source.dart' show clearServiceFailures;
 import '../time/src/event_card_collaborator.dart';
@@ -43,6 +45,7 @@ Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
 /// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
 const modelServiceKinds = [
   'person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind, dayRelationsKind, relationReconcileKind, personPortraitKind,
+  dayPronounsKind,
 ];
 
 /// 恢复识别服务（保存识别服务设置、充值后"继续"）：去掉暂停标记，唤醒等凭据的任务；因服务错误停下的认人重新排（认人失败满 3 次的不动）。
@@ -72,13 +75,17 @@ Future<List<String>> groupCardTitles(Store s, Set<String> cardIds) async =>
 /// 分组建议的证据：全天整理里一起参与的时间线条目（people 不直接依赖 day）。
 const SharedMoments groupMoments = readSharedScenes;
 
-/// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理，并标记那一天要重新抽人际关系（认出的人可能变了）。
+/// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理，并标记那一天要重新看"他 / 她"、重新抽人际关系（认出的人可能变了）。
 DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) => DayPeopleRunner(s, model, onSettled: _peopleSettled);
 
 Future<void> _peopleSettled(Store s, String date) async {
   await dayPeopleSettled(s, date);
+  await markPronounDayDirty(s, date);
   await markRelationDayDirty(s, date);
 }
+
+/// "他 / 她和资料线索"的执行者（模型 = 识别模型；docs/person-views-plan.md §3）。
+DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayPronounsRunner(s, model);
 
 /// 按天抽关系证据的执行者（模型 = 识别模型）。
 DayRelationsRunner dayRelationsRunner(Store s, StructuredTaskModel? model) => DayRelationsRunner(s, model);

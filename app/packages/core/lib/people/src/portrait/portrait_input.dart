@@ -8,6 +8,7 @@ import '../../../base/src/logical_day.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
 import '../network/person_network.dart';
+import '../pronouns/pronoun_read.dart' show annotatedCardTexts;
 import '../read/current_people.dart';
 
 /// 卡片太多时只放最近的这么多张（一张卡平均一两百字，300 张约几万字，在模型的上下文之内）。
@@ -15,10 +16,20 @@ const portraitMaxCards = 300;
 
 class PortraitInput {
   const PortraitInput({required this.personId, required this.name, required this.hash, required this.message, required this.cardIds,
-      required this.cardDates});
+      required this.cardDates, this.said = const {}});
   final String personId, name, hash, message;
   final Map<String, String> cardIds; // c01 → 卡片 id
   final Map<String, String> cardDates; // c01 → 日期（本地算把握度用）
+  final Map<String, ({String text, String date})> said; // u1 → 你在聊天里说的（docs/person-views-plan.md §4，可以当依据）
+}
+
+/// v24 以前的看法没有时区：按 App 的默认时区显示。
+const _legacyTz = 'Asia/Shanghai';
+
+String _wallText(String tz, int utcMs) {
+  final w = utcMsToWall(tz, utcMs);
+  String two(int x) => x.toString().padLeft(2, '0');
+  return '${w.year}-${two(w.month)}-${two(w.day)} ${two(w.hour)}:${two(w.minute)}';
 }
 
 const _statuses = {'current': '现在', 'past': '以前', 'unknown': '不确定现在'}, _levels = {'high': '高', 'medium': '中', 'low': '低'};
@@ -66,6 +77,8 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
     final o = others.putIfAbsent(m['card_id'] as String, () => {});
     if (o[id] != 'participant') o[id] = m['role'] as String;
   }
+  // 原文带上"他 / 她"的指代标注（docs/person-views-plan.md §3）
+  final shown = await annotatedCardTexts(s, {for (final r in rows) r['card_id'] as String: r['content'] as String});
   final width = rows.length >= 100 ? 3 : 2;
   final keyOf = <String, String>{}, cardIds = <String, String>{}, cardDates = <String, String>{};
   final body = ['分析对象：$name', '你写过的、和 $name 有关的卡片（${all.length} 张，按时间${omitted > 0 ? '；更早的 $omitted 张没有放进来' : ''}）：'];
@@ -76,7 +89,7 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
     cardDates[key] = r['record_date'] as String;
     final w = utcMsToWall(r['input_tz'] as String, r['input_utc_ms'] as int);
     final withWho = [for (final MapEntry(:key, :value) in (others[id] ?? const {}).entries) '${net.names[key]}${value == 'participant' ? '' : '（提到）'}'];
-    final text = (r['content'] as String).trim();
+    final text = (shown[id] ?? r['content'] as String).trim();
     body.addAll([
       '[$key] ${r['record_date']} ${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}'
           '（$name：${roleOf[id] == 'participant' ? '在场' : '被提到'}${withWho.isEmpty ? '' : '；同卡还有：${withWho.join('、')}'}）',
@@ -141,7 +154,12 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
       r['name'] as String,
   ];
   final tags = [for (final r in await s.q('SELECT tag FROM person_tags WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms', [personId])) r['tag'] as String];
-  final notes = [for (final r in await s.q('SELECT text FROM person_notes WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms', [personId])) r['text'] as String];
+  // 看法（docs/person-views-plan.md §1）：按录入时间，合并进来的人的也算
+  final thoughts = [
+    for (final r in await s.q('SELECT text, COALESCE(input_utc_ms, created_utc_ms) AS at, input_tz FROM person_notes '
+        'WHERE person_id IN (${ph(mine.length)}) AND revoked_utc_ms IS NULL ORDER BY at, created_utc_ms, id', mine))
+      '  - ${_wallText(r['input_tz'] as String? ?? _legacyTz, r['at'] as int)}：${(r['text'] as String).trim()}',
+  ];
   final own = [
     if (aliases.isNotEmpty) '- 也叫：${aliases.join('、')}',
     if (toMe.isNotEmpty) '- 你和 TA 的关系：${toMe.join('、')}',
@@ -150,11 +168,24 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
     if (fields.isNotEmpty) '- 资料：${fields.join('；')}',
     if (groups.isNotEmpty) '- 分组：${groups.join('、')}',
     if (tags.isNotEmpty) '- 你的标签：${tags.join('、')}',
-    for (final n in notes) '- 你的看法：$n',
+    if (thoughts.isNotEmpty) ...['- 你的看法（按写下的时间，较新的为准）：', ...thoughts],
   ];
   body
     ..add('\n用户自己的认识（只读参考）：')
     ..addAll(own.isEmpty ? ['无'] : own);
+  // 和 AI 聊 TA 时记下的（docs/person-views-plan.md §4）：删掉的轮、作废的对话段、去掉的条目不算；清除上下文以后的也算
+  final said = <String, ({String text, String date})>{};
+  final saidRows = await s.q('SELECT n.text, n.created_utc_ms FROM person_chat_notes n '
+      'JOIN person_chat_turns t ON t.id = n.turn_id AND t.revoked_utc_ms IS NULL JOIN person_chats c ON c.id = t.chat_id AND c.revoked_utc_ms IS NULL '
+      'WHERE n.person_id IN (${ph(mine.length)}) AND n.revoked_utc_ms IS NULL ORDER BY n.created_utc_ms, n.ordinal, n.id', mine);
+  if (saidRows.isNotEmpty) {
+    body.add('\n你和 AI 聊 $name 时说的（你亲口说的事实和纠正，比从卡片推断的可靠；可以当依据，用 u1、u2…… 编号）：');
+    for (final (i, r) in saidRows.indexed) {
+      final date = _wallText(_legacyTz, r['created_utc_ms'] as int).substring(0, 10);
+      said['u${i + 1}'] = (text: (r['text'] as String).trim(), date: date);
+      body.add('[u${i + 1}] $date ${(r['text'] as String).trim()}');
+    }
+  }
   final revoked = [for (final r in await s.q('SELECT text FROM portrait_revocations WHERE person_id=? ORDER BY created_utc_ms', [personId])) r['text'] as String];
   if (revoked.isNotEmpty) {
     body
@@ -172,5 +203,5 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
   // 指标放在关系网之后、用户自己的认识之前（和实验一致）
   final at = body.indexOf('\n用户自己的认识（只读参考）：');
   final message = [...body.sublist(0, at), ...metrics, ...body.sublist(at)].join('\n');
-  return PortraitInput(personId: personId, name: name, hash: hash, message: message, cardIds: cardIds, cardDates: cardDates);
+  return PortraitInput(personId: personId, name: name, hash: hash, message: message, cardIds: cardIds, cardDates: cardDates, said: said);
 }

@@ -3,6 +3,7 @@ import 'ai/day_summary_v1_assets.dart';
 import '../../infra/src/ai/json_schema.dart' show schemaErrors;
 import '../../base/src/logical_day.dart';
 import '../../base/src/time_rules.dart' show dayClockMinutes;
+import '../../people/src/domain/pronouns.dart' show stripPronounNotes;
 import 'day_summary_context.dart';
 
 const _groups = ['timeline', 'backstory', 'plans', 'reflections'];
@@ -124,7 +125,7 @@ Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model
   Map<String, Object?> scene(Map it) {
     final src = (it['sources'] as List).cast<String>(), title = it['title'] as String;
     var slot = it['slot'] as String, basis = it['slot_basis'] as String;
-    final out = {'title': title, 'sources': src, 'people': it['people']};
+    final out = {'title': stripPronounNotes(title), 'sources': src, 'people': it['people']}; // 小句里的指代标注不进结果（docs/person-views-plan.md §3）
     final time = <String, Object?>{};
     var dropped = false, approx = false;
     for (final (f, k) in const [('time_text', 'start'), ('time_end_text', 'end')]) {
@@ -154,7 +155,8 @@ Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model
     return {...out, 'slot': slot, 'slot_basis': basis, 'time': time};
   }
 
-  Map<String, Object?> note(Map it) => {'title': it['title'], 'sources': it['sources'], if (it['time_text'] case final String t when t.isNotEmpty) 'time_text': t};
+  Object? clean(Object? x) => x is String ? stripPronounNotes(x) : x;
+  Map<String, Object?> note(Map it) => {'title': clean(it['title']), 'sources': it['sources'], if (it['time_text'] case final String t when t.isNotEmpty) 'time_text': t};
   final m = o;
   return {
     'v': 1,
@@ -163,10 +165,10 @@ Map<String, Object?> buildDayItems(Map o, DayInput input, {required String model
     'cards': {for (final c in input.cards) c.key: {'id': c.id, 'rev': c.revision}},
     'clauses': {for (final x in input.clauses) x.id: [x.card, x.start, x.end]},
     'people': {for (final p in input.people) p.id: {'name': p.name, 'refs': p.refs}},
-    'overview': {'text': (m['overview'] as Map)['text'], 'sources': (m['overview'] as Map)['sources']},
+    'overview': {'text': clean((m['overview'] as Map)['text']), 'sources': (m['overview'] as Map)['sources']},
     'timeline': [for (final it in m['timeline'] as List) scene(it as Map)],
     for (final g in const ['backstory', 'plans', 'reflections']) g: [for (final it in m[g] as List) note(it as Map)],
-    if (others != null && others.ok) 'others': others.items,
+    if (others != null && others.ok) 'others': [for (final it in others.items) {...it, 'title': clean(it['title'])}],
     'warnings': [...warnings, if (others != null && !others.ok) '"他自己的事"没通过校验，这次没有更新：${others.errors.take(3).join('；')}'],
   };
 }

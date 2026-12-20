@@ -65,6 +65,7 @@ void main() {
             .replaceFirst(RegExp(r",\s*'day_relations'"), '') // v22：人际关系与画像
             .replaceFirst(RegExp(r",\s*'person_portrait'"), '')
             .replaceFirst(RegExp(r",\s*'relation_reconcile'"), '') // v23：按对核对
+            .replaceFirst(RegExp(r",\s*'day_pronouns'"), '') // v25：他 / 她和资料线索
             .replaceFirst("'day_summary',", "'day_summary', 'embed',");
         for (final name in [
           'table:person_resolution_suggestions',
@@ -139,6 +140,17 @@ void main() {
           'table:relation_beliefs', // v23：按对核对的结论
           'index:relation_beliefs_a',
           'index:relation_beliefs_b',
+          'table:card_pronouns', // v25：他 / 她、资料线索与进度；和 AI 聊聊 TA（docs/person-views-plan.md）
+          'table:card_person_profile',
+          'table:pronoun_days',
+          'table:person_chats',
+          'index:person_chats_person',
+          'table:person_chat_turns',
+          'index:person_chat_turns_chat',
+          'table:person_chat_notes',
+          'index:person_chat_notes_person',
+          'table:person_chat_summaries',
+          'index:person_chat_summaries_chat',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

@@ -1,0 +1,52 @@
+-- v25（2026-12-19，docs/person-views-plan.md §4）：和 AI 聊聊 TA。一人可以有好几段对话：最新一段没作废的是当前对话，"清除上下文"= 新开一段
+-- （命令建的行，撤销就作废它，回到上一段）。每一轮是"我说的 + AI 回的"；删掉一轮 = 作废（走命令日志，可撤销）。
+-- "记下了"是 AI 从这一轮里记下的关于 TA 的新信息或纠正：轮作废了它也不算；单条也可以去掉。画像读所有没作废的条目（清除上下文后也算）。
+import '../../../infra/src/db/schema.drift';
+
+CREATE TABLE person_chats (
+  id TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE INDEX person_chats_person ON person_chats(person_id, created_utc_ms);
+
+CREATE TABLE person_chat_turns (
+  id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL REFERENCES person_chats(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  user_text TEXT NOT NULL CHECK (length(user_text) > 0),
+  ai_text TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '',
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE INDEX person_chat_turns_chat ON person_chat_turns(chat_id, created_utc_ms);
+
+CREATE TABLE person_chat_notes (
+  id TEXT PRIMARY KEY,
+  turn_id TEXT NOT NULL REFERENCES person_chat_turns(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+  text TEXT NOT NULL CHECK (length(text) > 0),
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER
+);
+CREATE INDEX person_chat_notes_person ON person_chat_notes(person_id) WHERE revoked_utc_ms IS NULL;
+
+-- 压缩（compact）：较早的若干轮压成一段摘要；covered_json = 压进去的轮的 id（按时间）。其中有轮被删掉时这条作废、下次发送前重压。
+CREATE TABLE person_chat_summaries (
+  id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL REFERENCES person_chats(id) ON DELETE CASCADE,
+  covered_json TEXT NOT NULL,
+  text TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '',
+  created_utc_ms INTEGER NOT NULL
+);
+CREATE INDEX person_chat_summaries_chat ON person_chat_summaries(chat_id, created_utc_ms);

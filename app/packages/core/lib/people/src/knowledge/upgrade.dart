@@ -4,12 +4,23 @@ import '../../../infra/src/db/settings_kv.dart';
 import '../../../infra/src/db/store.dart';
 import '../network/relations_jobs.dart' show catchUpRelationDays;
 import '../projection/card_people_source.dart' show requestLegacyPeople;
+import '../pipeline/person_info_runner.dart' show resetPersonInfoSeenWithoutDefaults;
+import '../pronouns/pronoun_jobs.dart' show catchUpPronounDays;
 
-const knowledgeLayerSetting = 'knowledge_layer';
+const knowledgeLayerSetting = 'knowledge_layer', personViewsSetting = 'person_views';
 
 Future<void> upgradeKnowledgeLayer(Store s) => s.tx(() async {
       if (await readSetting(s, knowledgeLayerSetting) == '1') return;
       await requestLegacyPeople(s);
       await catchUpRelationDays(s);
       await writeSetting(s, knowledgeLayerSetting, '1');
+    });
+
+/// 0.6.0（docs/person-views-plan.md §2、§3）的一次性补做：有代词或认出了人的日期都看一遍"他 / 她"和资料线索；
+/// 还没填性别或关系的人，人物资料建议从头再看一遍（提示词 v2 会建议性别、关系），每天的额度照旧。
+Future<void> upgradePersonViews(Store s) => s.tx(() async {
+      if (await readSetting(s, personViewsSetting) == '1') return;
+      await catchUpPronounDays(s);
+      await resetPersonInfoSeenWithoutDefaults(s);
+      await writeSetting(s, personViewsSetting, '1');
     });
