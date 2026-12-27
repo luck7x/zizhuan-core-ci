@@ -2,10 +2,41 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "who",
     "between",
     "me"
   ],
   "properties": {
+    "who": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card",
+          "words",
+          "why",
+          "people"
+        ],
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "between": {
       "type": "array",
       "items": {

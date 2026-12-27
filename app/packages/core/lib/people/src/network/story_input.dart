@@ -32,7 +32,7 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
   final canon = await canonicalPeople(s);
   final live = {for (final r in await s.q('SELECT id FROM people WHERE merged_into IS NULL AND is_self = 0 AND archived_utc_ms IS NULL')) r['id'] as String};
   final pairs = <String, List<Row>>{};
-  for (final r in await s.q("SELECT n.*, c.record_date FROM notes n JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL "
+  for (final r in await s.q("SELECT n.*, c.record_date, c.content FROM notes n JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL "
       "WHERE n.about = 'pair' AND n.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, n.rowid")) {
     final a = canon[r['a_person_id']] ?? r['a_person_id'] as String, b = canon[r['b_person_id']] ?? r['b_person_id'] as String;
     if (a == b || !live.contains(a) || !live.contains(b)) continue;
@@ -61,12 +61,34 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
         ],
         [
           for (final (i, r) in rows.indexed)
-            '[b${i + 1}] ${r['record_date']} ${r['text']}${(r['label'] as String).isEmpty ? '' : '（关系：${r['label']}）'}｜原话：「${r['quote']}」',
+            '[b${i + 1}] ${r['record_date']} ${r['text']}${(r['label'] as String).isEmpty ? '' : '（关系：${r['label']}）'}｜原文：「${_pointed(_around(r['content'] as String, r['quote'] as String), r['with_json'] as String, (id) => archive.byId[canon[id] ?? id]?.name)}」',
         ],
         {for (final (i, r) in rows.indexed) 'b${i + 1}': r['id'] as String},
       ),
   };
 }
+
+/// 原话所在的整句和后一句：要紧的话常跟在原话后面（"大家都看出来了，就他俩不知道"）。再多就会带进同一张卡里别人的事，模型会安错人。
+String _around(String text, String quote) {
+  final at = text.indexOf(quote);
+  if (at < 0) return quote; // 原话里的空白和正文不一样时对不上，就只给原话
+  final ends = [for (final m in _sentenceEnd.allMatches(text)) m.end], from = ends.where((e) => e <= at).lastOrNull ?? 0, last = at + quote.length;
+  final after = [for (final e in ends) if (e >= last) e];
+  final part = text.substring(from, after.length > 1 ? after[1] : text.length).trim();
+  return part.length > quote.length + 160 ? quote : part; // 一口气说到底没有句号的，只给原话
+}
+
+/// 原文里的"他俩""两个人"后面标上第一步认清的人名。
+String _pointed(String text, String withJson, String? Function(String id) nameOf) {
+  var out = text;
+  for (final w in (jsonDecode(withJson) as List).whereType<Map>()) {
+    final words = w['words'] as String, names = [for (final id in (w['people'] as List).cast<String>()) ?nameOf(id)];
+    if (names.isNotEmpty && !out.contains('$words〔')) out = out.replaceFirst(words, '$words〔${names.join('、')}〕');
+  }
+  return out;
+}
+
+final _sentenceEnd = RegExp(r'[。！？!?\n]+[”"」』]?');
 
 /// 写好的一段（依据的编号已换成 notes.id）。[label] 空 = 看不出关系，不画。
 typedef PairStory = ({String label, String how, String now, String tone, String story, List<String> notes});

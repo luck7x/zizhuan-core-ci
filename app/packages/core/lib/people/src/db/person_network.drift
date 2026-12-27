@@ -4,7 +4,7 @@
 import '../../../infra/src/db/schema.drift';
 
 -- 每天读一遍日记记下的事：about = 'pair' 是两个别人之间的（两端是抽取时的人物 id，读时沿 merged_into 归到合并后的人）；
--- about = 'me' 是关于"我"自己的（kind 见 day_notes_v1；with_json 是涉及的人）。重读某一天时内容一样的留原 id、其余整批替换。
+-- about = 'me' 是关于"我"自己的（kind 见 day_notes_v1；with_json 是涉及的人；about = 'pair' 时是这张卡里"他俩""两个人"各指谁）。重读某一天时内容一样的留原 id、其余整批替换。
 -- 卡片软删后读时不算；彻底删除随卡片级联删掉。用户划掉的（revoked_utc_ms）留着：同一张卡、同一对人以后不再写回。
 CREATE TABLE notes (
   id TEXT PRIMARY KEY,

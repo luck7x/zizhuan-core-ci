@@ -26,18 +26,22 @@ class NotesInput {
   final List<NotesCard> cards;
   Set<String> get people => {for (final c in cards) ...c.people.keys};
 
-  /// 人物档案（带圈子）+ 日期 + 每张卡（编号、时间、认出的人、原文）。[archive] 要用 include: [people] 读。
+  /// 人物档案（带圈子）+ 日期 + 每张卡（编号、时间、写了名字的人、原文）。[archive] 要用 include: [people] 读。
   String userMessage(PersonArchive archive) {
     final lines = [archive.fullText, '', '日期：$date', '卡片：'];
-    for (final c in cards) {
-      final who = [
-        for (final MapEntry(:key, :value) in c.people.entries) '${archive.byId[key]!.key} ${archive.byId[key]!.name}（${value == 'participant' ? '在场' : '提到'}）',
-      ].join('、');
-      lines.addAll(['[${c.key}] ${c.time}${who.isEmpty ? '' : '（认出的人：$who）'}', c.text]);
+    String name(String id) => '${archive.byId[id]!.key} ${archive.byId[id]!.name}';
+    for (final (i, c) in cards.indexed) {
+      final who = [for (final MapEntry(:key, :value) in c.people.entries) '${name(key)}（${value == 'participant' ? '在场' : '提到'}）'].join('、');
+      // "他俩"常指前一张卡里的人：直接写在旁边，不然模型爱拿这张卡里写了名字的人凑
+      final before = _plural.hasMatch(c.text) ? cards.take(i).where((x) => x.people.isNotEmpty).lastOrNull : null;
+      final notes = [if (who.isNotEmpty) '写了名字的人：$who', if (before != null) '前一张卡说到：${before.people.keys.map(name).join('、')}'];
+      lines.addAll(['[${c.key}] ${c.time}${notes.isEmpty ? '' : '（${notes.join('；')}）'}', c.text]);
     }
     return lines.join('\n');
   }
 }
+
+final _plural = RegExp('他俩|她俩|他们|她们|俩人|两人|两个人');
 
 /// 读这一天的快照；没有有字的卡片返回 null。
 Future<NotesInput?> readNotesInput(Store s, String date) async {

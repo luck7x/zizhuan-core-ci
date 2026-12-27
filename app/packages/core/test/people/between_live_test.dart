@@ -33,7 +33,7 @@ void main() {
     addTearDown(http.close);
     final cfg = ModelConfig(baseUrl: url, format: ApiFormat.values.byName(env['PROOF_FORMAT'] ?? 'messages'), model: name);
 
-    final bad = <String>[], base = sqlite3.openInMemory();
+    final bad = <String>[], base = sqlite3.openInMemory(), only = env['PROOF_DAY'] ?? ''; // 只跑这一天的卡片（改提示词时快一点）
     addTearDown(base.close);
     // App 对同一个服务最多同时发 2 个请求，多开几个人领任务也只是排队
     Future<void> all(String step, Future<JobRunResult?> Function() next) => Future.wait([
@@ -58,7 +58,7 @@ void main() {
       for (final MapEntry(key: g, value: ids) in groups.entries) {
         await people.createGroup(g, personIds: ids, bond: (diary['bonds'] as Map)[g] as String);
       }
-      for (final c in (diary['cards'] as List).cast<Map>()) {
+      for (final c in (diary['cards'] as List).cast<Map>().where((c) => only.isEmpty || c['date'] == only)) {
         clock.ms = DateTime.parse('${c['date']}T${c['time']}:00Z').millisecondsSinceEpoch - 8 * 3600000;
         await cardCommands(s).writeCard(c['right'] as String);
       }
@@ -112,6 +112,7 @@ void main() {
     for (final k in {...gold.keys, ...rounds.expand((r) => r.keys)}) {
       print('[proof] $k 标准：${gold[k] ?? '（没有）'} → ${[for (final r in rounds) r[k] ?? '没有线'].join(' / ')}');
     }
+    if (only.isNotEmpty) return;
     for (final (i, r) in rounds.indexed) {
       expect(gold.keys.where((k) => !r.containsKey(k)), isEmpty, reason: '第 ${i + 1} 轮少了线');
     }

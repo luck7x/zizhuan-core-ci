@@ -138,7 +138,7 @@ class DayNotesRunner {
         final keep = <String>{};
         for (final n in notes) {
           if (n.about == 'pair' && revoked.contains(struck(n.cardId, n.a, n.b))) continue;
-          final values = [n.cardId, n.about, n.a, n.b, n.kind, n.label, n.text, n.how, n.tone, n.quote, jsonEncode(n.people)];
+          final values = [n.cardId, n.about, n.a, n.b, n.kind, n.label, n.text, n.how, n.tone, n.quote, jsonEncode(n.extra)];
           final kept = old[jsonEncode(values)];
           if (kept != null && keep.add(kept)) continue;
           await s.x('INSERT INTO notes (id, logical_date, ${columns.join(', ')}, created_utc_ms) VALUES (${List.filled(columns.length + 3, '?').join(',')})',

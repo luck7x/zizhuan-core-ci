@@ -155,7 +155,7 @@ void main() {
       final msg = fake.calls.single.single['content'] as String;
       expect(msg, startsWith('人物档案（用户确认过的人；"和你"等资料是用户自己填的，只作参考）：\nP1 小张｜圈子：球队\nP2 老王｜圈子：球队\nP3 妈妈\nP4 小李\nP5 张同学\n'));
       expect(msg, endsWith('\n\n日期：$d\n卡片：\n[c1] 09:00\n今天算了一晚上的账。\n'
-          '[c2] 09:02（认出的人：P1 小张（在场）、P2 老王（在场））\n和小张、老王一起吃火锅，老王请客。'));
+          '[c2] 09:02（写了名字的人：P1 小张（在场）、P2 老王（在场））\n和小张、老王一起吃火锅，老王请客。'));
       const me = {'about': 'me', 'a_person_id': null, 'b_person_id': null, 'label': '', 'how': '', 'tone': 'plain', 'revoked_utc_ms': null};
       expect(await notes(), [
         {'card_id': c2, 'about': 'pair', 'a_person_id': 'pb', 'b_person_id': 'pa', 'kind': '', 'label': '球友', 'text': '老王请小张吃火锅', 'how': 'event', 'tone': 'good',
@@ -277,8 +277,8 @@ void main() {
       await drain();
       expect([for (final c in storyFake.calls) c.single['content']], [
         '两个人：\n- 小张｜和"我"：大学同学｜男｜圈子：球队\n- 老王｜圈子：球队\n已经知道的：\n- 两人同在圈子「球队」，那里的人互相是：球友\n条目：\n'
-            '[b1] 2026-11-28 老王请小张吃火锅｜原话：「老王请小张吃火锅」',
-        '两个人：\n- 老王｜圈子：球队\n- 小李\n已经知道的：无\n条目：\n[b1] 2026-11-28 老王介绍小李给你认识（关系：熟人）｜原话：「老王介绍小李」',
+            '[b1] 2026-11-28 老王请小张吃火锅｜原文：「老王请小张吃火锅。」',
+        '两个人：\n- 老王｜圈子：球队\n- 小李\n已经知道的：无\n条目：\n[b1] 2026-11-28 老王介绍小李给你认识（关系：熟人）｜原文：「老王介绍小李给我认识。」',
       ]);
       final t = await told();
       expect([for (final c in const ['label', 'how', 'now', 'tone', 'story', 'note_ids_json', 'model', 'prompt_version']) t['pa|pb']![c]],
@@ -291,6 +291,31 @@ void main() {
       await drain();
       expect(storyFake.calls, hasLength(3));
       expect(storyFake.calls.last.single['content'], contains('那里的人互相是：队友\n- "我"标的说法：小张 与 老王：老搭档\n- 上一次写的说法：球友，请过客\n条目：'));
+    });
+
+    test('原文给原话所在的整句和后一句；没有句号的一长段只给原话', () async {
+      final c1 = await card('先去买了漆。小张在下面扶梯子，扶了二十分钟。大家都看出来了，就他俩不知道。后来下雨了。', {'pa': p, 'pb': p});
+      final c2 = await card('${'前' * 90}小张和老王吵架${'后' * 90}', {'pa': p, 'pb': p}, minute: 1);
+      for (final (id, c, q) in [('n1', c1, '小张在下面扶梯子'), ('n2', c2, '小张和老王吵架')]) {
+        await s.x("INSERT INTO notes (id,logical_date,card_id,about,a_person_id,b_person_id,text,how,quote,created_utc_ms) VALUES (?,'2026-11-28',?,'pair','pa','pb','事',  'event',?,1)", [id, c, q]);
+      }
+      expect((await readStoryInputs(s))['pa|pb']!.items, ['[b1] 2026-11-28 事｜原文：「小张在下面扶梯子，扶了二十分钟。大家都看出来了，就他俩不知道。」', '[b2] 2026-11-28 事｜原文：「小张和老王吵架」']);
+    });
+
+    test('"他俩"先认清指谁：两端不在里面、原话里也没点名的丢掉；认清了的两个人都只写在前一张卡里也算有着落', () async {
+      final c1 = await card('小张说老王欠他钱。', {'pa': p, 'pb': m});
+      await card('晚上他俩吵起来了，小李把两个人都赶出去了。', {'pd': p}, minute: 5);
+      final input = (await readNotesInput(s, await date(c1)))!, archive = await readArchive(s, include: input.people);
+      expect(input.userMessage(archive), contains('[c2] 09:05（写了名字的人：P4 小李（在场）；前一张卡说到：P1 小张、P2 老王）\n'));
+      List<Map<String, Object?>> notes() => [bt('c2', 'P1', 'P2', '小张和老王吵架', '他俩吵起来了'), bt('c2', 'P4', 'P2', '小李和老王吵架', '晚上他俩吵起来了'), bt('c2', 'P4', 'P1', '小李把小张赶出去', '小李把两个人都赶出去了')];
+      final who = [{'card': 'c2', 'words': '他俩', 'why': '前一张在说', 'people': ['P1', 'P2']}, {'card': 'c2', 'words': '两个人', 'why': '同上', 'people': ['P1', 'P2']}];
+      List<String> kept(Object? w) => [for (final n in checkNotes({'who': w, 'between': notes(), 'me': []}, input, archive).notes) n.text];
+      expect(kept(who), ['小张和老王吵架', '小李把小张赶出去']);
+      // 认清的结果存下来，写来龙去脉时标在原文里
+      fake.replies.add((error: null, raw: {'who': who, 'between': notes().sublist(2), 'me': []}));
+      expect(await runner.runNext(), JobRunResult.done);
+      expect((await readStoryInputs(s))['pa|pd']!.items.single, endsWith('｜原文：「晚上他俩〔小张、老王〕吵起来了，小李把两个人〔小张、老王〕都赶出去了。」'));
+      expect(kept([]), ['小李和老王吵架', '小李把小张赶出去'], reason: '没说清"他俩"是谁：两个人都不在这张卡里的没有着落');
     });
 
     test('记录都没了：那一段删掉；还有日子在读时先不排', () async {
