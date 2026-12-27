@@ -14,7 +14,6 @@ import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/ai/day_people_model.dart';
-import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/people/src/proof/card_fixes.dart';
 
 void main() {
