@@ -1,7 +1,7 @@
-// 按对核对的调度与执行者（docs/person-knowledge-plan.md §4，流程照关系抽取的执行者）。
-// 调度：每次领取前扫一遍——证据集合或双方用户资料变了（输入指纹和结论里存的不同）的对排任务；没有证据了的对删掉结论；
-// 关系抽取还有排着或在跑的任务时先不排（证据还会变）。执行：领取 → 读这一对的输入 → 独立核对 [reconcileVotes] 次（每次实际请求前
-// 核对租约；格式不对的那次作废）→ 取多数 → 发布事务：重核租约与指纹，整行替换这一对的结论（含每次的结论）、任务完成。
+// 每一对写一次来龙去脉的调度与执行者（docs/autobiography-plan.md §7.2 N2，流程照每天读一遍的执行者）。
+// 调度：每次领取前扫一遍——记录、双方资料、圈子或用户标的说法变了（输入指纹和存下的不同）的对排任务；没有记录了的对删掉那一段；
+// 每天读一遍还有排着或在跑的任务时先不排（记录还会变）。执行：领取 → 读这一对的输入 → 请求（每次实际请求前核对租约）→ 校验，不对返修一次 →
+// 发布事务：重核租约与指纹，整行替换、任务完成。
 import 'dart:async';
 import 'dart:convert';
 
@@ -11,31 +11,32 @@ import '../../../infra/src/jobs/job_queue.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/person_network_assets.dart';
 import '../ai/person_network_model.dart';
-import 'reconcile_input.dart';
-import 'relations_jobs.dart' show dayRelationsKind;
+import 'notes_jobs.dart' show dayNotesKind;
+import 'story_input.dart';
 
-const relationReconcileKind = 'relation_reconcile';
+/// 任务种类沿用 0.7 以前的名字（见 [dayNotesKind]）。
+const pairStoryKind = 'relation_reconcile';
 const _active = {'queued', 'running', 'retry_wait', 'waiting_dependency'};
 
-KindJobQueue relationReconcileQueue(Store s) => KindJobQueue(s, kind: relationReconcileKind);
+KindJobQueue pairStoryQueue(Store s) => KindJobQueue(s, kind: pairStoryKind);
 
-Future<bool> _extracting(Store s) async =>
-    (await s.q("SELECT 1 FROM processing_jobs WHERE kind=? AND state IN ('queued','running') LIMIT 1", [dayRelationsKind])).isNotEmpty;
+Future<bool> _reading(Store s) async =>
+    (await s.q("SELECT 1 FROM processing_jobs WHERE kind=? AND state IN ('queued','running') LIMIT 1", [dayNotesKind])).isNotEmpty;
 
-/// 排核对任务，返回新排的个数（见文件头）。
-Future<int> enqueueRelationReconcile(Store s) => s.tx(() async {
-      if (await _extracting(s)) return 0;
-      final inputs = await readReconcileInputs(s);
+/// 排任务，返回新排的个数（见文件头）。
+Future<int> enqueuePairStories(Store s) => s.tx(() async {
+      if (await _reading(s)) return 0;
+      final inputs = await readStoryInputs(s);
       final done = <String, String>{};
-      for (final r in await s.q('SELECT pair_key, source_hash FROM relation_beliefs')) {
+      for (final r in await s.q('SELECT pair_key, source_hash FROM pair_stories')) {
         final pair = r['pair_key'] as String;
         if (inputs.containsKey(pair)) {
           done[pair] = r['source_hash'] as String;
         } else {
-          await s.x('DELETE FROM relation_beliefs WHERE pair_key=?', [pair]);
+          await s.x('DELETE FROM pair_stories WHERE pair_key=?', [pair]);
         }
       }
-      final q = relationReconcileQueue(s);
+      final q = pairStoryQueue(s);
       var n = 0;
       for (final MapEntry(key: pair, value: input) in inputs.entries) {
         if (done[pair] == input.hash) continue;
@@ -49,27 +50,27 @@ Future<int> enqueueRelationReconcile(Store s) => s.tx(() async {
           await q.cancelWaiting(j['id'] as String, reason: 'content_changed');
         }
         if (queued || jobs.any((j) => j['state'] == 'dead' && j['stage'] == input.hash)) continue;
-        await q.enqueue(pair, idempotencyKey: '$relationReconcileKind:$pair', stage: input.hash);
+        await q.enqueue(pair, idempotencyKey: '$pairStoryKind:$pair', stage: input.hash);
         n++;
       }
       return n;
     });
 
-/// 核对还有排着或在跑的任务（画像先等它们）。
-Future<bool> reconcilePending(Store s) async =>
-    (await s.q("SELECT 1 FROM processing_jobs WHERE kind=? AND state IN ('queued','running') LIMIT 1", [relationReconcileKind])).isNotEmpty;
+/// 还有排着或在跑的任务（画像先等它们）。
+Future<bool> storiesPending(Store s) async =>
+    (await s.q("SELECT 1 FROM processing_jobs WHERE kind=? AND state IN ('queued','running') LIMIT 1", [pairStoryKind])).isNotEmpty;
 
 class _Lost implements Exception {}
 
-class RelationReconcileRunner {
-  RelationReconcileRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = relationReconcileQueue(s);
+class PairStoryRunner {
+  PairStoryRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = pairStoryQueue(s);
   final Store s;
   final StructuredTaskModel? model;
   final KindJobQueue queue;
   final Duration renewEvery;
 
   Future<JobRunResult?> runNext() async {
-    await enqueueRelationReconcile(s);
+    await enqueuePairStories(s);
     if (await servicePaused(s)) return null;
     final job = await queue.claim();
     if (job == null) return null;
@@ -92,11 +93,11 @@ class RelationReconcileRunner {
           return result;
         });
     try {
-      final pair = job['subject_id'] as String, input = (await readReconcileInputs(s, only: pair))[pair];
+      final pair = job['subject_id'] as String, input = (await readStoryInputs(s, only: pair))[pair];
       if (input == null) {
         return await s.tx(() async {
           if (!await valid()) return JobRunResult.lost;
-          await s.x('DELETE FROM relation_beliefs WHERE pair_key=?', [pair]);
+          await s.x('DELETE FROM pair_stories WHERE pair_key=?', [pair]);
           await queue.settle(job, 'cancelled', error: 'no_evidence');
           return JobRunResult.superseded;
         });
@@ -121,27 +122,35 @@ class RelationReconcileRunner {
         return JobRunResult.values.byName(await queue.fail(job, error.name, permanent: error == ProviderErrorKind.badRequest));
       }
 
-      // 独立核对 [reconcileVotes] 次；格式不对的那次作废（最多多发一次补足），合格的不到两份按失败退避
-      final user = {'role': 'user', 'content': input.message};
-      final runs = <ReconcileResult>[];
-      for (var attempt = 0; attempt <= reconcileVotes && runs.length < reconcileVotes; attempt++) {
-        final reply = await m.request([user], beforeRequest: before);
+      final last = (await s.q('SELECT label FROM pair_stories WHERE pair_key=?', [pair])).firstOrNull?['label'] as String? ?? '';
+      final user = {'role': 'user', 'content': input.message(last: last)};
+      var reply = await m.request([user], beforeRequest: before);
+      if (await failed(reply.error) case final r?) return r;
+      var check = checkStory(reply.raw, input);
+      if (check.story == null) {
+        if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
+        reply = await m.request([
+          user,
+          {'role': 'assistant', 'content': jsonEncode(reply.raw)},
+          {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'},
+        ], beforeRequest: () async {
+          if (!await valid() || !await s.tx(() async => await valid() && await queue.markRepairUsed(job))) throw _Lost();
+        });
         if (await failed(reply.error) case final r?) return r;
-        if (checkReconcile(reply.raw, input).result case final x?) runs.add(x);
+        check = checkStory(reply.raw, input);
       }
-      if (runs.length < 2) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
-      final (result: r, :votes) = majorityOf(runs);
+      final r = check.story;
+      if (r == null) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       return await s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
-        if ((await readReconcileInputs(s, only: pair))[pair]?.hash != input.hash) {
+        if ((await readStoryInputs(s, only: pair))[pair]?.hash != input.hash) {
           await queue.settle(job, 'cancelled', error: 'content_changed');
           return JobRunResult.superseded;
         }
         await s.x(
-          'INSERT OR REPLACE INTO relation_beliefs (pair_key, a_person_id, b_person_id, label, category, basis, status, confidence, supported_json, '
-          'rejected_json, user_conflict, votes_json, summary, source_hash, generated_utc_ms, model, prompt_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [pair, input.a, input.b, r.label, r.category, r.basis, r.status, r.confidence, jsonEncode(r.supported), jsonEncode(r.rejected), r.userConflict,
-            jsonEncode(votes), r.summary, input.hash, s.now, m.model, relationReconcilePromptVersion],
+          'INSERT OR REPLACE INTO pair_stories (pair_key, a_person_id, b_person_id, label, how, now, tone, story, note_ids_json, source_hash, '
+          'generated_utc_ms, model, prompt_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          [pair, input.a, input.b, r.label, r.how, r.now, r.tone, r.story, jsonEncode(r.notes), input.hash, s.now, m.model, pairStoryPromptVersion],
         );
         await queue.settle(job, 'done');
         return JobRunResult.done;

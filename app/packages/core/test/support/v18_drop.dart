@@ -8,14 +8,14 @@ const v18DroppedColumns = {
   'user_relations': {'replaces_fact_key'},
 };
 
-/// v18 之后给老表加的列，旧行升上来都是空的。
-const _addedColumns = {'cards': ['heard', 'heard_revision']}; // v26
+/// v18 之后给老表加的列，和旧行升上来的值。
+const _addedColumns = <String, Map<String, Object?>>{'cards': {'heard': null, 'heard_revision': null}, 'person_groups': {'bond': ''}}; // v26、v27
 
 /// 旧行升到当前版本后该是的样子：去掉 v18 删掉的列，补上后来加的空列（别的表原样返回）。只升到 v18 到 v25 之间的，[added] 传 false。
 List<Map<String, Object?>> upgradedRows(String table, Iterable rows, {bool added = true}) => [
       for (final r in rows.cast<Map>())
         {
           for (final e in r.entries) if (!(v18DroppedColumns[table]?.contains(e.key) ?? false)) e.key as String: e.value,
-          if (added) for (final c in _addedColumns[table] ?? const <String>[]) c: null,
+          if (added) ...?_addedColumns[table],
         },
     ];

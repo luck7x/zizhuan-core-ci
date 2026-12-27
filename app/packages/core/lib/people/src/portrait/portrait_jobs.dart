@@ -1,14 +1,14 @@
 // AI 人物画像的调度（2026-12-14，用户定）：不设每日上限，排队分批做。三种触发：
-// 1. 每晚 23 点的批次：先全面核对关系抽取（catchUpRelationDays），再把内容指纹变了的人排上；23 点 App 没开着，下次打开时补做；
+// 1. 每晚 23 点的批次：先全面核对每天读一遍（catchUpNoteDays），再把内容指纹变了的人排上；23 点 App 没开着，下次打开时补做；
 // 2. 用户在某个人的画像里点"现在分析"：不管指纹变没变都重做；
 // 3. 用户在设置里点"全部分析"：所有人都重做。
-// 每人同时最多一个活动任务；执行者在关系抽取还有任务排着或在跑时先等（画像要用最新的关系网）。
+// 每人同时最多一个活动任务；执行者在每天读一遍还有任务排着或在跑时先等（画像要用最新的关系网）。
 import '../../../base/src/logical_day.dart';
 import '../../../infra/src/db/settings_kv.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
 import '../network/person_network.dart';
-import '../network/relations_jobs.dart' show catchUpRelationDays, enqueueDayRelations;
+import '../network/notes_jobs.dart' show catchUpNoteDays, enqueueDayNotes;
 import '../pronouns/pronoun_jobs.dart' show catchUpPronounDays, enqueueDayPronouns;
 import 'portrait_input.dart';
 
@@ -77,7 +77,7 @@ Future<int?> runPortraitBatchIfDue(Store s, {required String tzName}) async {
   return n;
 }
 
-/// 用户点"现在分析"：这个人马上重做（关系抽取还有没做完的日期时，先补做关系再做画像）。返回是否排上（已经在做就是 false）。
+/// 用户点"现在分析"：这个人马上重做（还有没读完的日子时，先读完再做画像）。返回是否排上（已经在做就是 false）。
 Future<bool> requestPortrait(Store s, String personId, {required String tzName}) async {
   await _relationsFirst(s);
   return await enqueuePortraits(s, tzName: tzName, force: true, people: [personId]) > 0;
@@ -89,15 +89,15 @@ Future<int> requestAllPortraits(Store s, {required String tzName}) async {
   return enqueuePortraits(s, tzName: tzName, force: true);
 }
 
-/// 先把"他 / 她"和关系抽取该补的日期排上任务，画像执行者就会等它们做完。
+/// 先把"他 / 她"和每天读一遍该补的日期排上任务，画像执行者就会等它们做完。
 Future<void> _relationsFirst(Store s) async {
   await catchUpPronounDays(s);
   await enqueueDayPronouns(s);
-  await catchUpRelationDays(s);
-  await enqueueDayRelations(s);
+  await catchUpNoteDays(s);
+  await enqueueDayNotes(s);
 }
 
-/// "他 / 她"、关系抽取或按对核对还有排着或在跑的任务（画像先等它们）。
+/// "他 / 她"、每天读一遍或每一对的来龙去脉还有排着或在跑的任务（画像先等它们）。
 Future<bool> relationsPending(Store s) async => (await s.q(
         "SELECT 1 FROM processing_jobs WHERE kind IN ('day_pronouns','day_relations','relation_reconcile') AND state IN ('queued','running') LIMIT 1"))
     .isNotEmpty;

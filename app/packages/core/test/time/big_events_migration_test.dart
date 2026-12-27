@@ -14,7 +14,7 @@ import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/time/src/db/big_events_migration.dart';
-import 'package:zizhuan_core/people/src/network/relation_card_collaborator.dart';
+import 'package:zizhuan_core/people/src/network/note_card_collaborator.dart';
 import 'package:zizhuan_core/time/src/event_card_collaborator.dart';
 
 import '../support/legacy_db.dart';
@@ -35,7 +35,7 @@ void main() {
     await createLegacyThreadTables(db);
     s = assembledStore(db, clock, newId: sequentialIds('m'));
     // v14 的旧库没有 event_days（v21 才有）、relation_days（v22 才有）：挂大事、人际关系的卡片协作者不参与（它们标的是之后要重新挂大事 / 抽关系的日子，和这里的迁移无关）
-    cards = CardCommands(s, collaborators: [for (final c in cardCollaborators(s)) if (c is! EventCardCollaborator && c is! RelationCardCollaborator) c]);
+    cards = CardCommands(s, collaborators: [for (final c in cardCollaborators(s)) if (c is! EventCardCollaborator && c is! NoteCardCollaborator) c]);
   });
   tearDown(() async {
     await db.close();

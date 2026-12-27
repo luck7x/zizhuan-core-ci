@@ -1,32 +1,36 @@
--- v22（2026-12-14）：人与人之间的关系网（AI 从卡片里抽）与 AI 人物画像。都和用户自己建的关系、标签、分组、看法分开存，AI 不碰那些表。
--- v23（2026-12-15，docs/person-knowledge-plan.md）：卡片里抽的是证据（一端可以是"我"），按对核对后的结论另存 relation_beliefs；图谱只用结论。
--- v24（2026-12-15）：核对每对跑几次（自一致性），每次的结论存在 relation_beliefs.votes_json。
+-- v22（2026-12-14）：人与人之间的关系网（AI 从卡片里读）与 AI 人物画像。都和用户自己建的关系、标签、分组、看法分开存，AI 不碰那些表。
+-- v27（2026-12-27，docs/autobiography-plan.md §7.2）：每天读一遍记下的事（notes）、每一对写一次的来龙去脉（pair_stories），
+-- 换掉 v22 的 ai_relations 和 v23 的 relation_beliefs。
 import '../../../infra/src/db/schema.drift';
 
--- AI 从卡片里找到的人与人之间的边（明说的关系 / 一件事里的互动 / 转述与引荐）。按天抽：重抽某一天时整批替换那一天的。
--- 两端存抽取时的人物 id；读时沿 merged_into 归到合并后的人。卡片删了（软删）读时不算；彻底删除随卡片级联删掉。
-CREATE TABLE ai_relations (
+-- 每天读一遍日记记下的事：about = 'pair' 是两个别人之间的（两端是抽取时的人物 id，读时沿 merged_into 归到合并后的人）；
+-- about = 'me' 是关于"我"自己的（kind 见 day_notes_v1；with_json 是涉及的人）。重读某一天时内容一样的留原 id、其余整批替换。
+-- 卡片软删后读时不算；彻底删除随卡片级联删掉。用户划掉的（revoked_utc_ms）留着：同一张卡、同一对人以后不再写回。
+CREATE TABLE notes (
   id TEXT PRIMARY KEY,
   logical_date TEXT NOT NULL,
   card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  a_person_id TEXT NOT NULL REFERENCES people(id),
-  b_person_id TEXT NOT NULL REFERENCES people(id),
-  type TEXT NOT NULL CHECK (type IN ('stated_relation', 'interaction', 'referral')),
-  label TEXT NOT NULL,
-  polarity TEXT NOT NULL CHECK (polarity IN ('positive', 'neutral', 'negative')),
-  directed INTEGER NOT NULL CHECK (directed IN (0, 1)),
+  about TEXT NOT NULL CHECK (about IN ('me', 'pair')),
+  a_person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+  b_person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT '',                       -- 只有 me 用：doing / feeling / care / want / decide / held / habit / selfsay / said / toward
+  label TEXT NOT NULL DEFAULT '',                      -- 只有 pair 用：两个人的关系词，没有就空
+  text TEXT NOT NULL,                                  -- 一句话：发生了什么 / 看出"我"怎样
+  how TEXT NOT NULL DEFAULT '' CHECK (how IN ('', 'said', 'event', 'sense')),  -- 只有 pair 用：原文明说 / 发生的事 / 看得出来
+  tone TEXT NOT NULL DEFAULT 'plain' CHECK (tone IN ('good', 'bad', 'plain')),
   quote TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'none',               -- v23：明说的关系的分类（partner、family、friend、roommate、classmate、lab……）；互动、转述为 none
-  resolve TEXT NOT NULL DEFAULT '',                    -- v23：模型的指代判断（"他"对到谁、凭什么），核对时用
-  revoked_utc_ms INTEGER,                              -- 用户点了"不对"：不再显示，重抽时也不再写回同一条
+  with_json TEXT NOT NULL DEFAULT '[]',
+  revoked_utc_ms INTEGER,
   created_utc_ms INTEGER NOT NULL,
+  CHECK ((about = 'pair') = (a_person_id IS NOT NULL AND b_person_id IS NOT NULL)),
+  CHECK (about = 'pair' OR (a_person_id IS NULL AND b_person_id IS NULL)),
   CHECK (a_person_id <> b_person_id)
 );
-CREATE INDEX ai_relations_date ON ai_relations(logical_date);
-CREATE INDEX ai_relations_a ON ai_relations(a_person_id);
-CREATE INDEX ai_relations_b ON ai_relations(b_person_id);
+CREATE INDEX notes_date ON notes(logical_date);
+CREATE INDEX notes_a ON notes(a_person_id);
+CREATE INDEX notes_b ON notes(b_person_id);
 
--- 关系抽取的进度（照 event_days）：改动时刻与上次成功的输入指纹。
+-- 每天读一遍的进度（照 event_days）：改动时刻与上次成功的输入指纹。
 CREATE TABLE relation_days (
   logical_date TEXT PRIMARY KEY,
   dirty_utc_ms INTEGER,
@@ -57,26 +61,22 @@ CREATE TABLE portrait_revocations (
 );
 CREATE INDEX portrait_revocations_person ON portrait_revocations(person_id);
 
--- v23：按对核对的结论（docs/person-knowledge-plan.md §4）：一对人（合并后的人，id 按序）一行；证据集合或双方用户资料变了就重新核对。
-CREATE TABLE relation_beliefs (
+-- 每一对人（合并后的人，id 按序）一段来龙去脉：他们之间的记录、双方资料、圈子、用户标的说法变了才重写。
+CREATE TABLE pair_stories (
   pair_key TEXT PRIMARY KEY,                           -- a_person_id|b_person_id
   a_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   b_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-  label TEXT NOT NULL,
-  category TEXT NOT NULL,
-  basis TEXT NOT NULL CHECK (basis IN ('stated', 'user', 'inferred')),
-  status TEXT NOT NULL CHECK (status IN ('current', 'past', 'unknown')),
-  confidence TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low')),
-  supported_json TEXT NOT NULL,                        -- 支持的证据（ai_relations.id）
-  rejected_json TEXT NOT NULL,                         -- 否掉的证据 [{id, reason}]
-  user_conflict TEXT NOT NULL DEFAULT '',              -- 与用户资料不一致、值得用户确认的地方
-  votes_json TEXT NOT NULL DEFAULT '[]',               -- v24：每次独立核对的 [{category, label}]；全部一致才进图谱，不一致的问用户
-  summary TEXT NOT NULL,
+  label TEXT NOT NULL,                                 -- 写在线上的字；空 = 看不出关系，不画
+  how TEXT NOT NULL CHECK (how IN ('said', 'event', 'sense')),
+  now TEXT NOT NULL,                                   -- 现在怎么样（"和好了"），可以空
+  tone TEXT NOT NULL CHECK (tone IN ('good', 'mixed', 'bad', 'plain')),
+  story TEXT NOT NULL,
+  note_ids_json TEXT NOT NULL,                         -- 依据（notes.id）
   source_hash TEXT NOT NULL,
   generated_utc_ms INTEGER NOT NULL,
   model TEXT NOT NULL,
   prompt_version TEXT NOT NULL,
   CHECK (a_person_id < b_person_id)
 );
-CREATE INDEX relation_beliefs_a ON relation_beliefs(a_person_id);
-CREATE INDEX relation_beliefs_b ON relation_beliefs(b_person_id);
+CREATE INDEX pair_stories_a ON pair_stories(a_person_id);
+CREATE INDEX pair_stories_b ON pair_stories(b_person_id);

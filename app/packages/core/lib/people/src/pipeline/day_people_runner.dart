@@ -155,7 +155,7 @@ class DayPeopleRunner {
       final persons = {for (final p in archive.people) p.key: p.id};
       final ids = [for (var i = 1; i <= items.length; i++) 'c$i'];
       String messageOf(List<_Item> xs) =>
-          '${archive.hearingText}\n\n日期：$date\n${near.isEmpty ? '' : '当天别的卡片（只供参考，不要输出）：\n$near\n\n'}卡片：\n${[for (final (i, x) in xs.indexed) '[c${i + 1}] ${x.time}\n${x.text}'].join('\n\n')}';
+          '${archive.fullText}\n\n日期：$date\n${near.isEmpty ? '' : '当天别的卡片（只供参考，不要输出）：\n$near\n\n'}卡片：\n${[for (final (i, x) in xs.indexed) '[c${i + 1}] ${x.time}\n${x.text}'].join('\n\n')}';
       final user = {'role': 'user', 'content': messageOf(items)};
       final reply = await m.request([user], beforeRequest: reserve);
       // 好几张卡一起时整批拿不到能用的结果（空回复、解析不了，或返修后仍整份不合格）：下面拆成一张一张重发

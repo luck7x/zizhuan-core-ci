@@ -15,7 +15,7 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
-import 'package:zizhuan_core/people/src/network/relations_runner.dart';
+import 'package:zizhuan_core/people/src/network/notes_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
@@ -47,7 +47,7 @@ void main() {
   late CardCommands cards;
   late FakeTaskModel fake, relFake;
   late PersonPortraitRunner runner;
-  late DayRelationsRunner relations;
+  late DayNotesRunner notes;
   late DayPronounsRunner pronouns;
   var n = 0;
 
@@ -57,9 +57,9 @@ void main() {
     s = assembledStore(db, clock, newId: sequentialIds('r'));
     cards = cardCommands(s);
     fake = FakeTaskModel('fable');
-    relFake = FakeTaskModel()..always = (error: null, raw: {'evidence': []});
+    relFake = FakeTaskModel()..always = (error: null, raw: {'between': [], 'me': []});
     runner = PersonPortraitRunner(s, fake, tzName: tz);
-    relations = DayRelationsRunner(s, relFake);
+    notes = DayNotesRunner(s, relFake);
     pronouns = dayPronounsRunner(s, FakeTaskModel()..always = (error: null, raw: {'cards': []})); // 画像先等"他 / 她"和关系（docs/person-views-plan.md §3）
     await s.x("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('me','我',0,1,1), ('pa','小张',1,0,1), "
         "('pb','老王',2,0,1), ('pc','妈妈',3,0,1)");
@@ -78,8 +78,8 @@ void main() {
   }
 
   Future<PortraitInput?> input(String person) async => readPortraitInput(s, person, await readNetwork(s, today: portraitToday(s, tz)));
-  Future<void> drainRelations() async {
-    while (await pronouns.runNext() != null || await relations.runNext() != null) {}
+  Future<void> drainNotes() async {
+    while (await pronouns.runNext() != null || await notes.runNext() != null) {}
   }
 
   const p = 'participant', m = 'mentioned';
@@ -95,11 +95,13 @@ void main() {
     final c1 = await card('和小张、老王吃饭。', {'pa': p, 'pb': p, 'me': p}, at: DateTime.utc(2026, 11, 20, 4).millisecondsSinceEpoch);
     await card('小张帮我搬家。', {'pa': p});
     await card('老王一个人去钓鱼。', {'pb': p});
-    await s.x("INSERT INTO ai_relations (id,logical_date,card_id,a_person_id,b_person_id,type,label,polarity,directed,quote,created_utc_ms) "
-        "VALUES ('e1','2026-11-20',?,'pa','pb','interaction','饭友','positive',0,'和小张、老王吃饭',1)", [c1]);
-    await s.x("INSERT INTO relation_beliefs (pair_key,a_person_id,b_person_id,label,category,basis,status,confidence,supported_json,rejected_json,"
-        "summary,source_hash,generated_utc_ms,model,prompt_version) VALUES ('pa|pb','pa','pb','饭友','friend','inferred','current','medium','[\"e1\"]','[]',"
-        "'常一起吃饭','h',1,'m','v'), ('me|pa','me','pa','同学','classmate','user','current','high','[]','[]','一起长大','h',1,'m','v')");
+    await s.x("INSERT INTO notes (id,logical_date,card_id,about,a_person_id,b_person_id,text,quote,created_utc_ms) "
+        "VALUES ('e1','2026-11-20',?,'pair','pa','pb','老王请客','和小张、老王吃饭',1)", [c1]);
+    await s.x("INSERT INTO pair_stories (pair_key,a_person_id,b_person_id,label,how,now,tone,story,note_ids_json,source_hash,generated_utc_ms,model,prompt_version) "
+        "VALUES ('pa|pb','pa','pb','老请客','event','轮流请','good','老王常请小张吃饭','[\"e1\"]','h',1,'m','v')");
+    await peopleCommands(s).setPairLabel('pa', 'pb', '饭友');
+    await s.x("INSERT INTO person_groups (id,name,position,created_utc_ms,bond) VALUES ('g2','球队',1,1,'球友')");
+    await s.x("INSERT INTO person_group_members (id,group_id,person_id,position,created_utc_ms) VALUES ('gm2','g2','pa',0,1), ('gm3','g2','pb',1,1)");
     await s.x("INSERT INTO user_relations (relation_key,a_person_id,b_person_id,kind,directed,period,state,created_utc_ms) "
         "VALUES ('u1','me','pa','classmate',0,'current','active',1)");
     await s.x("INSERT INTO person_aliases (id,person_id,alias,alias_norm,scope,source,created_utc_ms) VALUES ('a1','pa','张哥','张哥','global','user',1)");
@@ -114,13 +116,12 @@ void main() {
     expect(x.message, startsWith('分析对象：小张\n你写过的、和 小张 有关的卡片（2 张，按时间）：\n'
         '[c01] 2026-11-20 12:00（小张：在场；同卡还有：老王）\n和小张、老王吃饭。\n[c02] 2026-11-28 09:00（小张：在场）\n小张帮我搬家。\n'));
     for (final line in [
-      '日记里看到的你和 小张 的关系（核对后：同学（现在，把握高）：一起长大）',
-      '- 与 老王：核对后：饭友（现在，把握中，见 c01）：常一起吃饭；同卡 1 次（两人都在场 1 次）',
+      '- 与 老王：你标的：饭友；日记里看出来的：老请客，现在轮流请（见 c01）：老王常请小张吃饭；同在圈子「球队」（球友）；同卡 1 次（两人都在场 1 次）',
       '- 关系网里直接关联 1 人',
       '- 也叫：张哥',
       '- 你和 TA 的关系：同学',
       '- 资料：生日：3月5日',
-      '- 分组：大学',
+      '- 分组：大学、球队',
       '- 你的标签：靠谱',
       '- 你的看法（按写下的时间，较新的为准）：\n  - 1970-01-01 08:00：话不多\n  - 2026-11-21 12:00：大学室友',
       '用户说不对的（不要再写，也不要换个说法再写）：\n- 迁就型',
@@ -177,7 +178,7 @@ void main() {
     final c1 = await card('和小张、老王吃饭。', {'pa': p, 'pb': p});
     expect(await requestPortrait(s, 'pa', tzName: tz), isTrue);
     expect(await runner.runNext(), isNull); // 关系抽取还有任务
-    await drainRelations();
+    await drainNotes();
     fake.replies.add(portrait());
     expect(await runner.runNext(), JobRunResult.done);
     expect(fake.calls.single.single['content'], startsWith('分析对象：小张'));
@@ -201,7 +202,7 @@ void main() {
   test('人归档或合并了：任务取消', () async {
     await card('小张来了。', {'pa': p});
     await requestPortrait(s, 'pa', tzName: tz);
-    await drainRelations(); // 只有一个人的卡也抽关系证据（和"我"的），画像先等它
+    await drainNotes(); // 有字的日子都要读一遍，画像先等它
     await s.x("UPDATE people SET archived_utc_ms=1 WHERE id='pa'");
     expect(await runner.runNext(), JobRunResult.superseded);
     expect(fake.calls, isEmpty);
@@ -210,7 +211,7 @@ void main() {
   test('结构不对返修一次；仍不对按失败退避', () async {
     await card('小张来了。', {'pa': p});
     await requestPortrait(s, 'pa', tzName: tz);
-    await drainRelations();
+    await drainNotes();
     fake.replies.addAll([(error: null, raw: {'summary': 'x'}), (error: null, raw: {'summary': 'x'})]);
     expect(await runner.runNext(), JobRunResult.retry);
     expect(fake.calls, hasLength(2));
@@ -230,7 +231,7 @@ void main() {
       await card('和小张、老王吃饭。', {'pa': p, 'pb': m});
       fake.always = portrait();
       expect(await runPortraitBatchIfDue(s, tzName: tz), 2); // 妈妈没有卡片
-      await drainRelations();
+      await drainNotes();
       while (await runner.runNext() != null) {}
       expect(fake.calls, hasLength(2));
       expect(await runPortraitBatchIfDue(s, tzName: tz), isNull);
@@ -239,7 +240,7 @@ void main() {
       await card('小张请我喝咖啡。', {'pa': p});
       clock.advance(const Duration(days: 1));
       expect(await runPortraitBatchIfDue(s, tzName: tz), 1);
-      await drainRelations();
+      await drainNotes();
       while (await runner.runNext() != null) {}
       expect(fake.calls, hasLength(3));
       expect(fake.calls.last.single['content'], contains('小张请我喝咖啡'));
@@ -249,7 +250,7 @@ void main() {
       await card('和小张、老王吃饭。', {'pa': p, 'pb': p});
       fake.always = portrait();
       expect(await requestAllPortraits(s, tzName: tz), 2);
-      await drainRelations();
+      await drainNotes();
       while (await runner.runNext() != null) {}
       expect(await requestAllPortraits(s, tzName: tz), 2);
     });

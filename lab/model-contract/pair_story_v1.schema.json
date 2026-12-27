@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "label",
+    "how",
+    "now",
+    "tone",
+    "story",
+    "ids"
+  ],
+  "properties": {
+    "label": {
+      "type": "string"
+    },
+    "how": {
+      "type": "string",
+      "enum": [
+        "said",
+        "event",
+        "sense"
+      ]
+    },
+    "now": {
+      "type": "string"
+    },
+    "tone": {
+      "type": "string",
+      "enum": [
+        "good",
+        "mixed",
+        "bad",
+        "plain"
+      ]
+    },
+    "story": {
+      "type": "string"
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

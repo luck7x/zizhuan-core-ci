@@ -1,6 +1,6 @@
-// 按天抽关系证据的执行者（2026-12-14，流程照挂大事的执行者；v2 见 docs/person-knowledge-plan.md §3）：领取 → 读快照与人物档案 → 请求
-// （每次实际请求前核对租约）→ 校验 → 结构不对时返修一次（预算持久化）→ 发布事务：重核租约与当天指纹，整批替换这一天 AI 抽的证据
-// （用户划掉的同一条不写回；一端是"我"时换成 is_self 的人，没有就建）、成功指纹、任务完成。按对核对由它自己的任务看证据变了没有。
+// 每天读一遍的执行者（docs/autobiography-plan.md §7.2 N1；流程照挂大事的执行者）：领取 → 读快照与人物档案 → 请求（每次实际请求前核对租约）→
+// 校验 → 结构不对时返修一次（预算持久化）→ 发布事务：重核租约与当天指纹，换掉这一天记下的事（内容一样的留原 id，用户划掉过的那张卡、
+// 那一对不写回）、成功指纹、任务完成。每一对的来龙去脉由它自己的任务看记录变了没有。
 // 用户 2026-12-14 定：不设每日上限，排队分批做。
 import 'dart:async';
 import 'dart:convert';
@@ -12,21 +12,22 @@ import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/person_network_assets.dart';
 import '../ai/person_network_model.dart';
 import '../knowledge/archive.dart';
-import 'relations_check.dart';
-import 'relations_input.dart';
-import 'relations_jobs.dart';
+import 'notes_check.dart';
+import 'notes_input.dart';
+import 'notes_jobs.dart';
+import 'person_network.dart' show canonicalPeople;
 
 class _Lost implements Exception {}
 
-class DayRelationsRunner {
-  DayRelationsRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = dayRelationsQueue(s);
+class DayNotesRunner {
+  DayNotesRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = dayNotesQueue(s);
   final Store s;
   final StructuredTaskModel? model;
   final KindJobQueue queue;
   final Duration renewEvery;
 
   Future<JobRunResult?> runNext() async {
-    await enqueueDayRelations(s);
+    await enqueueDayNotes(s);
     if (await servicePaused(s)) return null;
     final job = await queue.claim();
     if (job == null) return null;
@@ -49,15 +50,15 @@ class DayRelationsRunner {
           return result;
         });
     try {
-      final date = job['subject_id'] as String, input = await readRelationsInput(s, date);
+      final date = job['subject_id'] as String, input = await readNotesInput(s, date);
       if (input == null) {
         return await s.tx(() async {
           if (!await valid()) return JobRunResult.lost;
-          if (await readRelationsInput(s, date) != null) {
+          if (await readNotesInput(s, date) != null) {
             await queue.settle(job, 'cancelled', error: 'content_changed');
             return JobRunResult.superseded;
           }
-          await clearRelationDay(s, date);
+          await clearNoteDay(s, date);
           await queue.settle(job, 'done');
           return JobRunResult.done;
         });
@@ -83,10 +84,11 @@ class DayRelationsRunner {
       }
 
       final archive = await readArchive(s, include: input.people);
+      await addCircles(s, archive);
       final user = {'role': 'user', 'content': input.userMessage(archive)};
       var reply = await m.request([user], beforeRequest: before);
       if (await failed(reply.error) case final r?) return r;
-      var check = checkRelations(reply.raw, input, archive);
+      var check = checkNotes(reply.raw, input, archive);
       if (check.structural.isNotEmpty) {
         if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
         Future<void> beforeRepair() async {
@@ -99,10 +101,10 @@ class DayRelationsRunner {
           {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'},
         ], beforeRequest: beforeRepair);
         if (await failed(reply.error) case final r?) return r;
-        check = checkRelations(reply.raw, input, archive);
+        check = checkNotes(reply.raw, input, archive);
         if (check.structural.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
-      return await _publish(job, input, check.links, m.model, valid);
+      return await _publish(job, input, check.notes, m.model, valid);
     } on _Lost {
       return JobRunResult.lost;
     } catch (e) {
@@ -113,49 +115,43 @@ class DayRelationsRunner {
     }
   }
 
-  Future<JobRunResult> _publish(Row job, RelationsInput input, List<RelationLink> links, String modelName, Future<bool> Function() valid) =>
-      s.tx(() async {
+  Future<JobRunResult> _publish(Row job, NotesInput input, List<DayNote> notes, String modelName, Future<bool> Function() valid) => s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
-        final current = await readRelationsInput(s, input.date);
+        final current = await readNotesInput(s, input.date);
         if (current == null || current.hash != input.hash) {
           await queue.settle(job, 'cancelled', error: 'content_changed');
           return JobRunResult.superseded;
         }
-        String keyOf(String card, String a, String b, String type, String label) => '$card|${([a, b]..sort()).join('|')}|$type|$label';
+        // 用户划掉过的：同一张卡、同一对人（合并后）不再写回，换个说法也不行
+        final canon = await canonicalPeople(s);
+        String struck(Object? card, Object? a, Object? b) => '$card|${pairKeyOf(canon[a] ?? a as String, canon[b] ?? b as String)}';
         final revoked = {
-          for (final r in await s.q('SELECT card_id, a_person_id, b_person_id, type, label FROM ai_relations WHERE logical_date=? AND revoked_utc_ms IS NOT NULL', [input.date]))
-            keyOf(r['card_id'] as String, r['a_person_id'] as String, r['b_person_id'] as String, r['type'] as String, r['label'] as String),
+          for (final r in await s.q("SELECT card_id, a_person_id, b_person_id FROM notes WHERE about='pair' AND revoked_utc_ms IS NOT NULL"))
+            struck(r['card_id'], r['a_person_id'], r['b_person_id']),
         };
-        // 内容完全相同的旧证据原样留下（id 不变，按对核对就不用重做），其余整批替换
-        String same(Object? card, Object? a, Object? b, Object? type, Object? category, Object? label, Object? polarity, Object? directed, Object? quote,
-                Object? resolve) =>
-            jsonEncode([card, a, b, type, category, label, polarity, directed, quote, resolve]);
+        // 内容完全相同的旧记录原样留下（id 不变，那一对的来龙去脉就不用重写），其余整批替换
+        const columns = ['card_id', 'about', 'a_person_id', 'b_person_id', 'kind', 'label', 'text', 'how', 'tone', 'quote', 'with_json'];
         final old = {
-          for (final r in await s.q('SELECT * FROM ai_relations WHERE logical_date=? AND revoked_utc_ms IS NULL', [input.date]))
-            same(r['card_id'], r['a_person_id'], r['b_person_id'], r['type'], r['category'], r['label'], r['polarity'], r['directed'], r['quote'], r['resolve']):
-                r['id'] as String,
+          for (final r in await s.q('SELECT * FROM notes WHERE logical_date=? AND revoked_utc_ms IS NULL', [input.date]))
+            jsonEncode([for (final c in columns) r[c]]): r['id'] as String,
         };
-        final me = links.any((l) => l.a == meRef || l.b == meRef) ? await ensureSelfPerson(s) : '';
         final keep = <String>{};
-        for (final l in links) {
-          final a = l.a == meRef ? me : l.a, b = l.b == meRef ? me : l.b;
-          if (revoked.contains(keyOf(l.cardId, a, b, l.type, l.label))) continue;
-          final kept = old[same(l.cardId, a, b, l.type, l.category, l.label, l.polarity, l.directed ? 1 : 0, l.quote, l.resolve)];
+        for (final n in notes) {
+          if (n.about == 'pair' && revoked.contains(struck(n.cardId, n.a, n.b))) continue;
+          final values = [n.cardId, n.about, n.a, n.b, n.kind, n.label, n.text, n.how, n.tone, n.quote, jsonEncode(n.people)];
+          final kept = old[jsonEncode(values)];
           if (kept != null && keep.add(kept)) continue;
-          await s.x(
-            'INSERT INTO ai_relations (id, logical_date, card_id, a_person_id, b_person_id, type, label, polarity, directed, quote, category, resolve, created_utc_ms) '
-            'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            [s.newId(), input.date, l.cardId, a, b, l.type, l.label, l.polarity, l.directed ? 1 : 0, l.quote, l.category, l.resolve, s.now],
-          );
+          await s.x('INSERT INTO notes (id, logical_date, ${columns.join(', ')}, created_utc_ms) VALUES (${List.filled(columns.length + 3, '?').join(',')})',
+              [s.newId(), input.date, ...values, s.now]);
         }
         for (final id in old.values) {
-          if (!keep.contains(id)) await s.x('DELETE FROM ai_relations WHERE id=?', [id]);
+          if (!keep.contains(id)) await s.x('DELETE FROM notes WHERE id=?', [id]);
         }
         await s.x(
           'INSERT INTO relation_days (logical_date,dirty_utc_ms,done_hash,done_utc_ms,prompt_version,model) VALUES (?,NULL,?,?,?,?) '
           'ON CONFLICT(logical_date) DO UPDATE SET dirty_utc_ms=NULL, done_hash=excluded.done_hash, done_utc_ms=excluded.done_utc_ms, '
           'prompt_version=excluded.prompt_version, model=excluded.model',
-          [input.date, input.hash, s.now, personRelationsPromptVersion, modelName],
+          [input.date, input.hash, s.now, dayNotesPromptVersion, modelName],
         );
         await queue.settle(job, 'done');
         return JobRunResult.done;

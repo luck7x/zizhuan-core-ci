@@ -1,6 +1,6 @@
-// 人际关系抽取与 AI 人物画像的模型调用（2026-12-14）：通用结构化调用（infra/src/ai/model_call.dart 的 request，只发一次、不隐含降级；
+// 每天读一遍、每一对的来龙去脉与 AI 人物画像的模型调用（2026-12-14）：通用结构化调用（infra/src/ai/model_call.dart 的 request，只发一次、不隐含降级；
 // Messages 格式没给工具调用时它会从文字取 JSON 或重发一次）。地址、接口格式、密钥沿用识别服务；模型名由装配注入
-// （关系用识别模型，画像用设置里的"画像模型"，没填就用识别模型）。返修与重试由执行者控制。
+// （前两个用识别模型，画像用设置里的"画像模型"，没填就用识别模型）。返修与重试由执行者控制。
 import '../../../infra/src/ai/clients.dart';
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
@@ -51,17 +51,15 @@ class ModelStructuredTask implements StructuredTaskModel {
       ).request(messages);
 }
 
-/// 按天抽关系证据（v2 每条带指代判断，比 v1 长）。
-ModelStructuredTask relationsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+/// 每天读一遍（一天记下的事，输出每条一两句）。
+ModelStructuredTask dayNotesModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,
-        key: key, model: model, prompt: personRelationsPrompt, schema: personRelationsSchema, schemaName: personRelationsPromptVersion, maxTokens: 8192,
-        fallbacks: fallbacks);
+        key: key, model: model, prompt: dayNotesPrompt, schema: dayNotesSchema, schemaName: dayNotesPromptVersion, maxTokens: 8192, fallbacks: fallbacks);
 
-/// 按对核对一对人的关系（输入是这对人的全部证据和双方资料，输出短）。
-ModelStructuredTask reconcileModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+/// 每一对人写一次来龙去脉（输入是两人之间记下的事，输出短）。
+ModelStructuredTask pairStoryModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,
-        key: key, model: model, prompt: relationReconcilePrompt, schema: relationReconcileSchema, schemaName: relationReconcilePromptVersion, maxTokens: 8192,
-        fallbacks: fallbacks);
+        key: key, model: model, prompt: pairStoryPrompt, schema: pairStorySchema, schemaName: pairStoryPromptVersion, maxTokens: 8192, fallbacks: fallbacks);
 
 /// 一个人的分层画像：输出长（实验里一人几千字），画像模型（如 Fable）的思考一直开着、也占输出额度，上限给足。
 ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>

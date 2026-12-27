@@ -1,9 +1,8 @@
 // 人物档案（docs/person-knowledge-plan.md §1，2026-12-15）：AI 分析人和关系之前先读它。用户确认过的人（P1、P2……）、
-// 用户自己填的"和你"的关系、性别、其它资料和标签；用户标的和核对过的人与人关系；用户说过"不是人"的写法。
+// 用户自己填的"和你"的关系、性别、其它资料和标签；用户标的和日记里看出来的人与人关系；用户说过"不是人"的写法。
 // 2026-12-19 起不带看法（docs/person-views-plan.md §1：看法是一串评价，帮不了认人，只给画像和聊天）。
 // 都是只读参考，AI 不改它们。人很多时只放最近出现过的 [archiveMaxPeople] 个（[readArchive] 的 include 里的人一定放）。
 import '../../../infra/src/db/store.dart';
-import '../domain/belief_votes.dart';
 import '../domain/sounds_like.dart';
 import '../read/current_people.dart';
 
@@ -15,7 +14,7 @@ class ArchivePerson {
   final aliases = <String>[], toMe = <String>[], fields = <String>[], tags = <String>[];
   String gender = '', metOn = '', note = '';
 
-  /// 只有认人这一步用（[readHearingArchive]）：在哪些圈子里、以前被语音听成过什么。不进 [describe]，免得别的任务因为它们变了重跑。
+  /// 在哪些圈子里（[addCircles]）、以前被语音听成过什么（[readHearingArchive]）：要用的任务自己读。不进 [describe]，免得别的任务因为它们变了重跑。
   final circles = <String>[], heard = <String>[];
 
   /// 不带编号的一行：名字｜也叫：…｜和你：…｜性别：…｜认识于：…｜备注：…｜资料…｜你的标签：…（按对核对的输入与指纹用它）
@@ -35,10 +34,10 @@ class ArchivePerson {
 }
 
 class PersonArchive {
-  PersonArchive(this.people, this.userPairs, this.beliefs, this.rejected, this.selfId);
+  PersonArchive(this.people, this.userPairs, this.told, this.rejected, this.selfId);
   final List<ArchivePerson> people;
   final Map<String, List<UserPairRelation>> userPairs; // 用户标的人与人关系：[pairKeyOf] → 这对人的关系
-  final List<String> beliefs; // 核对过的人与人关系，一行一条（用编号指人）
+  final List<String> told; // 日记里看出来的人与人关系，一行一条（用编号指人）
   final List<String> rejected;
   final String? selfId; // "我"的人物 id（没有就为空）
   late final byKey = {for (final p in people) p.key: p};
@@ -47,11 +46,11 @@ class PersonArchive {
   /// 整份档案（放进模型输入的开头）。
   String get text => _text((p) => p.line);
 
-  /// 认人用的：每个人后面多了圈子和听错过的写法。
-  String get hearingText => _text((p) => [p.line, if (p.circles.isNotEmpty) '圈子：${p.circles.join('、')}', if (p.heard.isNotEmpty) '听错过：${p.heard.join('、')}'].join('｜'));
+  /// 每个人后面多了圈子和听错过的写法（读过才有）。
+  String get fullText => _text((p) => [p.line, if (p.circles.isNotEmpty) '圈子：${p.circles.join('、')}', if (p.heard.isNotEmpty) '听错过：${p.heard.join('、')}'].join('｜'));
 
   String _text(String Function(ArchivePerson) line) {
-    final known = [for (final r in userPairs.values) for (final u in r) '${u.text((id) => byId[id]!.key)}（你标的）', for (final b in beliefs) '$b（核对过的）'];
+    final known = [for (final r in userPairs.values) for (final u in r) '${u.text((id) => byId[id]!.key)}（你标的）', for (final t in told) '$t（日记里看出来的）'];
     return [
       '人物档案（用户确认过的人；"和你"等资料是用户自己填的，只作参考）：',
       if (people.isEmpty) '（还没有）',
@@ -70,7 +69,7 @@ extension UserPairText on UserPairRelation {
   String text(String Function(String id) who) => directed ? '${who(a)} 是 ${who(b)} 的$name' : '${who(a)} 与 ${who(b)}：$name';
 }
 
-/// 一对人的键：两人 id 按序以 | 连接（relation_beliefs.pair_key 同样）。
+/// 一对人的键：两人 id 按序以 | 连接（pair_stories.pair_key 同样）。
 String pairKeyOf(String x, String y) => x.compareTo(y) < 0 ? '$x|$y' : '$y|$x';
 
 String _relationName(String kind, bool directed) => switch (kind) {
@@ -162,10 +161,8 @@ Future<PersonArchive> readArchive(Store s, {Set<String> include = const {}}) asy
       userPairs.putIfAbsent(pairKeyOf(a, b), () => []).add((a: a, b: b, name: n, directed: directed));
     }
   }
-  final beliefs = [
-    for (final r in await s.q("SELECT a_person_id, b_person_id, label, votes_json FROM relation_beliefs WHERE confidence <> 'low' AND category <> 'none' "
-        'ORDER BY pair_key'))
-      if (readVotes(r['votes_json'] as String).settled)
+  final told = [
+    for (final r in await s.q("SELECT a_person_id, b_person_id, label FROM pair_stories WHERE label <> '' ORDER BY pair_key"))
       if (byId[r['a_person_id']] case final a?)
         if (byId[r['b_person_id']] case final b?) '${a.key} 与 ${b.key}：${r['label']}',
   ];
@@ -173,7 +170,7 @@ Future<PersonArchive> readArchive(Store s, {Set<String> include = const {}}) asy
     for (final r in await s.q("SELECT rule_key FROM rejection_rules WHERE kind = 'not_a_person' AND revoked_utc_ms IS NULL ORDER BY rejected_utc_ms"))
       r['rule_key'] as String,
   ];
-  return PersonArchive(people, userPairs, beliefs, rejected, selfId);
+  return PersonArchive(people, userPairs, told, rejected, selfId);
 }
 
 /// 认人和校对名字用的档案（docs/autobiography-plan.md §7.1 A2）：在 [readArchive] 上加圈子和"听错过"。以前点"是已有的人"时，听错的写法被记成了别名；
@@ -194,9 +191,14 @@ Future<PersonArchive> readHearingArchive(Store s) async {
     p.aliases.removeWhere(wrong.contains);
     p.heard.addAll(wrong.where((n) => !p.heard.contains(n)));
   }
+  await addCircles(s, a);
+  return a;
+}
+
+/// 给档案里的人填上在哪些圈子里。
+Future<void> addCircles(Store s, PersonArchive a) async {
   for (final r in await s.q('SELECT m.person_id, g.name FROM person_group_members m JOIN person_groups g ON g.id = m.group_id '
       'WHERE m.revoked_utc_ms IS NULL AND g.revoked_utc_ms IS NULL ORDER BY g.created_utc_ms, g.id')) {
     a.byId[r['person_id']]?.circles.add(r['name'] as String);
   }
-  return a;
 }

@@ -129,17 +129,17 @@ void main() {
           'table:image_captions',
           'table:draft_images',
           'table:avatars', // v20：头像
-          'table:ai_relations', // v22：人际关系网与 AI 画像
-          'index:ai_relations_date',
-          'index:ai_relations_a',
-          'index:ai_relations_b',
-          'table:relation_days',
+          'table:notes', // v27：每天读一遍记下的事、每一对的来龙去脉（换掉 v22、v23 的关系证据与核对）
+          'index:notes_date',
+          'index:notes_a',
+          'index:notes_b',
+          'table:pair_stories',
+          'index:pair_stories_a',
+          'index:pair_stories_b',
+          'table:relation_days', // v22：每天读一遍的进度；AI 画像
           'table:person_portraits',
           'table:portrait_revocations',
           'index:portrait_revocations_person',
-          'table:relation_beliefs', // v23：按对核对的结论
-          'index:relation_beliefs_a',
-          'index:relation_beliefs_b',
           'table:card_pronouns', // v25：他 / 她、资料线索与进度；和 AI 聊聊 TA（docs/person-views-plan.md）
           'table:card_person_profile',
           'table:pronoun_days',

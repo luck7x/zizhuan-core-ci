@@ -27,17 +27,18 @@ Future<List<({String id, String label, String value})>> readPersonFields(
   ],
 );
 
-Future<List<({String id, String name, int members})>> readGroups(Store s) =>
+Future<List<({String id, String name, String bond, int members})>> readGroups(Store s) =>
     s.tx(
       () async => [
         for (final row in await s.q(
-          'SELECT g.id,g.name,(SELECT COUNT(*) FROM person_group_members m JOIN people p ON p.id=m.person_id '
+          'SELECT g.id,g.name,g.bond,(SELECT COUNT(*) FROM person_group_members m JOIN people p ON p.id=m.person_id '
           'WHERE m.group_id=g.id AND m.revoked_utc_ms IS NULL AND p.archived_utc_ms IS NULL AND p.merged_into IS NULL) AS members '
           'FROM person_groups g WHERE g.revoked_utc_ms IS NULL ORDER BY g.position,g.name,g.created_utc_ms,g.id',
         ))
           (
             id: row['id'] as String,
             name: row['name'] as String,
+            bond: row['bond'] as String,
             members: row['members'] as int,
           ),
       ],
@@ -297,11 +298,13 @@ mixin PersonProfileCommands {
     return id;
   }
 
-  Future<String> createGroup(String name,{List<String> personIds=const []}) => _createGroupOwned(name,personIds:personIds);
+  /// [bond]：成员之间互相叫什么（室友、同事），空 = 不推（docs/autobiography-plan.md §7.2 N3）。
+  Future<String> createGroup(String name, {List<String> personIds = const [], String bond = ''}) => _createGroupOwned(name, personIds: personIds, bond: bond);
 
   Future<String> _createGroupOwned(
     String name, {
     List<String> personIds = const [],
+    String bond = '',
     String? commandId,
   }) => s.tx(() async {
     final text = await _groupName(name), people = personIds.toSet().toList();
@@ -317,6 +320,7 @@ mixin PersonProfileCommands {
     await journal.insertOwned('person_groups', command, {
       'id': group,
       'name': text,
+      'bond': bond.trim(),
       'position': await _nextPosition('person_groups'),
       'created_utc_ms': s.now,
     });
@@ -326,15 +330,19 @@ mixin PersonProfileCommands {
     return command;
   });
 
-  Future<String> renameGroup(String groupId, String name) => s.tx(() async {
+  Future<String> renameGroup(String groupId, String name) => editGroup(groupId, name: name);
+
+  /// 改名字、改成员互相叫什么（不传的照旧）。旧行作废、新建一行，成员一起搬过去。
+  Future<String> editGroup(String groupId, {String? name, String? bond}) => s.tx(() async {
     final old = await _profileGroup(groupId),
-        text = await _groupName(name, except: groupId),
+        text = name == null ? old['name'] as String : await _groupName(name, except: groupId),
+        called = bond?.trim() ?? old['bond'] as String,
         journal = CommandJournal(s);
     final command = await journal.record(
       'renameGroup',
       args: {'groupId': groupId},
     );
-    if (old['name'] == text) return command;
+    if (old['name'] == text && old['bond'] == called) return command;
     final members = await s.q(
       'SELECT * FROM person_group_members WHERE group_id=? AND revoked_utc_ms IS NULL ORDER BY position,created_utc_ms,id',
       [groupId],
@@ -344,6 +352,7 @@ mixin PersonProfileCommands {
     await journal.insertOwned('person_groups', command, {
       'id': next,
       'name': text,
+      'bond': called,
       'position': old['position'],
       'created_utc_ms': s.now,
     });

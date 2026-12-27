@@ -22,7 +22,8 @@ CREATE TABLE person_groups (
   created_utc_ms INTEGER NOT NULL,
   origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
   revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
-  revoked_utc_ms INTEGER
+  revoked_utc_ms INTEGER,
+  bond TEXT NOT NULL DEFAULT ''                        -- v27：成员之间互相叫什么（室友、同事、家人），空 = 不推
 );
 CREATE UNIQUE INDEX person_groups_name ON person_groups(name) WHERE revoked_utc_ms IS NULL;
 

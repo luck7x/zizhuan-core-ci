@@ -20,10 +20,10 @@ import '../people/src/commands/person_corrections.dart';
 import '../people/src/commands/person_merge.dart';
 import '../people/src/ai/day_people_model.dart';
 import '../people/src/ai/person_network_model.dart';
-import '../people/src/network/relation_card_collaborator.dart';
-import '../people/src/network/relations_jobs.dart' show dayRelationsKind, markRelationDayDirty;
-import '../people/src/network/reconcile_runner.dart';
-import '../people/src/network/relations_runner.dart';
+import '../people/src/network/note_card_collaborator.dart';
+import '../people/src/network/notes_jobs.dart' show dayNotesKind, markNoteDayDirty;
+import '../people/src/network/story_runner.dart';
+import '../people/src/network/notes_runner.dart';
 import '../people/src/people_card_collaborator.dart';
 import '../people/src/pipeline/day_people_jobs.dart' show dayPeopleKind;
 import '../people/src/pipeline/day_people_runner.dart';
@@ -47,7 +47,7 @@ Future<void> _openSearch(AppDb db, {required bool hadUpgrade}) =>
 
 /// 依赖识别服务（模型密钥）的后台任务种类：服务恢复（保存密钥、充值后"继续"）时把因凭据等依赖的放回队列。
 const modelServiceKinds = [
-  'person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind, dayRelationsKind, relationReconcileKind, personPortraitKind,
+  'person_info', 'day_summary', dayEventsKind, dayPeopleKind, captionImagesKind, dayNotesKind, pairStoryKind, personPortraitKind,
   dayPronounsKind,
 ];
 
@@ -66,7 +66,7 @@ Store assembledStore(AppDb db, Clock clock, {IdGen? newId}) =>
     Store(db, clock, newId: newId, beforeCommit: [refreshSearchIndex]);
 
 List<CardCollaborator> cardCollaborators(Store s) =>
-    [PeopleCardCollaborator(s), DayCardCollaborator(s), EventCardCollaborator(s), RelationCardCollaborator(s)];
+    [PeopleCardCollaborator(s), DayCardCollaborator(s), EventCardCollaborator(s), NoteCardCollaborator(s)];
 
 /// 装配好的卡片命令。
 CardCommands cardCommands(Store s) => CardCommands(s, collaborators: cardCollaborators(s));
@@ -78,24 +78,24 @@ Future<List<String>> groupCardTitles(Store s, Set<String> cardIds) async =>
 /// 分组建议的证据：全天整理里一起参与的时间线条目（people 不直接依赖 day）。
 const SharedMoments groupMoments = readSharedScenes;
 
-/// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理，并标记那一天要重新看"他 / 她"、重新抽人际关系（认出的人可能变了）。
+/// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理，并标记那一天要重新看"他 / 她"、重读那一天（认出的人可能变了）。
 DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) =>
     DayPeopleRunner(s, model, proofText: cardCommands(s).proofText, onSettled: _peopleSettled);
 
 Future<void> _peopleSettled(Store s, String date) async {
   await dayPeopleSettled(s, date);
   await markPronounDayDirty(s, date);
-  await markRelationDayDirty(s, date);
+  await markNoteDayDirty(s, date);
 }
 
 /// "他 / 她和资料线索"的执行者（模型 = 识别模型；docs/person-views-plan.md §3）。
 DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayPronounsRunner(s, model, proofText: cardCommands(s).proofText);
 
-/// 按天抽关系证据的执行者（模型 = 识别模型）。
-DayRelationsRunner dayRelationsRunner(Store s, StructuredTaskModel? model) => DayRelationsRunner(s, model);
+/// 每天读一遍的执行者（模型 = 识别模型；docs/autobiography-plan.md §7.2）。
+DayNotesRunner dayNotesRunner(Store s, StructuredTaskModel? model) => DayNotesRunner(s, model);
 
-/// 按对核对关系的执行者（模型 = 识别模型；docs/person-knowledge-plan.md §4）。
-RelationReconcileRunner relationReconcileRunner(Store s, StructuredTaskModel? model) => RelationReconcileRunner(s, model);
+/// 每一对写一次来龙去脉的执行者（模型 = 识别模型）。
+PairStoryRunner pairStoryRunner(Store s, StructuredTaskModel? model) => PairStoryRunner(s, model);
 
 /// AI 人物画像的执行者（模型 = 设置里的"画像模型"，没填用识别模型）。
 PersonPortraitRunner personPortraitRunner(Store s, StructuredTaskModel? model, {required String tzName}) =>

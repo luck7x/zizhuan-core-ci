@@ -1,0 +1,109 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "between",
+    "me"
+  ],
+  "properties": {
+    "between": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card",
+          "a",
+          "b",
+          "relation",
+          "what",
+          "basis",
+          "tone",
+          "quote"
+        ],
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "said",
+              "event",
+              "sense"
+            ]
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "good",
+              "bad",
+              "plain"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "me": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card",
+          "kind",
+          "text",
+          "with",
+          "quote"
+        ],
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "doing",
+              "feeling",
+              "care",
+              "want",
+              "decide",
+              "held",
+              "habit",
+              "selfsay",
+              "said",
+              "toward"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "with": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

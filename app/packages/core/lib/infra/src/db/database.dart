@@ -43,7 +43,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 26;
+  static const currentSchemaVersion = 27;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -312,6 +312,23 @@ class AppDb extends _$AppDb {
       await m.createIndex(schema.cardFixesCard);
       await m.createIndex(schema.cardFixesPerson);
       await m.createTable(schema.heardForms);
+    },
+    from26To27: (m, schema) async {
+      // 2026-12-27 他们之间（docs/autobiography-plan.md §7.2）：每天读一遍记下的事、每一对的来龙去脉，换掉关系证据和按对核对；分组加"互相叫什么"。
+      // 用户划掉过的证据搬成划掉的记录（同一张卡、同一对人不再写回）；任务种类沿用旧名字，旧版排着的任务指纹对不上，跑到时自己取消。
+      await m.createTable(schema.notes);
+      for (final i in [schema.notesDate, schema.notesA, schema.notesB]) {
+        await m.createIndex(i);
+      }
+      await m.createTable(schema.pairStories);
+      await m.createIndex(schema.pairStoriesA);
+      await m.createIndex(schema.pairStoriesB);
+      await m.addColumn(schema.personGroups, schema.personGroups.bond);
+      await customStatement("INSERT INTO notes (id, logical_date, card_id, about, a_person_id, b_person_id, label, text, how, quote, revoked_utc_ms, created_utc_ms) "
+          "SELECT id, logical_date, card_id, 'pair', a_person_id, b_person_id, label, label, 'event', quote, revoked_utc_ms, created_utc_ms FROM ai_relations "
+          'WHERE revoked_utc_ms IS NOT NULL AND NOT EXISTS (SELECT 1 FROM people p WHERE p.is_self = 1 AND p.id IN (a_person_id, b_person_id))');
+      await m.deleteTable('relation_beliefs');
+      await m.deleteTable('ai_relations');
     },
   );
 }

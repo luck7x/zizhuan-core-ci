@@ -1,15 +1,17 @@
 // 新人物确认（06 §6.1）：确认结果、人工状态、本卡与相关卡片投影同事务提交。
 import 'dart:convert';
 
+import 'package:characters/characters.dart';
+
 import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
 import '../domain/sounds_like.dart';
 import '../../../base/src/text/spans.dart';
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/db/store.dart';
-import '../domain/belief_votes.dart';
 import '../knowledge/archive.dart' show ensureSelfPerson, pairKeyOf;
 import '../network/person_network.dart' show canonicalPeople;
+import '../network/story_input.dart' show maxPairLabel;
 import '../pipeline/person_resolver.dart';
 import '../pipeline/person_resolution_context.dart' show validPersonResolutionSuggestion;
 import 'person_calibration.dart';
@@ -144,21 +146,26 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
     }
   }
 
-  /// 按对核对几次不一致、AI 拿不准的一对人（一端可以是"我"），用户点"是"：按最该问的说法记成用户标的关系
-  /// （docs/person-knowledge-plan.md §4.1；之后的核对、档案、图谱都以它为准）。可撤销。返回命令 ID。
-  Future<String> confirmRelation(String x, String y) => s.tx(() async {
+  /// 你自己说两个人（都不是"我"）是什么关系（docs/autobiography-plan.md §7.2 N6）：以后以它为准，来龙去脉照样更新；
+  /// [label] 空 = 去掉你标的。一对人只留一条。可撤销，返回命令 ID。
+  Future<String> setPairLabel(String x, String y, String label) => s.tx(() async {
+    final text = label.trim();
+    if (text.characters.length > maxPairLabel) throw CommandRejected('too_long');
     final canon = await canonicalPeople(s), pair = pairKeyOf(canon[x] ?? x, canon[y] ?? y);
-    String of(Row r) => pairKeyOf(canon[r['a_person_id']] ?? r['a_person_id'] as String, canon[r['b_person_id']] ?? r['b_person_id'] as String);
-    final belief = [for (final r in await s.q('SELECT * FROM relation_beliefs')) if (of(r) == pair) r].firstOrNull;
-    final proposal = belief == null ? null : readVotes(belief['votes_json'] as String).proposal;
-    if (proposal == null) throw CommandRejected('stale');
     final [a, b] = pair.split('|');
+    final live = await s.q('SELECT id FROM people WHERE id IN (?, ?) AND is_self = 0 AND archived_utc_ms IS NULL', [a, b]);
+    if (live.length != 2) throw CommandRejected('no_person');
     final log = CommandJournal(s);
-    final commandId = await log.record('confirmRelation', args: {'a': a, 'b': b, 'category': proposal.category, 'label': proposal.label});
-    await log.insertOwned('user_relations', commandId, {
-      'relation_key': s.newId(), 'a_person_id': a, 'b_person_id': b, 'kind': proposal.category, 'directed': 0,
-      'period': belief!['status'] == 'past' ? 'past' : 'current', 'label': proposal.label, 'state': 'active', 'created_utc_ms': s.now,
-    });
+    final commandId = await log.record('setPairLabel', args: {'a': a, 'b': b, 'label': text});
+    for (final r in await s.q("SELECT relation_key, a_person_id, b_person_id FROM user_relations WHERE state = 'active'")) {
+      if (pairKeyOf(canon[r['a_person_id']]!, canon[r['b_person_id']]!) == pair) await log.revoke('user_relations', r['relation_key'] as String, commandId);
+    }
+    if (text.isNotEmpty) {
+      await log.insertOwned('user_relations', commandId, {
+        'relation_key': s.newId(), 'a_person_id': a, 'b_person_id': b, 'kind': 'other', 'directed': 0,
+        'period': 'current', 'label': text, 'state': 'active', 'created_utc_ms': s.now,
+      });
+    }
     return commandId;
   });
 

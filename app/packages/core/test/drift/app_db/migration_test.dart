@@ -30,6 +30,7 @@ import 'generated/schema_v22.dart' as v22;
 import 'generated/schema_v23.dart' as v23;
 import 'generated/schema_v24.dart' as v24;
 import 'generated/schema_v25.dart' as v25;
+import 'generated/schema_v26.dart' as v26;
 
 void main() {
   setUpAll(() {
@@ -856,6 +857,37 @@ void main() {
       for (final table in ['card_fixes', 'heard_forms']) {
         expect(await db.customSelect('SELECT * FROM $table').get(), isEmpty, reason: table);
       }
+    } finally { await db.close(); }
+  });
+
+  test('v26 升级 v27：建出每天读一遍和来龙去脉的表，用户划掉过的证据搬成划掉的记录（和"我"的不搬），旧的关系表删掉；分组加互相叫什么；旧任务留着', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(26);
+    final old = v26.DatabaseAtV26(schema.newConnection());
+    for (final sql in [
+      "INSERT INTO cards (id, content, revision, input_utc_ms, input_tz, input_offset_min, day_boundary_min, record_date, created_utc_ms, updated_utc_ms) "
+          "VALUES ('c1','程野来了。',1,1,'Asia/Shanghai',480,240,'2026-12-20',1,1)",
+      "INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('me','我',0,1,1), ('pa','程野',1,0,1), ('pb','周航',2,0,1)",
+      "INSERT INTO ai_relations (id, logical_date, card_id, a_person_id, b_person_id, type, label, polarity, directed, quote, revoked_utc_ms, created_utc_ms) VALUES "
+          "('e1','2026-12-20','c1','pa','pb','interaction','借钱','negative',1,'程野来了',7,5), ('e2','2026-12-20','c1','pa','pb','interaction','吵架','negative',0,'程野来了',NULL,5), "
+          "('e3','2026-12-20','c1','me','pa','interaction','见面','positive',0,'程野来了',7,5)",
+      "INSERT INTO relation_beliefs (pair_key, a_person_id, b_person_id, label, category, basis, status, confidence, supported_json, rejected_json, summary, "
+          "source_hash, generated_utc_ms, model, prompt_version) VALUES ('pa|pb','pa','pb','朋友','friend','stated','current','medium','[]','[]','','h',1,'m','v')",
+      "INSERT INTO relation_days (logical_date, done_hash, done_utc_ms) VALUES ('2026-12-20','h',1)",
+      "INSERT INTO person_groups (id, name, position, created_utc_ms) VALUES ('g1','书店',0,1)",
+      "INSERT INTO processing_jobs (id, kind, subject_id, idempotency_key, state, created_utc_ms) VALUES ('j1','day_relations','2026-12-20','k','queued',1)",
+    ]) {
+      await old.customStatement(sql);
+    }
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 27);
+      Future<List<Map<String, Object?>>> all(String sql) async => [for (final r in await db.customSelect(sql).get()) r.data];
+      expect(await all('SELECT id, card_id, about, a_person_id, b_person_id, label, text, how, quote, revoked_utc_ms FROM notes'),
+          [{'id': 'e1', 'card_id': 'c1', 'about': 'pair', 'a_person_id': 'pa', 'b_person_id': 'pb', 'label': '借钱', 'text': '借钱', 'how': 'event', 'quote': '程野来了', 'revoked_utc_ms': 7}]);
+      expect([await all('SELECT * FROM pair_stories'), await all('SELECT name, bond FROM person_groups'), await all('SELECT logical_date FROM relation_days'), await all('SELECT id FROM processing_jobs')],
+          [isEmpty, [{'name': '书店', 'bond': ''}], [{'logical_date': '2026-12-20'}], [{'id': 'j1'}]]);
+      expect(await all("SELECT name FROM sqlite_master WHERE name LIKE 'ai_relations%' OR name LIKE 'relation_beliefs%'"), isEmpty);
     } finally { await db.close(); }
   });
 }

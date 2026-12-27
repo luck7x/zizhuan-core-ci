@@ -23,8 +23,8 @@ import 'package:zizhuan_core/infra/src/ai/envelope.dart' show ProviderErrorKind;
 import 'package:zizhuan_core/people/src/domain/pronouns.dart';
 import 'package:zizhuan_core/people/src/knowledge/upgrade.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
-import 'package:zizhuan_core/people/src/network/relations_input.dart';
-import 'package:zizhuan_core/people/src/network/relations_jobs.dart';
+import 'package:zizhuan_core/people/src/network/notes_input.dart';
+import 'package:zizhuan_core/people/src/network/notes_jobs.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
 import 'package:zizhuan_core/people/src/proof/card_fixes.dart';
@@ -171,9 +171,9 @@ void main() {
       final c2 = await card('下午表姐小禾来看我，他说橘子是外婆家种的。', {'小禾': null}, minute: 2);
       final day = await date(c1);
       await markPronounDayDirty(s, day);
-      await markRelationDayDirty(s, day);
+      await markNoteDayDirty(s, day);
       expect(await pronounsPending(s, day), isTrue);
-      await enqueueDayRelations(s);
+      await enqueueDayNotes(s);
       expect(await s.q("SELECT 1 FROM processing_jobs WHERE kind='day_relations'"), isEmpty); // 先等"他 / 她"
       final fake = FakeTaskModel()
         ..replies.add(reply({
@@ -203,9 +203,9 @@ void main() {
       expect(notes[c1]!.single, (at: 20, written: '他', name: '林晓', personId: 'pa', mismatch: false, note: ''));
       expect(notes[c2]!.single.name, '小禾');
       expect((await annotatedCardTexts(s, {c1: '早上和林晓、苏雨去图书馆，林晓在旁边笑，他说你俩别吵了。'}))[c1], contains('他〔林晓〕说'));
-      // 关系证据的输入带标注；有标注的卡进指纹
-      final rel = (await readRelationsInput(s, day))!;
-      expect(rel.cards.single.text, contains('他〔林晓〕'));
+      // 每天读一遍的输入带标注；有标注的卡进指纹
+      final rel = (await readNotesInput(s, day))!;
+      expect(rel.cards.first.text, contains('他〔林晓〕'));
       // 确认面板：待确认的新人物在这张卡里的线索
       await s.x("INSERT INTO pending_confirmations (id, kind, dedupe_key, card_id, card_revision, generation, payload_json, state, created_utc_ms) "
           "VALUES ('q1','new_person','person:x',?,1,1,?,'open',1)", [c2, jsonEncode({'alias': '小禾'})]);

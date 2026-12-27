@@ -1,19 +1,19 @@
 // 人物知识层上线后的一次性补做（docs/person-knowledge-plan.md §2、§3）：旧版逐卡识别留下的卡重新认一遍（带人物档案、先分类再判断）；
-// 所有有人的日期按新的关系证据重抽（提示词版本进了指纹，标改动即可，排任务仍等那一天认完人）。做过就记下，不再重复。
+// 所有有字的日子重读一遍（提示词版本进了指纹，标改动即可，排任务仍等那一天认完人）。做过就记下，不再重复。
 import '../../../infra/src/db/settings_kv.dart';
 import '../../../infra/src/db/store.dart';
-import '../network/relations_jobs.dart' show catchUpRelationDays;
+import '../network/notes_jobs.dart' show catchUpNoteDays;
 import '../projection/card_people_source.dart' show requestAllPeople, requestLegacyPeople;
 import '../proof/respell.dart' show nameProofSinceSetting;
 import '../pipeline/person_info_runner.dart' show resetPersonInfoSeenWithoutDefaults;
 import '../pronouns/pronoun_jobs.dart' show catchUpPronounDays;
 
-const knowledgeLayerSetting = 'knowledge_layer', personViewsSetting = 'person_views';
+const knowledgeLayerSetting = 'knowledge_layer', personViewsSetting = 'person_views', betweenPeopleSetting = 'between_people';
 
 Future<void> upgradeKnowledgeLayer(Store s) => s.tx(() async {
       if (await readSetting(s, knowledgeLayerSetting) == '1') return;
       await requestLegacyPeople(s);
-      await catchUpRelationDays(s);
+      await catchUpNoteDays(s);
       await writeSetting(s, knowledgeLayerSetting, '1');
     });
 
@@ -31,4 +31,11 @@ Future<void> upgradeNameProof(Store s) => s.tx(() async {
       if (await readSetting(s, nameProofSinceSetting) != null) return;
       await writeSetting(s, nameProofSinceSetting, '${s.now}');
       await requestAllPeople(s);
+    });
+
+/// 0.8.0 他们之间（docs/autobiography-plan.md §7.2 N7）：有字的日子全部重读一遍。
+Future<void> upgradeBetweenPeople(Store s) => s.tx(() async {
+      if (await readSetting(s, betweenPeopleSetting) == '1') return;
+      await catchUpNoteDays(s);
+      await writeSetting(s, betweenPeopleSetting, '1');
     });

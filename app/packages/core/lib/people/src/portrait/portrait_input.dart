@@ -32,8 +32,6 @@ String _wallText(String tz, int utcMs) {
   return '${w.year}-${two(w.month)}-${two(w.day)} ${two(w.hour)}:${two(w.minute)}';
 }
 
-const _statuses = {'current': '现在', 'past': '以前', 'unknown': '不确定现在'}, _levels = {'high': '高', 'medium': '中', 'low': '低'};
-
 String _relationName(String kind, bool personIsA, bool directed) => switch (kind) {
       'family' => '家人',
       'partner' => '伴侣',
@@ -108,30 +106,25 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
     return r['period'] == 'past' ? '以前的$n' : n;
   }
 
-  final userBetween = <String, List<String>>{};
-  final toMe = <String>[];
-  for (final r in userRel) {
-    final other = canon[mine.contains(r['a_person_id']) ? r['b_person_id'] : r['a_person_id']] ?? '';
-    if (selfIds.contains(other)) {
-      toMe.add(relText(r));
-    } else if (net.names.containsKey(other)) {
-      userBetween.putIfAbsent(other, () => []).add(relText(r));
-    }
-  }
-  String belief(NetworkEdge e) {
-    final cards = [for (final c in e.cards) ?keyOf[c]];
-    return '核对后：${e.label}（${_statuses[e.status]}，把握${_levels[e.confidence]}${cards.isEmpty ? '' : '，见 ${cards.join('、')}'}）'
-        '${e.summary.isEmpty ? '' : '：${e.summary}'}';
+  final toMe = [
+    for (final r in userRel)
+      if (selfIds.contains(canon[mine.contains(r['a_person_id']) ? r['b_person_id'] : r['a_person_id']])) relText(r),
+  ];
+  String told(PairLink l) {
+    final cards = [for (final c in l.cards) ?keyOf[c]];
+    return '日记里看出来的：${l.told}${l.now.isEmpty ? '' : '，现在${l.now}'}${cards.isEmpty ? '' : '（见 ${cards.join('、')}）'}：${l.story}';
   }
 
-  if (net.toMe[personId] case final e? when e.category != 'none') body.add('\n日记里看到的你和 $name 的关系（${belief(e)}）');
   body.add('\n$name 和其他人的关系（来自关系网）：');
-  final neighbors = {...m.neighbors, ...userBetween.keys}.toList()..sort((x, y) => net.names[x]!.compareTo(net.names[y]!));
+  final neighbors = m.neighbors.toList()..sort((x, y) => net.names[x]!.compareTo(net.names[y]!));
   for (final q in neighbors) {
     final k = pairOf(personId, q), co = net.cooccur[k]?.length ?? 0, both = net.together[k] ?? 0;
+    final l = net.between(personId, q);
     final parts = [
-      if (userBetween[q] case final u?) '你标的：${u.join('、')}',
-      if (net.between(personId, q) case final e?) belief(e) else '没有核对过的关系',
+      if (l != null && l.mine.isNotEmpty) '你标的：${l.mine}',
+      if (l != null && l.told.isNotEmpty) told(l),
+      if (l != null && l.circle.isNotEmpty) '同在圈子「${l.circle}」（${l.bond}）',
+      if (l == null || l.line == PairLine.faint) '看不出是什么关系',
       '同卡 $co 次${both > 0 ? '（两人都在场 $both 次）' : ''}',
     ];
     body.add('- 与 ${net.names[q]}：${parts.join('；')}');

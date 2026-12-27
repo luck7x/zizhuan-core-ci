@@ -1,6 +1,5 @@
 {
  "01 写卡 A 并认人（新人物待确认）": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -35,6 +34,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:8de4f3dba16ed546",
   "people": "0:e3b0c44298fc1c14",
   "person_aliases": "0:e3b0c44298fc1c14",
@@ -55,7 +56,6 @@
   "pronoun_days": "1:9b61767b9c84fc15",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "1:c47a7917da279bc5",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "1:5cf1fa2a1c68348e",
@@ -63,7 +63,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "02 确认小张为新人物": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -98,6 +97,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -118,7 +119,6 @@
   "pronoun_days": "1:9b61767b9c84fc15",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "1:c47a7917da279bc5",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "2:1a5b60cff86a64e2",
@@ -126,7 +126,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "03 写卡 B 并认人（已知别名自动关联）": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -161,6 +160,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -181,7 +182,6 @@
   "pronoun_days": "1:9c25056c2800a065",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "1:3829a050e901baf1",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:f118702bae6136ac",
@@ -189,7 +189,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "04 改 A 的正文并重新认人": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -224,6 +223,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -244,7 +245,6 @@
   "pronoun_days": "1:5aa670d2ddefb868",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "1:26995ea9e9a7a00d",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -252,7 +252,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "05 改 B 的输入时间（跨到前一天）并重新认人": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -287,6 +286,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -307,7 +308,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:228877403a8634c2",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -315,7 +315,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "06 把 A 里的小张改成\"只是提到\"": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -350,6 +349,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -370,7 +371,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:228877403a8634c2",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -378,7 +378,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "07 撤销这次修改": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "0:e3b0c44298fc1c14",
@@ -413,6 +412,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -433,7 +434,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:228877403a8634c2",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -441,7 +441,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "08 建大事，跟 AI 说把 A、B 挂上": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -476,6 +475,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -496,7 +497,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:228877403a8634c2",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -504,7 +504,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "09 撤销挂上": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -539,6 +538,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -559,7 +560,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:228877403a8634c2",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -567,7 +567,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "10 整理 11/14 这一天": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -602,6 +601,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -622,7 +623,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:228877403a8634c2",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -630,7 +630,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "11 删除 B": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -665,6 +664,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -685,7 +686,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:aa882557e5a3c17a",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "2:cff20363decae6fa",
@@ -693,7 +693,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "12 恢复 B": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -728,6 +727,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -748,7 +749,6 @@
   "pronoun_days": "2:546c837423bfb634",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:1c1fa9eeaab0fe31",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -756,7 +756,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "13 重新认人 A": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -791,6 +790,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -811,7 +812,6 @@
   "pronoun_days": "2:5e74879b304c21a4",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:989c9c5d0423a7cd",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "3:ef9d787afb2c6c47",
@@ -819,7 +819,6 @@
   "user_relations": "0:e3b0c44298fc1c14"
  },
  "14 再删 B 并彻底删除": {
-  "ai_relations": "0:e3b0c44298fc1c14",
   "api_calls": "0:e3b0c44298fc1c14",
   "avatars": "0:e3b0c44298fc1c14",
   "big_events": "1:2560680c13b336de",
@@ -854,6 +853,8 @@
   "image_captions": "0:e3b0c44298fc1c14",
   "images": "0:e3b0c44298fc1c14",
   "merge_log": "0:e3b0c44298fc1c14",
+  "notes": "0:e3b0c44298fc1c14",
+  "pair_stories": "0:e3b0c44298fc1c14",
   "pending_confirmations": "1:7eb06a548582046e",
   "people": "1:48fafb62da23f3ae",
   "person_aliases": "1:1278477bc0313f7b",
@@ -874,7 +875,6 @@
   "pronoun_days": "2:5e74879b304c21a4",
   "quota_reservations": "0:e3b0c44298fc1c14",
   "rejection_rules": "0:e3b0c44298fc1c14",
-  "relation_beliefs": "0:e3b0c44298fc1c14",
   "relation_days": "2:1edbc616699d4bb0",
   "search_dirty": "0:e3b0c44298fc1c14",
   "search_index": "2:cff20363decae6fa",

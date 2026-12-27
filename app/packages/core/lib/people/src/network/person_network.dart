@@ -1,29 +1,36 @@
-// 人与人之间的关系网（2026-12-14；v23 起边是按对核对后的结论，docs/person-knowledge-plan.md §4）：核对后的关系（relation_beliefs，
-// 几次核对全部一致、分类不是 none、把握不是 low 的）+ 同一张卡里出现（card_people），全部归到合并后的人；每人的网络指标在本地算，不调用模型。
-// 几次核对不一致、又还没被用户标过的一对人放进 [PersonNetwork.questions]，交给用户确认（v24）。
-// "我"（is_self）不进这张网：和"我"的核对结论单独放在 [PersonNetwork.toMe]；用户自己建的关系（user_relations）另有读取。
+// 人与人之间的关系网（2026-12-14；v27 起见 docs/autobiography-plan.md §7.2 N4）。一对人只有一个说法 [PairLink]：你标的（user_relations）→
+// 日记里写出来的（pair_stories.label）→ 圈子的 bond → 两人都在场 [oftenTogether] 次以上写"常一起"；四样都带着，全部归到合并后的人。
+// "我"（is_self）不进这张网。每人的网络指标在本地算，不调用模型。
 // 指标依据见 docs/person-network-plan.md §3：只是一起被提到的不算相连（实验里"妈妈和小张同卡被提到"算出了假桥），
-// 有核对后的关系、或两人都在场的同卡才算相连。
+// 说得出关系、或两人都在场的同卡才算相连。
 import 'dart:convert';
 import 'dart:math' as math;
 
 import '../../../infra/src/db/store.dart';
-import '../domain/belief_votes.dart';
-import '../knowledge/archive.dart' show pairKeyOf;
+import '../knowledge/archive.dart' show UserPairRelation, UserPairText, pairKeyOf, userRelationName;
 import '../read/current_people.dart';
+import 'circles.dart';
 
-/// 核对后的一对人的关系（relation_beliefs 一行）。
-class NetworkEdge {
-  const NetworkEdge({required this.id, required this.a, required this.b, required this.label, required this.category, required this.basis,
-      required this.status, required this.confidence, required this.summary, required this.userConflict, required this.evidence, required this.cards,
-      this.settled = true, this.proposal});
-  final String id; // pair_key（"不对"按它划掉）
-  final String a, b; // 合并后的人物 id（和"我"的一条里有一端是"我"）
-  final String label, category, basis, status, confidence, summary, userConflict;
-  final List<String> evidence; // 支持它的证据（ai_relations.id，没被划掉、卡片还在的）
-  final List<String> cards; // 这些证据所在的卡片（去重，按时间）
-  final bool settled; // 几次核对全部一致（v24 之前只核对过一次的也算）
-  final ({String category, String label})? proposal; // 没定时最该问用户的说法
+/// 两人都在场的卡片到这么多张，才画"常一起"的淡线。
+const oftenTogether = 3;
+
+/// 线的画法：说得出来的实线；看得出来、没人明说的虚线；只是常一起的淡线。
+enum PairLine { solid, dashed, faint }
+
+/// 一对人之间现在的说法（[a] < [b]，合并后的人物 id）。
+class PairLink {
+  const PairLink({required this.a, required this.b, required this.label, required this.line, this.mine = '', this.bond = '', this.circle = '',
+      this.told = '', this.how = '', this.now = '', this.tone = 'plain', this.story = '', this.cards = const [], this.last, this.together = 0});
+  final String a, b, label; // label：写在线上的字
+  final PairLine line;
+  final String mine; // 你标的（"老王 是 小张 的老师"），没标为空
+  final String bond, circle; // 同在哪个圈子、那里的人互相叫什么
+  final String told, how, now, tone, story; // 日记里写出来的：叫什么、怎么看出来的（said / event / sense）、现在怎么样、好坏（good / mixed / bad / plain）、来龙去脉
+  final List<String> cards; // 依据的卡片（去重，按时间）
+  final String? last; // 最近一件事的日期
+  final int together; // 两人都在场的卡片数
+  String get id => '$a|$b';
+  String other(String id) => id == a ? b : a;
 }
 
 class PersonMetrics {
@@ -40,18 +47,18 @@ class PersonMetrics {
 }
 
 class PersonNetwork {
-  PersonNetwork._(this.names, this.edges, this.toMe, this.questions, this.cooccur, this.together, this.adj, this._metrics);
+  PersonNetwork._(this.names, this.links, this.circles, this.cooccur, this.together, this.adj, this._metrics);
   final Map<String, String> names; // 合并后的人物 id → 显示名（不含"我"）
-  final List<NetworkEdge> edges; // 人与人之间的（不含"我"）
-  final Map<String, NetworkEdge> toMe; // 人物 id → 和"我"的核对结论（定了的；分类为 none 的也在，可能带着与用户资料不一致的提示）
-  final List<NetworkEdge> questions; // 几次核对不一致、用户还没标过的一对人（含和"我"的），按 [NetworkEdge.proposal] 问用户
+  final List<PairLink> links; // 每一对说得出关系（或常一起）的人
+  final List<Circle> circles;
   final Map<(String, String), List<String>> cooccur; // 一对人（id 按序）→ 同时出现的卡片 id
   final Map<(String, String), int> together; // 一对人 → 两人都在场的卡片数
   final Map<String, Set<String>> adj;
   final Map<String, PersonMetrics> _metrics;
   PersonMetrics? metrics(String personId) => _metrics[personId];
-  List<NetworkEdge> edgesOf(String personId) => [for (final e in edges) if (e.a == personId || e.b == personId) e];
-  NetworkEdge? between(String x, String y) => edges.where((e) => (e.a == x && e.b == y) || (e.a == y && e.b == x)).firstOrNull;
+  late final _byId = {for (final l in links) l.id: l};
+  List<PairLink> linksOf(String personId) => [for (final l in links) if (l.a == personId || l.b == personId) l];
+  PairLink? between(String x, String y) => _byId[pairKeyOf(x, y)];
 }
 
 (String, String) pairOf(String x, String y) => x.compareTo(y) < 0 ? (x, y) : (y, x);
@@ -79,6 +86,7 @@ Future<PersonNetwork> readNetwork(Store s, {required String today}) async {
   for (final r in await s.q('SELECT id, display_name FROM people WHERE merged_into IS NULL AND is_self = 0')) {
     names[r['id'] as String] = r['display_name'] as String;
   }
+  final circles = await readCircles(s);
   // 每张卡里的人（合并后）：在场优先于被提到
   final byCard = <String, Map<String, String>>{}, dateOf = <String, String>{};
   for (final r in await s.q('SELECT m.card_id, m.person_id, m.role, c.record_date FROM $currentPeopleSql WHERE m.person_id IS NOT NULL')) {
@@ -99,44 +107,15 @@ Future<PersonNetwork> readNetwork(Store s, {required String today}) async {
       }
     }
   }
-  // 核对后的结论：支持的证据只算没被划掉、卡片还在的
-  final cardOf = {
-    for (final r in await s.q('SELECT r.id, r.card_id FROM ai_relations r JOIN cards c ON c.id = r.card_id AND c.deleted_utc_ms IS NULL '
-        'WHERE r.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, r.rowid'))
-      r['id'] as String: r['card_id'] as String,
-  };
-  final self = (await s.q('SELECT id FROM people WHERE is_self = 1')).firstOrNull?['id'] as String?;
-  final userPairs = {
-    for (final r in await s.q("SELECT a_person_id, b_person_id FROM user_relations WHERE state = 'active'"))
-      pairKeyOf(canon[r['a_person_id']] ?? r['a_person_id'] as String, canon[r['b_person_id']] ?? r['b_person_id'] as String),
-  };
-  final edges = <NetworkEdge>[], toMe = <String, NetworkEdge>{}, questions = <NetworkEdge>[];
-  for (final r in await s.q('SELECT * FROM relation_beliefs ORDER BY pair_key')) {
-    final a = canon[r['a_person_id'] as String] ?? r['a_person_id'] as String, b = canon[r['b_person_id'] as String] ?? r['b_person_id'] as String;
-    final me = a == self || b == self, other = a == self ? b : a;
-    if (a == b || !(me ? names.containsKey(other) : names.containsKey(a) && names.containsKey(b))) continue;
-    final evidence = [for (final id in (jsonDecode(r['supported_json'] as String) as List).cast<String>()) if (cardOf.containsKey(id)) id];
-    final votes = readVotes(r['votes_json'] as String);
-    final e = NetworkEdge(id: r['pair_key'] as String, a: a, b: b, label: r['label'] as String, category: r['category'] as String,
-        basis: r['basis'] as String, status: r['status'] as String, confidence: r['confidence'] as String, summary: r['summary'] as String,
-        userConflict: r['user_conflict'] as String, evidence: evidence, cards: {for (final id in evidence) cardOf[id]!}.toList(),
-        settled: votes.settled, proposal: votes.proposal);
-    if (!e.settled) {
-      if (e.proposal != null && !userPairs.contains(pairKeyOf(a, b))) questions.add(e);
-    } else if (me) {
-      toMe[other] = e;
-    } else if (e.category != 'none' && e.confidence != 'low') {
-      edges.add(e);
-    }
-  }
+  final links = await _readLinks(s, canon, names, circles, together);
   final adj = <String, Set<String>>{};
   void link(String x, String y) {
     adj.putIfAbsent(x, () => {}).add(y);
     adj.putIfAbsent(y, () => {}).add(x);
   }
 
-  for (final e in edges) {
-    link(e.a, e.b);
+  for (final l in links) {
+    link(l.a, l.b);
   }
   for (final (x, y) in together.keys) {
     link(x, y);
@@ -169,5 +148,83 @@ Future<PersonNetwork> readNetwork(Store s, {required String today}) async {
     metrics[id] = PersonMetrics(neighbors: nb, bridges: pairs - linked, clustering: pairs == 0 ? null : linked / pairs,
         tie: tie[id] ?? 0, tieRank: rank[id] ?? names.length, cards: cards[id] ?? 0, together: withMe[id] ?? 0, first: first[id], last: last[id]);
   }
-  return PersonNetwork._(names, edges, toMe, questions, cooccur, together, adj, metrics);
+  return PersonNetwork._(names, links, circles, cooccur, together, adj, metrics);
+}
+
+/// 每一对人的说法（次序见文件头）。
+Future<List<PairLink>> _readLinks(Store s, Map<String, String> canon, Map<String, String> names, List<Circle> circles, Map<(String, String), int> together) async {
+  String? pairOfRow(Row r) {
+    final a = canon[r['a_person_id']] ?? r['a_person_id'] as String, b = canon[r['b_person_id']] ?? r['b_person_id'] as String;
+    return a == b || !names.containsKey(a) || !names.containsKey(b) ? null : pairKeyOf(a, b);
+  }
+
+  final mine = <String, List<({String name, String text})>>{};
+  for (final r in await s.q("SELECT a_person_id, b_person_id, kind, directed, period, label FROM user_relations WHERE state = 'active' ORDER BY created_utc_ms")) {
+    final pair = pairOfRow(r);
+    if (pair == null) continue;
+    final UserPairRelation u = (a: canon[r['a_person_id']]!, b: canon[r['b_person_id']]!, name: userRelationName(r), directed: r['directed'] == 1);
+    (mine[pair] ??= []).add((name: u.name, text: u.directed ? u.text((id) => names[id]!) : u.name));
+  }
+  final cardOf = {
+    for (final r in await s.q("SELECT n.id, n.card_id, c.record_date FROM notes n JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL "
+        "WHERE n.about = 'pair' AND n.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, n.rowid"))
+      r['id'] as String: (card: r['card_id'] as String, date: r['record_date'] as String),
+  };
+  final told = {
+    for (final r in await s.q("SELECT * FROM pair_stories WHERE label <> ''"))
+      ?pairOfRow(r): (row: r, at: [for (final id in (jsonDecode(r['note_ids_json'] as String) as List).cast<String>()) ?cardOf[id]]),
+  };
+  final bonds = <String, Circle>{};
+  for (final c in circles.where((c) => c.bond.isNotEmpty)) {
+    final ids = [for (final id in c.members) if (names.containsKey(id)) id];
+    for (var i = 0; i < ids.length; i++) {
+      for (var j = i + 1; j < ids.length; j++) {
+        bonds.putIfAbsent(pairKeyOf(ids[i], ids[j]), () => c);
+      }
+    }
+  }
+  final often = {for (final MapEntry(:key, :value) in together.entries) if (value >= oftenTogether) pairKeyOf(key.$1, key.$2)};
+  return [
+    for (final pair in ({...mine.keys, ...told.keys, ...bonds.keys, ...often}.toList()..sort()))
+      () {
+        final [a, b] = pair.split('|');
+        final u = mine[pair], t = told[pair], c = bonds[pair], row = t?.row;
+        final dates = [...?t?.at.map((x) => x.date)]..sort();
+        return PairLink(
+          a: a,
+          b: b,
+          label: u != null ? {for (final x in u) x.name}.join('、') : row?['label'] as String? ?? c?.bond ?? '常一起',
+          line: u == null && row != null && row['how'] == 'sense'
+              ? PairLine.dashed
+              : u == null && row == null && c == null
+                  ? PairLine.faint
+                  : PairLine.solid,
+          mine: u == null ? '' : {for (final x in u) x.text}.join('、'),
+          bond: c?.bond ?? '',
+          circle: c?.name ?? '',
+          told: row?['label'] as String? ?? '',
+          how: row?['how'] as String? ?? '',
+          now: row?['now'] as String? ?? '',
+          tone: row?['tone'] as String? ?? 'plain',
+          story: row?['story'] as String? ?? '',
+          cards: {...?t?.at.map((x) => x.card)}.toList(),
+          last: dates.lastOrNull,
+          together: together[pairOf(a, b)] ?? 0,
+        );
+      }(),
+  ];
+}
+
+/// 一对人之间记下的每一件事（按时间，点一条线时给用户看原话）。
+typedef PairNote = ({String id, String cardId, String date, String text, String quote});
+
+Future<List<PairNote>> readPairNotes(Store s, String x, String y) async {
+  final canon = await canonicalPeople(s), pair = pairKeyOf(x, y);
+  return [
+    for (final r in await s.q("SELECT n.id, n.card_id, n.a_person_id, n.b_person_id, n.text, n.quote, c.record_date FROM notes n "
+        "JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL WHERE n.about = 'pair' AND n.revoked_utc_ms IS NULL "
+        'ORDER BY c.record_date, c.input_utc_ms, n.rowid'))
+      if (pairKeyOf(canon[r['a_person_id']] ?? r['a_person_id'] as String, canon[r['b_person_id']] ?? r['b_person_id'] as String) == pair)
+        (id: r['id'] as String, cardId: r['card_id'] as String, date: r['record_date'] as String, text: r['text'] as String, quote: r['quote'] as String),
+  ];
 }
