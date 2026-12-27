@@ -1,6 +1,7 @@
 // 每天读一遍的输出校验（docs/autobiography-plan.md §7.2 N1）：结构不对（不是 {between: [...], me: [...]}）要返修；单条不合格直接丢掉——
 // 两端不是档案里的人、有一端是"我"、两端相同、枚举不对、原文对不上。中转不执行 strict，card 漏了或写错时用原文在当天的卡里找，唯一对上才算。
-// 两端都要在这张卡里有着落（代码能判定的就不交给模型）：这张卡认出了 TA，或原文（含"他 / 她"的标注）里有 TA 的名字或别名；没有的丢掉。
+// 两端都要有着落（代码能判定的就不交给模型）：卡片认出了 TA，或原文（含"他 / 她"的标注）里有 TA 的名字或别名。至少一端在这张卡里；
+// 另一端可以在这一天别的卡里（"晚上他俩吵起来了"，是谁写在下午那张）。没有着落的丢掉。
 import '../domain/model_refs.dart';
 import '../domain/pronouns.dart' show stripPronounNotes;
 import '../knowledge/archive.dart';
@@ -41,6 +42,8 @@ String _str(Object? x) => x is String ? x.trim() : '';
     return [p.name, ...p.aliases].any((n) => n.isNotEmpty && c.text.contains(n));
   }
 
+  bool today(String id) => input.cards.any((c) => present(id, c));
+
   /// 这条说的是哪张卡：原话要在那张卡里一字不差；对不上返回 null。
   NotesCard? cardOf(Map<Object?, Object?> e, String quote) {
     final q = _bare(quote);
@@ -61,8 +64,8 @@ String _str(Object? x) => x is String ? x.trim() : '';
       dropped.add('${e['card']} 的原文片段对不上');
     } else if (a == null || b == null || a == b) {
       dropped.add('${c.key} 的两端不对 ${e['a']}-${e['b']}');
-    } else if (!present(a, c) || !present(b, c)) {
-      dropped.add('${c.key} 的一端在这张卡里没有着落 ${e['a']}-${e['b']}');
+    } else if (!(present(a, c) && today(b) || present(b, c) && today(a))) {
+      dropped.add('${c.key} 的一端没有着落 ${e['a']}-${e['b']}');
     } else if (text.isEmpty || !_how.contains(e['basis']) || !_tones.contains(e['tone'])) {
       dropped.add('${c.key} 的内容或枚举不对');
     } else if (seen.add('${c.id}|${pairKeyOf(a, b)}|$text')) {

@@ -225,7 +225,7 @@ void main() {
       expect((await s.q("SELECT state FROM processing_jobs WHERE id='old'")).single['state'], 'cancelled');
     });
 
-    test('校验：编号写成"P1 小张"也认；card 漏了或写错时用原文唯一对上；两端不是档案里的人、有"我"、没有着落、两端相同、原文对不上、枚举不对的丢掉；"我"的最多 6 条', () async {
+    test('校验：编号写成"P1 小张"也认；card 漏了或写错时用原文唯一对上；两端不是档案里的人、有"我"、当天没有着落、两端相同、原文对不上、枚举不对的丢掉；"我"的最多 6 条', () async {
       final c1 = await card('小张和老王一起打球，妈妈打电话来。', {'pa': p, 'pb': p});
       final c2 = await card('晚上和小李吃饭。', {'pd': p}, minute: 5);
       final input = (await readNotesInput(s, await date(c1)))!, archive = await readArchive(s, include: input.people);
@@ -239,7 +239,9 @@ void main() {
           bt('c1', 'P1', 'P1', '自己', '一起打球'),
           bt('c1', 'P1', 'P2', '去爬山了', '去爬山'),
           bt('c1', 'P1', 'P2', '猜的', '一起打球', basis: 'guess'),
-          bt('c1', 'P4', 'P1', '小李不在这张卡里', '一起打球'),
+          bt('c1', 'P5', 'P1', '张同学今天没出现', '一起打球'),
+          bt('c2', 'P3', 'P1', '两端都在别的卡里', '和小李吃饭'),
+          bt('c2', 'P4', 'P1', '小李说了小张的事', '和小李吃饭'), // 小张在当天另一张卡里
           'x',
         ],
         'me': [
@@ -250,7 +252,7 @@ void main() {
       }, input, archive);
       expect(r.structural, isEmpty);
       expect([for (final l in r.notes.where((l) => l.about == 'pair')) '${l.cardId == c1 ? 'c1' : '?'}|${l.a}-${l.b}|${l.label}|${l.text}'],
-          ['c1|pa-pb||小张和老王打球', 'c1|pc-pa||妈妈给小张打电话']);
+          ['c1|pa-pb||小张和老王打球', 'c1|pc-pa||妈妈给小张打电话', '?|pd-pa||小李说了小张的事']);
       final me = [for (final l in r.notes.where((l) => l.about == 'me')) l];
       expect([me.length, me.first.cardId, me.first.people], [maxMeNotes, c2, ['pd']]);
       expect(checkNotes({'between': []}, input, archive).structural, isNotEmpty);
