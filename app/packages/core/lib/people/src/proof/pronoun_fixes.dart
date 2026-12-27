@@ -1,6 +1,7 @@
 // 写错的"他 / 她"（docs/autobiography-plan.md §7.1 A6）：指的人填了性别、和写的字对不上，就改这个字。长度不变，人物和位置都不受影响，
 // 只是一起跟到新版本。旧卡片只提议；用户改回去过的那一处不再改。在"他 / 她"的发布事务里执行。
 import '../../../infra/src/db/store.dart';
+import '../domain/model_refs.dart' show withoutRefs;
 import '../domain/pronouns.dart';
 import '../knowledge/archive.dart';
 import '../projection/card_people_rebuild.dart';
@@ -34,7 +35,7 @@ Future<(int, List<PronounRef>)> proofPronouns(Store s, ProofText proofText, Pers
   }
   for (final r in wrong) {
     await insertCardFix(s, cardId: cardId, revision: now, at: (r.at, r.at + 1), heard: r.written, written: _other(r.written), kind: 'pronoun',
-        personId: r.personId!, sure: 'certain', reason: r.note, state: old ? 'proposed' : 'applied');
+        personId: r.personId!, sure: 'certain', reason: withoutRefs(r.note), state: old ? 'proposed' : 'applied');
   }
   return (now, old ? refs : [for (final r in refs) wrong.contains(r) ? (at: r.at, written: _other(r.written), personId: r.personId, name: r.name, note: r.note) : r]);
 }

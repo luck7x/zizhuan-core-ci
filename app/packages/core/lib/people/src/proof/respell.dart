@@ -50,6 +50,7 @@ Future<Respelled> respellCard(Store s, ProofText proofText, {required String car
 /// 认完一张卡：该改的名字改进正文，拿不准的、旧卡片里的只记下来等用户点。[raw] 是这次认人的条目。
 Future<Respelled> proofNames(Store s, ProofText proofText, PersonArchive archive,
     {required String cardId, required int revision, required String text, required List<Map> raw}) async {
+  raw = withSurnames(archive, text, raw);
   await s.x("DELETE FROM card_fixes WHERE card_id=? AND kind='name' AND state IN ('asked','proposed')", [cardId]); // 上一次认人留下、还没点的：以这次为准
   final kept = await keptNames(s, cardId), found = resolveDayPeople(text, raw).people;
   final fixes = {for (final f in planNameFixes(archive, found, kept: kept, old: await proposeOnly(s, cardId))) normalizePersonText(f.heard): f};

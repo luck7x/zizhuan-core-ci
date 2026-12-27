@@ -85,11 +85,11 @@ void main() {
     final cheng = await person('程野'), he = await person('贺临川');
     const said = '陈野何凌川都来了，陈野说招牌歪了。', right = '程野贺临川都来了，程野说招牌歪了。';
     final id = await cards.writeCard(said), before = await card(id);
-    await recognize([[hear('陈野', person: 'P1', should: '程野', note: '读音像，招牌是 TA 定的'), hear('何凌川', person: 'P2', should: '贺临川', sure: 'likely')]]);
+    await recognize([[hear('陈野', person: 'P1', should: '程野', note: '读音像（P1），招牌是档案里 P1 程野定的'), hear('何凌川', person: 'P2', should: '贺临川', sure: 'likely')]]);
     final now = await card(id);
     expect([now['content'], now['revision'], now['heard'], now['heard_revision'], now['updated_utc_ms']], [right, 2, said, 1, before['updated_utc_ms']]);
     expect(await fixes(id), ['applied 0-2 陈野→程野', 'applied 2-5 何凌川→贺临川', 'applied 9-11 陈野→程野']);
-    expect((await readCardFixes(s, [id]))[id]!.first.reason, '读音像，招牌是 TA 定的');
+    expect((await readCardFixes(s, [id]))[id]!.first.reason, '读音像，招牌是档案里程野定的', reason: '编号是给模型用的，不给用户看');
     expect(await who(id), [[cheng, '程野', 'participant', 'ai', '[[0,2],[9,11]]'], [he, '贺临川', 'participant', 'ai', '[[2,5]]']]);
     expect(await s.q('SELECT person_id, heard, times FROM heard_forms ORDER BY heard'),
         [{'person_id': he, 'heard': '何凌川', 'times': 1}, {'person_id': cheng, 'heard': '陈野', 'times': 1}]);
@@ -110,15 +110,30 @@ void main() {
     await person('陈烨');
     final unsure = await cards.writeCard('晨夜来电话。'), other = await cards.writeCard('陈烨来了。'), fresh = await cards.writeCard('陈也借了把梯子。');
     final made = await cards.writeCard('大成请客。');
+    await person('苏以宁');
+    final part = await cards.writeCard('去苏宁买了个冰箱。');
     await recognize([
       [hear('晨夜', person: 'P1', should: '程野', sure: 'unsure')],
       [hear('陈烨', person: 'P1', should: '程野')],
       [hear('陈也', note: '借梯子的人')],
       [hear('大成', person: 'P1', should: '大程')],
+      [hear('苏宁', person: 'P3', should: '苏以宁')],
     ]);
-    expect([await fixes(unsure), await fixes(other), await fixes(fresh), await fixes(made)],
-        [['asked 0-2 晨夜→程野'], ['asked 0-2 陈烨→程野'], isEmpty, isEmpty], reason: '"陈也"和两个人都同音：不猜');
+    expect([await fixes(unsure), await fixes(other), await fixes(fresh), await fixes(made), await fixes(part)],
+        [['asked 0-2 晨夜→程野'], ['asked 0-2 陈烨→程野'], isEmpty, isEmpty, ['asked 1-3 苏宁→苏以宁']], reason: '"陈也"和两个人都同音：不猜');
     expect([for (final id in [unsure, other, fresh, made]) (await card(id))['revision']], [1, 1, 1, 1]);
+  });
+
+  test('叫法不是听错：不动；只标了名、漏了姓的，连姓一起改', () async {
+    final shen = await person('沈牧之'), meng = await person('孟书遥');
+    final a = await cards.writeCard('老沈毙了我两个选题。'), b = await cards.writeCard('梦书瑶打电话来，书瑶问我们租不租。');
+    await recognize([
+      [hear('老沈', person: 'P1', should: '沈牧之')],
+      [hear('书瑶', person: 'P2', should: '孟书遥')],
+    ]);
+    expect([(await card(a))['content'], await fixes(a), (await who(a)).single], ['老沈毙了我两个选题。', isEmpty, [shen, '老沈', 'participant', 'ai', '[[0,2]]']]);
+    expect((await card(b))['content'], '孟书遥打电话来，书遥问我们租不租。');
+    expect({for (final r in await who(b)) (r as List).first}, {meng});
   });
 
   test('只有一个人同音的新人物：问是不是 TA；改回去过的写法不再改也不再问，编辑以后也一样', () async {
