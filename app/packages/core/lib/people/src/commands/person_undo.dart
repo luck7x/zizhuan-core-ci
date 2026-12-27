@@ -61,5 +61,5 @@ Future<void> cleanUndonePerson(Store s, String personId, String origin) async {
 }
 
 /// AI 关系网与画像的表（v22）：从卡片派生、可重算，撤销新建人物时不挡删除，删人前先清掉。
-/// AI 的资料建议（v25 起确认新人物后很快就会有，docs/person-views-plan.md §2）同样不挡，删人时随外键一起删。
-const _derived = {'ai_relations', 'person_portraits', 'portrait_revocations', 'relation_beliefs', 'person_field_suggestions'};
+/// AI 的资料建议（v25 起确认新人物后很快就会有，docs/person-views-plan.md §2）同样不挡，删人时随外键一起删；名字校对的记录（v26）也一样。
+const _derived = {'ai_relations', 'person_portraits', 'portrait_revocations', 'relation_beliefs', 'person_field_suggestions', 'card_fixes', 'heard_forms'};

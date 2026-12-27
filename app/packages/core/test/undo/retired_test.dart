@@ -52,8 +52,8 @@ void main() {
     await rule(ids.first, 'new_thread', 't');
     final before = await dump();
     for (final id in ids) {
-      await expectLater(UndoCommands(s).undo(id), rejected('retired'));
-      await expectLater(UndoCommands(s).undo(id, includeLater: true), rejected('retired'));
+      await expectLater(undoCommands(s).undo(id), rejected('retired'));
+      await expectLater(undoCommands(s).undo(id, includeLater: true), rejected('retired'));
     }
     expect(await dump(), before);
   });
@@ -68,7 +68,7 @@ void main() {
     final earlier = await logged('linkThread');
     await rule(earlier, 'relation', 'old', revokedBy: command);
     final rows = await retiredRows();
-    await UndoCommands(s).undo(command);
+    await undoCommands(s).undo(command);
     expect([await roleNow(), await retiredRows()], ['mentioned', rows]);
   });
 
@@ -78,7 +78,7 @@ void main() {
     await rule(seed, 'relation', 'same', revokedBy: command);
     await rule(later, 'relation', 'same');
     final rows = await retiredRows();
-    final undone = await UndoCommands(s).undo(command);
+    final undone = await undoCommands(s).undo(command);
     expect([await roleNow(), await retiredRows()], ['mentioned', rows]);
     expect(jsonDecode((await s.q('SELECT args_json FROM command_log WHERE id=?', [undone])).single['args_json'] as String), containsPair('commandIds', [command]));
   });
@@ -87,8 +87,8 @@ void main() {
     final first = await logged('seed'), second = await logged('resetOverrides'), third = await logged('seedLater');
     await rule(first, 'not_a_person', '小郝', revokedBy: second);
     await rule(third, 'not_a_person', '小郝');
-    await expectLater(UndoCommands(s).undo(second), rejected('later_changes'));
-    await UndoCommands(s).undo(second, includeLater: true);
+    await expectLater(undoCommands(s).undo(second), rejected('later_changes'));
+    await undoCommands(s).undo(second, includeLater: true);
     expect(await s.q("SELECT origin_command_id FROM rejection_rules WHERE kind='not_a_person' AND revoked_utc_ms IS NULL"), [{'origin_command_id': first}]);
     expect(await s.q('SELECT 1 FROM card_people WHERE card_id=?', [card]), isEmpty, reason: '规则恢复后按当前来源重建');
   });

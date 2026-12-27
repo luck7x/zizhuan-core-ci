@@ -30,7 +30,7 @@ void main() {
     s = assembledStore(db, clock, newId: sequentialIds('n'));
     cards = cardCommands(s);
     people = peopleCommands(s);
-    undo = UndoCommands(s);
+    undo = undoCommands(s);
   });
   tearDown(() => db.close());
 

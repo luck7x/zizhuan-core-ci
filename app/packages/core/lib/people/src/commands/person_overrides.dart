@@ -4,7 +4,9 @@ import 'dart:convert';
 
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/commands/command_log.dart';
+import '../../../infra/src/db/confirmations.dart';
 import '../../../infra/src/db/store.dart';
+import '../domain/identity.dart';
 
 const personOverrideTable = 'card_person_overrides';
 const personOverrideKinds = {'person_binding', 'mention', 'mention_add'};
@@ -45,5 +47,23 @@ Future<void> remapPersonOverrides(Store s, String cardId, TextMapping m) async {
       await s.x("UPDATE card_person_overrides SET remap_state='remapped', anchor_start=?, anchor_end=?, anchor_before=?, anchor_after=? WHERE id=?",
           [a.start, a.end, a.before, a.after, r['id']]);
     }
+  }
+}
+
+/// AI 校对换掉了名字（proof/respell.dart）：锚点按位置搬（字可以变）。[renamed]（规范化的旧写法 → 新写法，旧写法在这张卡里已经没有了）：
+/// 按写法找对象的纠正改认新写法；确认过的绑定靠待确认记录里的称呼延续（binding_continuation.dart），也跟着改。
+/// 已作废的也一起搬：撤销会把它们恢复回来。
+Future<void> movePersonOverrides(Store s, String cardId, TextMapping m, Map<String, String> renamed) async {
+  for (final r in await s.q("SELECT id, anchor_start, anchor_end, anchor_text, anchor_before, anchor_after FROM card_person_overrides "
+      "WHERE card_id=? AND anchor_start IS NOT NULL AND remap_state IN ('ok','remapped')", [cardId])) {
+    final a = m.moved(TextAnchor(r['anchor_start'] as int, r['anchor_end'] as int, r['anchor_text'] as String, r['anchor_before'] as String, r['anchor_after'] as String));
+    if (a == null) continue;
+    await s.x('UPDATE card_person_overrides SET anchor_start=?, anchor_end=?, anchor_text=?, anchor_before=?, anchor_after=? WHERE id=?',
+        [a.start, a.end, a.text, a.before, a.after, r['id']]);
+  }
+  for (final MapEntry(key: from, value: to) in renamed.entries) {
+    final norm = normalizePersonText(to);
+    await s.x("UPDATE card_person_overrides SET target_signature=? WHERE card_id=? AND target_kind='mention' AND target_signature=?", ['alias:$norm', cardId, 'alias:$from']);
+    await respellHandledPersons(s, cardId, fromNorm: from, alias: to, aliasNorm: norm);
   }
 }

@@ -13,6 +13,7 @@ import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/ai/model_call.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
+import 'package:zizhuan_core/infra/src/db/settings_kv.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/people/src/ai/person_network_assets.dart';
 import 'package:zizhuan_core/people/src/chat/chat_session.dart';
@@ -26,12 +27,12 @@ import 'package:zizhuan_core/people/src/network/relations_input.dart';
 import 'package:zizhuan_core/people/src/network/relations_jobs.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
+import 'package:zizhuan_core/people/src/proof/card_fixes.dart';
+import 'package:zizhuan_core/people/src/proof/respell.dart' show nameProofSinceSetting;
 import 'package:zizhuan_core/people/src/pronouns/pronoun_check.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_input.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_jobs.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_read.dart';
-import 'package:zizhuan_core/people/src/pronouns/pronoun_runner.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 
 import '../support/fake_task_model.dart';
 import '../support/people_source.dart' show extraction, markObserved, mention, person, publishSource;
@@ -118,6 +119,14 @@ void main() {
     return c;
   }
 
+  /// 同上，但走真的认人来源（要改正文的测试用：换了版本人物还在）。
+  Future<String> said(String text, Map<String, String> who, {int minute = 0}) async {
+    final c = await cards.writeCard(text, inputUtcMs: DateTime.utc(2026, 11, 28, 1, minute).millisecondsSinceEpoch);
+    await publishSource(s, c, extraction(text, [for (final MapEntry(:key, :value) in who.entries) person(value, key, '', value)],
+        [[for (final id in who.values) mention(id, 'participant')]]));
+    return c;
+  }
+
   Future<String> date(String c) async => (await s.q('SELECT record_date FROM cards WHERE id=?', [c])).single['record_date'] as String;
 
   group('一天的"他 / 她和资料线索"', () {
@@ -158,7 +167,7 @@ void main() {
     });
 
     test('执行者：等认人做完才排；发布代词和线索、记下指纹；关系证据等它做完；资料线索在新人物确认后成为建议；标注给下游和卡片详情', () async {
-      final c1 = await card('早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1);
+      final c1 = await said('早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1);
       final c2 = await card('下午表姐小禾来看我，他说橘子是外婆家种的。', {'小禾': null}, minute: 2);
       final day = await date(c1);
       await markPronounDayDirty(s, day);
@@ -175,23 +184,28 @@ void main() {
             ]},
           ],
         }));
-      final runner = DayPronounsRunner(s, fake);
+      final runner = dayPronounsRunner(s, fake);
       expect(await runner.runNext(), isNotNull);
+      // 林晓是男的，写成了"她"：正文改过来，人和位置都跟到新版本；不为这个字再请求一次
+      expect((await s.q('SELECT content, revision, heard FROM cards WHERE id=?', [c1])).single, {
+        'content': '早上和林晓、苏雨去图书馆，林晓在旁边笑，他说你俩别吵了。', 'revision': 2, 'heard': '早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。'});
+      final fix = (await readCardFixes(s, [c1]))[c1]!.single;
+      expect((fix.start, fix.heard, fix.written, fix.kind, fix.personId, fix.state), (20, '她', '他', 'pronoun', 'pa', 'applied'));
       expect(await runner.runNext(), isNull); // 内容没变：不再排
       expect(fake.calls, hasLength(1));
       expect(await pronounsPending(s, day), isFalse);
       expect(await s.q('SELECT card_id, at, written, person_id, name FROM card_pronouns ORDER BY card_id'), [
-        {'card_id': c1, 'at': 20, 'written': '她', 'person_id': 'pa', 'name': ''},
+        {'card_id': c1, 'at': 20, 'written': '他', 'person_id': 'pa', 'name': ''},
         {'card_id': c2, 'at': 10, 'written': '他', 'person_id': null, 'name': '小禾'},
       ]);
-      // 卡片详情：写错的标出来（林晓是男的，写成了"她"）；新人物还没确认就显示写法
+      // 卡片详情：新人物还没确认就显示写法
       final notes = await readCardPronouns(s, [c1, c2]);
-      expect(notes[c1]!.single, (at: 20, written: '她', name: '林晓', personId: 'pa', mismatch: true, note: ''));
+      expect(notes[c1]!.single, (at: 20, written: '他', name: '林晓', personId: 'pa', mismatch: false, note: ''));
       expect(notes[c2]!.single.name, '小禾');
-      expect((await annotatedCardTexts(s, {c1: '早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。'}))[c1], contains('她〔林晓〕说'));
+      expect((await annotatedCardTexts(s, {c1: '早上和林晓、苏雨去图书馆，林晓在旁边笑，他说你俩别吵了。'}))[c1], contains('他〔林晓〕说'));
       // 关系证据的输入带标注；有标注的卡进指纹
       final rel = (await readRelationsInput(s, day))!;
-      expect(rel.cards.single.text, contains('她〔林晓〕'));
+      expect(rel.cards.single.text, contains('他〔林晓〕'));
       // 确认面板：待确认的新人物在这张卡里的线索
       await s.x("INSERT INTO pending_confirmations (id, kind, dedupe_key, card_id, card_revision, generation, payload_json, state, created_utc_ms) "
           "VALUES ('q1','new_person','person:x',?,1,1,?,'open',1)", [c2, jsonEncode({'alias': '小禾'})]);
@@ -210,6 +224,32 @@ void main() {
       // 改了正文：旧标注随版本失效
       await cards.editCard(c2, '下午表姐小禾来看我。', expectedRevision: 1);
       expect(await readCardPronouns(s, [c2]), isEmpty);
+    });
+
+    test('写错的"他 / 她"：改回去以后不再改；旧卡片只提议', () async {
+      const text = '苏雨来了，他带了橘子。';
+      final c = await said(text, {'苏雨': 'pb'}, minute: 1), day = await date(c);
+      Future<void> run() async {
+        await markPronounDayDirty(s, day);
+        final fake = FakeTaskModel()..replies.add(reply({'cards': [{'card': 'c1', 'pronouns': [{'quote': '来了，他', 'ref': 'P2', 'note': '接着说苏雨'}], 'profile': []}]}));
+        expect(await dayPronounsRunner(s, fake).runNext(), isNotNull);
+      }
+      Future<List<Object?>> now() async => [
+            (await s.q('SELECT content FROM cards WHERE id=?', [c])).single['content'],
+            for (final f in (await readCardFixes(s, [c]))[c] ?? const <CardFix>[]) '${f.state} ${f.start} ${f.heard}→${f.written}',
+          ];
+      await run();
+      expect(await now(), ['苏雨来了，她带了橘子。', 'applied 5 他→她']);
+      await proofCommands(s).revert([(await readCardFixes(s, [c]))[c]!.single.id]);
+      await run();
+      expect(await now(), [text, 'reverted 5 他→她']);
+      expect(await s.q('SELECT person_id FROM card_people WHERE card_id=?', [c]), [{'person_id': 'pb'}], reason: '改的是代词，人没变');
+
+      await s.x('DELETE FROM card_fixes');
+      await writeSetting(s, nameProofSinceSetting, '${s.now + 1}');
+      await s.x('DELETE FROM pronoun_days');
+      await run();
+      expect(await now(), [text, 'proposed 5 他→她']);
     });
 
     test('一次性补做：有代词或认出了人的日期标改动；没填性别或关系的人，人物资料建议从头再看', () async {
@@ -233,9 +273,9 @@ void main() {
       Future<List<String>> values(String label) async =>
           [for (final r in await s.q('SELECT value FROM person_fields WHERE person_id=? AND label=? AND revoked_utc_ms IS NULL', ['pa', label])) r['value'] as String];
       expect(await values('关系'), ['表哥']);
-      await UndoCommands(s).undo(b);
+      await undoCommands(s).undo(b);
       expect(await values('关系'), ['同学']);
-      await UndoCommands(s).undo(a);
+      await undoCommands(s).undo(a);
       expect(await values('关系'), isEmpty);
       await expectLater(people.setSingleField('pa', '性别', '不知道'), throwsA(isA<Exception>()));
       await people.setSingleField('pa', '性别', '');
@@ -246,7 +286,7 @@ void main() {
       await s.x("INSERT INTO person_field_suggestions (id,person_id,label,value,card_id,quote,state,created_utc_ms) VALUES ('s1','pa','性别','男','cx','我哥林晓','open',1)");
       final accept = await people.acceptFieldSuggestion('s1');
       expect(await values('性别'), ['男']);
-      await UndoCommands(s).undo(accept);
+      await undoCommands(s).undo(accept);
       expect(await values('性别'), ['女']);
     });
 
@@ -259,7 +299,7 @@ void main() {
           fields: {'性别': '女', '关系': '表姐', '爱好': '跑步'});
       expect(await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY position', [r.personId]),
           [{'label': '性别', 'value': '女'}, {'label': '关系', 'value': '表姐'}]);
-      await UndoCommands(s).undo(r.commandId);
+      await undoCommands(s).undo(r.commandId);
       expect(await s.q('SELECT 1 FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL', [r.personId]), isEmpty);
     });
   });
@@ -280,19 +320,19 @@ void main() {
       expect([for (final t in await readChatTurns(s, chatId)) t.id], [t2]);
       expect(await validChatSummary(s, chatId, [t2]), isNull);
       expect(await s.q('SELECT 1 FROM person_chat_notes WHERE revoked_utc_ms IS NULL'), isEmpty);
-      await UndoCommands(s).undo(del);
+      await undoCommands(s).undo(del);
       expect((await readChatTurns(s, chatId)).first.notes.single.text, '林晓是我表哥');
       final note = (await readChatTurns(s, chatId)).first.notes.single.id;
       final rm = await chat.removeNote(note);
       expect((await readChatTurns(s, chatId)).first.notes, isEmpty);
-      await UndoCommands(s).undo(rm);
+      await undoCommands(s).undo(rm);
       clock.advance(const Duration(minutes: 1));
       final clear = (await chat.clearContext('pa'))!;
       expect(await chat.clearContext('pa'), isNull); // 新的一段还是空的
       final now = (await currentChatId(s, 'pa'))!;
       expect(now, isNot(chatId));
       expect([for (final x in await readChatSessions(s, 'pa')) (x.current, x.turns.length)], [(false, 2), (true, 0)]);
-      await UndoCommands(s).undo(clear);
+      await undoCommands(s).undo(clear);
       expect(await currentChatId(s, 'pa'), chatId);
       await expectLater(chat.appendTurn('ghost', user: 'x', ai: 'y', model: 'm'), throwsA(isA<Exception>()));
     });

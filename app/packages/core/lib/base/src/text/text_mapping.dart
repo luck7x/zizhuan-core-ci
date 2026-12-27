@@ -13,6 +13,19 @@ class TextAnchor {
 
 class TextMapping {
   TextMapping(this.oldText, this.newText) : _diffs = DiffMatchPatch().diff(oldText, newText);
+  TextMapping._(this.oldText, this.newText, this._diffs);
+
+  /// 已经知道换了哪几处（[edits] 按位置排、不重叠），不用猜差异：位置搬得一字不差。每处前面都留一段"不变"（可以是空的），紧挨着的两处才分得开。
+  factory TextMapping.replacing(String oldText, List<({int start, int end, String text})> edits) {
+    final diffs = <Diff>[];
+    var last = 0;
+    for (final e in edits) {
+      diffs.addAll([Diff(DIFF_EQUAL, oldText.substring(last, e.start)), Diff(DIFF_DELETE, oldText.substring(e.start, e.end)), Diff(DIFF_INSERT, e.text)]);
+      last = e.end;
+    }
+    diffs.add(Diff(DIFF_EQUAL, oldText.substring(last)));
+    return TextMapping._(oldText, [for (final d in diffs) if (d.operation != DIFF_DELETE) d.text].join(), diffs);
+  }
   final String oldText, newText;
   final List<Diff> _diffs;
   final _dmp = DiffMatchPatch();
@@ -66,6 +79,12 @@ class TextMapping {
   (int, int)? mapRange(int start, int end) {
     final s = map(start), e = _mapEnd(end);
     return s < e ? (s, e) : null;
+  }
+
+  /// 锚点按位置搬过去，文字可以变（AI 校对改掉的就是锚点里的名字）。整段被删光 → null。
+  TextAnchor? moved(TextAnchor a) {
+    final r = mapRange(a.start, a.end);
+    return r == null ? null : TextAnchor.at(newText, r.$1, r.$2);
   }
 
   /// 覆盖锚点的重映射：文字必须还在。按顺序尝试：

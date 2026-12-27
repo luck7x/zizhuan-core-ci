@@ -3,7 +3,8 @@
 import '../../../infra/src/db/settings_kv.dart';
 import '../../../infra/src/db/store.dart';
 import '../network/relations_jobs.dart' show catchUpRelationDays;
-import '../projection/card_people_source.dart' show requestLegacyPeople;
+import '../projection/card_people_source.dart' show requestAllPeople, requestLegacyPeople;
+import '../proof/respell.dart' show nameProofSinceSetting;
 import '../pipeline/person_info_runner.dart' show resetPersonInfoSeenWithoutDefaults;
 import '../pronouns/pronoun_jobs.dart' show catchUpPronounDays;
 
@@ -23,4 +24,11 @@ Future<void> upgradePersonViews(Store s) => s.tx(() async {
       await catchUpPronounDays(s);
       await resetPersonInfoSeenWithoutDefaults(s);
       await writeSetting(s, personViewsSetting, '1');
+    });
+
+/// 0.7.0 名字校对（docs/autobiography-plan.md §7.1 A7）：记下上线的时刻，写过的卡全部重读一遍。这之前写的卡只提议、不改正文，等用户过目。
+Future<void> upgradeNameProof(Store s) => s.tx(() async {
+      if (await readSetting(s, nameProofSinceSetting) != null) return;
+      await writeSetting(s, nameProofSinceSetting, '${s.now}');
+      await requestAllPeople(s);
     });

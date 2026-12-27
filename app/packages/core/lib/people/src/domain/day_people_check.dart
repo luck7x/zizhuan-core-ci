@@ -9,7 +9,10 @@ typedef DayPeopleReply = ({List<String> fatal, List<String> missing, Map<String,
 
 /// v3（docs/person-knowledge-plan.md §2）：[persons] 是人物档案的编号 → 人物 id。每条都要有 kind；只有 known、new 算人
 /// （其余：泛称、公众人物、AI 或产品、不是人，由代码丢掉，不再弹"新人物"），known 的编号换成人物 id 记在 hint 里（编号对不上就不记）。
+/// v4（docs/autobiography-plan.md §7.1）：known 的写法是听错的时，should_be 是这里本来该写的字、sure 是有多确定；没听错的不带这两项。
+/// 改不改由 proof/name_fixes.dart 定；这两项写得不对不算不合格，当作没听错。
 const dayPeopleKinds = {'known', 'new', 'generic', 'public', 'ai_or_product', 'not_person'};
+const dayPeopleSure = {'certain', 'likely', 'unsure'};
 
 DayPeopleReply checkDayPeople(Object? raw, List<String> ids, {required Map<String, String> persons}) {
   final fatal = <String>[], cards = <String, List<Map>>{};
@@ -35,8 +38,10 @@ DayPeopleReply checkDayPeople(Object? raw, List<String> ids, {required Map<Strin
       } else if (!dayPeopleKinds.contains(p['kind'])) {
         fatal.add('$id 里有一条的 kind 不是 ${dayPeopleKinds.join(' / ')}');
       } else if (p['kind'] == 'known' || p['kind'] == 'new') {
-        final hint = p['kind'] == 'known' ? persons[refOf(p['person'])] : null;
-        people.add({'name': p['name'], 'note': p['note'], 'role': p['role'], 'hint': ?hint});
+        final hint = p['kind'] == 'known' ? persons[refOf(p['person'])] : null, should = p['should_be'];
+        people.add({'name': p['name'], 'note': p['note'], 'role': p['role'], 'hint': ?hint,
+          if (hint != null && p['heard_wrong'] == true && should is String && should.trim().isNotEmpty && dayPeopleSure.contains(p['sure']))
+            ...{'should_be': should.trim(), 'sure': p['sure']}});
       }
     }
   }
@@ -44,13 +49,15 @@ DayPeopleReply checkDayPeople(Object? raw, List<String> ids, {required Map<Strin
 }
 
 /// 一张卡里认出的一个称呼（写法已核对原文、位置已算好）。[role] 用人物结果的写法：participant / mentioned。
-typedef FoundPerson = ({String name, String note, String role, List<(int, int)> spans, String hint}); // hint：模型对到的档案里的人（人物 id，空 = 没有）
+/// hint：模型对到的档案里的人（人物 id，空 = 没有）；shouldBe：听错了，这里本来该写的字（空 = 没听错），sure 是有多确定；
+/// reason：模型的说明原样（给用户看的理由；note 规范化过，用来算待确认键）。
+typedef FoundPerson = ({String name, String note, String role, List<(int, int)> spans, String hint, String shouldBe, String sure, String reason});
 
 /// 核对一张卡的条目：不在原文里的、空的、"我"和代词丢弃；规范化后相同的称呼合成一条（有一条是 with 就算在场，
 /// 非空说明都相同才保留：代码分不清每一处指谁，拆成两条会得到两个定位相同、改不了的对象）；
 /// 位置从长到短找，和已占的位置重叠就不算（"林晓萌"里的"晓萌"），一处都没有的丢弃。结果按第一处位置排。
 ({List<FoundPerson> people, List<String> dropped}) resolveDayPeople(String text, List<Map> raw) {
-  final merged = <String, ({List<String> names, Set<String> notes, bool together, String hint})>{}, dropped = <String>[];
+  final merged = <String, ({List<String> names, Set<String> notes, bool together, String hint, String shouldBe, String sure, String reason})>{}, dropped = <String>[];
   for (final p in raw) {
     final name = (p['name'] as String).trim(), key = normalizePersonText(name);
     if (key.isEmpty || isSelfOrPronoun(name) || locateNth(text, name, 1) == null) {
@@ -58,12 +65,15 @@ typedef FoundPerson = ({String name, String note, String role, List<(int, int)> 
       continue;
     }
     final note = normalizePersonText(p['note'] as String), old = merged[key];
-    final hint = p['hint'] is String ? (p['hint'] as String).trim() : '';
+    final hint = p['hint'] is String ? (p['hint'] as String).trim() : '', first = (old?.hint ?? '').isNotEmpty; // 同一写法几条对到不同的人时取第一条（代码分不清每一处指谁）
     merged[key] = (
       names: [...?old?.names, if (!(old?.names.contains(name) ?? false)) name],
       notes: {...?old?.notes, if (note.isNotEmpty) note},
       together: (old?.together ?? false) || p['role'] == 'with',
-      hint: (old?.hint ?? '').isNotEmpty ? old!.hint : hint, // 同一写法几条对到不同的人时取第一条（代码分不清每一处指谁）
+      hint: first ? old!.hint : hint,
+      shouldBe: first ? old!.shouldBe : p['should_be'] as String? ?? '',
+      sure: first ? old!.sure : p['sure'] as String? ?? '',
+      reason: first ? old!.reason : (p['note'] as String).trim(),
     );
   }
   // 每种写法单独找位置（同一个称呼可能有全角、半角两种写法）；长的先占位，长度相同按写法排，结果与模型输出的顺序无关
@@ -93,6 +103,9 @@ typedef FoundPerson = ({String name, String note, String role, List<(int, int)> 
       role: m.together ? 'participant' : 'mentioned',
       spans: found,
       hint: m.hint,
+      shouldBe: m.shouldBe,
+      sure: m.sure,
+      reason: m.reason,
     ));
   }
   people.sort((a, b) => a.spans.first.$1 - b.spans.first.$1);

@@ -24,7 +24,7 @@ void main() {
       newId: sequentialIds('profile'),
     );
     people = peopleCommands(s);
-    undo = UndoCommands(s);
+    undo = undoCommands(s);
     for (final id in ['P', 'Q', 'R']) {
       await s.x(
         'INSERT INTO people(id,display_name,palette_id,confirmed_utc_ms) VALUES (?,?,0,?)',

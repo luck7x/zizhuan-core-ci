@@ -82,7 +82,7 @@ void main() {
         expect([for (final r in await db.customSelect("SELECT state, lease_token, last_error_class FROM processing_jobs WHERE id='j1'").get()) r.data],
             [{'state': 'cancelled', 'lease_token': null, 'last_error_class': 'extraction_retired'}]);
         for (final table in before.keys.where((t) => t != 'processing_jobs' && !v18DroppedTables.contains(t))) {
-          expect(after[table], withoutV18Columns(table, before[table]!), reason: table); // v18 删掉的表与列不比
+          expect(after[table], upgradedRows(table, before[table]!), reason: table); // v18 删掉的表与列不比
         }
         expect(after.keys.toSet().intersection(v18DroppedTables), isEmpty);
         await db.customStatement(

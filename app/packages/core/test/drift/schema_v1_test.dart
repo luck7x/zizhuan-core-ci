@@ -151,6 +151,10 @@ void main() {
           'index:person_chat_notes_person',
           'table:person_chat_summaries',
           'index:person_chat_summaries_chat',
+          'table:card_fixes', // v26：名字校对（docs/autobiography-plan.md §7.1）
+          'index:card_fixes_card',
+          'index:card_fixes_person',
+          'table:heard_forms',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

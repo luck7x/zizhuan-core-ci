@@ -17,7 +17,6 @@ import 'package:zizhuan_core/day/src/day_summary_jobs.dart';
 import 'package:zizhuan_core/day/src/day_summary_runner.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/time/src/commands/big_events.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/time/src/commands/receipt.dart' show TimeUndo;
@@ -39,7 +38,7 @@ void main() {
     final clock = FakeClock(DateTime.utc(2026, 11, 14, 6).millisecondsSinceEpoch); // 上海 14:00
     final s = assembledStore(db, clock, newId: sequentialIds('n'));
     final cards = cardCommands(s), people = peopleCommands(s), bigEvents = BigEventCommands(s);
-    final undo = UndoCommands(s);
+    final undo = undoCommands(s);
     final model = FakePeople(), recognizer = dayPeopleRunner(s, model);
     final day = DaySummaryRunner(s, FakeSummarizer());
     // 模型配置写成固定的虚构值，不随默认服务地址变（公开 CI 快照会替换地址）。

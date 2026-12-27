@@ -4,7 +4,7 @@ import '../../../infra/src/ai/clients.dart';
 import '../../../infra/src/ai/model_call.dart';
 import '../../../infra/src/ai/model_config.dart';
 import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
-import 'person_network_assets.dart' show dayPeopleV3Prompt, dayPeopleV3PromptVersion, dayPeopleV3Schema;
+import 'person_network_assets.dart' show dayPeoplePrompt, dayPeoplePromptVersion, dayPeopleSchema;
 
 abstract interface class DayPeopleModel {
   bool get hasCredentials;
@@ -29,9 +29,9 @@ class ModelDayPeople implements DayPeopleModel {
         http,
         cfg,
         key: key,
-        systemPrompt: dayPeopleV3Prompt,
-        jsonSchema: dayPeopleV3Schema,
-        schemaName: dayPeopleV3PromptVersion,
+        systemPrompt: dayPeoplePrompt,
+        jsonSchema: dayPeopleSchema,
+        schemaName: dayPeoplePromptVersion,
         beforeRequest: beforeRequest,
         maxTokens: 8192, // v3 连泛称、公众人物等也逐条列出并分类，比 v2 长
         timeout: timeout,

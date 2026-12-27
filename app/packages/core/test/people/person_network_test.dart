@@ -26,7 +26,6 @@ import 'package:zizhuan_core/people/src/network/relations_input.dart';
 import 'package:zizhuan_core/people/src/network/relations_jobs.dart';
 import 'package:zizhuan_core/people/src/network/relations_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_read.dart' show revokeBelief, undoBeliefRevocation;
-import 'package:zizhuan_core/undo/src/undo.dart';
 
 import '../support/fake_task_model.dart';
 import '../support/people_source.dart' show markObserved;
@@ -377,7 +376,7 @@ void main() {
       net = await readNetwork(s, today: '2026-11-28');
       expect(net.questions, isEmpty);
       expect((await readArchive(s)).text, contains('- P1 与 P2：同门（你标的）'));
-      await UndoCommands(s).undo(undo);
+      await undoCommands(s).undo(undo);
       expect((await readNetwork(s, today: '2026-11-28')).questions, hasLength(1));
       await revokeBelief(s, 'pa', 'pb');
       expect([(await readNetwork(s, today: '2026-11-28')).questions, (await beliefs()).keys], [isEmpty, ['me|pa']]);

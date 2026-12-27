@@ -47,7 +47,7 @@ void main() {
     await scene('s1');
     await scene('s2', card: 'c2', start: 0, end: 3, title: '跑参数');
     c = DaySceneCommands(s);
-    undo = UndoCommands(s);
+    undo = undoCommands(s);
   });
   tearDown(() => db.close());
 

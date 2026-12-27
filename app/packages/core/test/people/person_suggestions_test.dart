@@ -10,7 +10,6 @@ import 'package:zizhuan_core/people/src/ai/person_info_planner.dart';
 import 'package:zizhuan_core/people/src/ai/person_info_v1_assets.dart';
 import 'package:zizhuan_core/people/src/ai/group_name_planner.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
@@ -321,7 +320,7 @@ void main() {
     final command = await people.acceptFieldSuggestion(suggestion.id);
     expect((await readPersonFields(s, '乔宁')).single.label, '学校');
     expect(await readFieldSuggestions(s, '乔宁'), isEmpty);
-    await UndoCommands(s).undo(command);
+    await undoCommands(s).undo(command);
     expect(await readPersonFields(s, '乔宁'), isEmpty);
     expect((await readFieldSuggestions(s, '乔宁')).single, suggestion);
   });
@@ -344,7 +343,7 @@ void main() {
       0,
     );
     expect(await readFieldSuggestions(s, '乔宁'), isEmpty);
-    await UndoCommands(s).undo(dismissed);
+    await undoCommands(s).undo(dismissed);
     expect((await readFieldSuggestions(s, '乔宁')).single.id, id);
     await people.acceptFieldSuggestion(id);
     expect(
@@ -508,7 +507,7 @@ void main() {
     );
     expect((await readGroups(s)).single.members, 2);
     expect(await readGroupSuggestions(s), isEmpty);
-    await UndoCommands(s).undo(accepted);
+    await undoCommands(s).undo(accepted);
     expect(await readGroups(s), isEmpty);
     expect((await readGroupSuggestions(s)).single.id, suggestion.id);
     expect(
@@ -517,7 +516,7 @@ void main() {
     );
     final dismissed = await people.dismissGroupSuggestion(suggestion.id);
     expect(await readGroupSuggestions(s), isEmpty);
-    await UndoCommands(s).undo(dismissed);
+    await undoCommands(s).undo(dismissed);
     expect((await readGroupSuggestions(s)).single.id, suggestion.id);
   });
 

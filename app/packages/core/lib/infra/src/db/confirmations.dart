@@ -13,3 +13,10 @@ Future<void> expireOpenConfirmations(Store s, String cardId) => s.x(
   "UPDATE pending_confirmations SET state='expired', resolved_utc_ms=? WHERE card_id=? AND state='open'",
   [s.now, cardId],
 );
+
+/// 名字校对把这张卡里的写法换掉了：处理过的人物待确认里的称呼跟着换（之后按称呼延续当时确认的人）。还开着的由重建重新生成。在调用方的事务里。
+Future<void> respellHandledPersons(Store s, String cardId, {required String fromNorm, required String alias, required String aliasNorm}) => s.x(
+  "UPDATE pending_confirmations SET payload_json=json_set(payload_json, '\$.alias', ?, '\$.alias_norm', ?) WHERE card_id=? AND state<>'open' "
+  "AND kind IN ('new_person','person_choice') AND json_extract(payload_json, '\$.alias_norm')=?",
+  [alias, aliasNorm, cardId, fromNorm],
+);

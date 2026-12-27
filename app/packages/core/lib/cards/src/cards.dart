@@ -6,6 +6,12 @@ import '../../infra/src/commands/command_log.dart';
 import 'card_collaboration.dart';
 import 'images.dart';
 
+/// [revision] 那一版以后，用户没再改过这张卡（[card] 是 cards 的当前行）：就是现在的版本，或者之后只被 AI 校对过。
+bool untouchedSince(Row card, int revision) {
+  final now = card['revision'] as int, heard = card['heard_revision'] as int?;
+  return revision == now || (heard != null && revision >= heard && revision < now);
+}
+
 class CardCommands {
   CardCommands(this.s, {required List<CardCollaborator> collaborators}) : _collaborators = List.unmodifiable(collaborators);
   final Store s;
@@ -36,7 +42,7 @@ class CardCommands {
   Future<Row> _editableCard(String id, int revision) async {
     final c = await _card(id);
     if (c['deleted_utc_ms'] != null) throw CommandRejected('deleted');
-    if (c['revision'] != revision) throw CommandRejected('revision_conflict');
+    if (!untouchedSince(c, revision)) throw CommandRejected('revision_conflict'); // 编辑面板开着的时候 AI 校对落了地：不算冲突，以用户保存的字为准
     return c;
   }
 
@@ -117,7 +123,7 @@ class CardCommands {
     await _change(CardChange(CardChangeKind.editText, [id], before: [c]), () async {
       await _archiveRevision(c);
       await s.x(
-        "UPDATE cards SET content=?, revision=revision+1, updated_utc_ms=? WHERE id=?",
+        "UPDATE cards SET content=?, heard=NULL, heard_revision=NULL, revision=revision+1, updated_utc_ms=? WHERE id=?",
         [text, s.now, id],
       );
       await writeCardImages(s, id, revision + 1, newImages);
@@ -145,8 +151,28 @@ class CardCommands {
         [inputUtcMs, fields.offsetMin, fields.date, s.now, id],
       );
       await s.x('INSERT INTO card_images (card_id, revision, ordinal, image_sha256) '
-          'SELECT card_id, revision + 1, ordinal, image_sha256 FROM card_images WHERE card_id=? AND revision=?', [id, expectedRevision]); // 图片带到新版本
+          'SELECT card_id, revision + 1, ordinal, image_sha256 FROM card_images WHERE card_id=? AND revision=?', [id, c['revision']]); // 图片带到新版本
     });
+  });
+
+  /// AI 校对（听错的名字、写错的"他 / 她"），或把校对改回去（docs/autobiography-plan.md §7.1 A1）：新版本，但不是用户编辑——不重新认人、
+  /// 不改"最后编辑时间"。第一次动时把用户存下的原话和它的版本留在 heard / heard_revision；改回到和原话一样时 heard 清空，版本照留
+  /// （[untouchedSince] 靠它知道用户没再动过）。返回新版本号。
+  Future<int> proofText(String id, String text, {required int expectedRevision}) => s.tx(() async {
+    final c = await _card(id);
+    if (c['deleted_utc_ms'] != null) throw CommandRejected('deleted');
+    final revision = c['revision'] as int, old = c['content'] as String;
+    if (revision != expectedRevision) throw CommandRejected('revision_conflict');
+    if (text == old) return revision;
+    final heard = c['heard'] as String? ?? old;
+    await _change(CardChange(CardChangeKind.proof, [id], before: [c]), () async {
+      await _archiveRevision(c);
+      await s.x('UPDATE cards SET content=?, heard=?, heard_revision=?, revision=revision+1 WHERE id=?',
+          [text, text == heard ? null : heard, c['heard_revision'] ?? revision, id]);
+      await s.x('INSERT INTO card_images (card_id, revision, ordinal, image_sha256) '
+          'SELECT card_id, revision + 1, ordinal, image_sha256 FROM card_images WHERE card_id=? AND revision=?', [id, revision]);
+    });
+    return revision + 1;
   });
 
   /// 软删除：30 天后清除；该卡仍打开的待确认过期（人物协作者）。人物结果保留，查询一律排除已删除的卡。

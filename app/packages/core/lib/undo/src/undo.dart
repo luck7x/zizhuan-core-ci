@@ -3,6 +3,7 @@
 // 退役的行（事件的覆盖、事件线 / 大事 / AI 关系的拒绝规则）不恢复、不作废，也不进依赖图。
 import 'dart:convert';
 
+import '../../cards/src/cards.dart' show untouchedSince;
 import '../../infra/src/calibration/calibration.dart';
 import '../../infra/src/commands/command_log.dart';
 import '../../infra/src/db/confirmations.dart';
@@ -10,6 +11,8 @@ import '../../infra/src/db/store.dart';
 import '../../people/src/commands/person_overrides.dart';
 import '../../people/src/commands/person_undo.dart';
 import '../../people/src/projection/card_people_rebuild.dart';
+import '../../people/src/proof/proof_commands.dart' show proofCommandKind, undoFixes;
+import '../../people/src/proof/respell.dart' show ProofText;
 
 /// 退役的命令（日志里保留历史，不再执行撤销）。
 const retiredCommands = {
@@ -33,8 +36,11 @@ String _liveRows(String table) =>
     table == 'rejection_rules' ? " AND kind NOT IN (${_retiredRules.map((k) => "'$k'").join(',')})" : '';
 
 class UndoCommands {
-  UndoCommands(this.s);
+  UndoCommands(this.s, {required this.proofText});
   final Store s;
+
+  /// 撤销校对时把字换回来用（装配注入卡片命令）。
+  final ProofText proofText;
 
   /// 还会撤销的人工表（事件的覆盖 user_overrides 已退役，v18 删表）。只看库里有的：升级测试会在旧版本的库上撤销（那时还没有后来加的表）。
   List<String> _tables = commandOwnedTables;
@@ -64,9 +70,9 @@ class UndoCommands {
       if (retiredCommands.contains(command['kind'])) throw CommandRejected('retired');
       final cardId = command['card_id'] as String?;
       if (cardId != null) {
-        final cards = await s.q('SELECT revision, deleted_utc_ms FROM cards WHERE id=?', [cardId]);
+        final cards = await s.q('SELECT * FROM cards WHERE id=?', [cardId]);
         if (cards.isEmpty || cards.single['deleted_utc_ms'] != null ||
-            (command['expected_revision'] != null && cards.single['revision'] != command['expected_revision'])) {
+            (command['expected_revision'] != null && !untouchedSince(cards.single, command['expected_revision'] as int))) {
           throw CommandRejected('stale');
         }
         affected.cards.add(cardId);
@@ -125,6 +131,11 @@ class UndoCommands {
         await deleteCalibrationExample(s, calibration as String);
       }
       await CommandJournal(s).markUndone(id, undoId);
+    }
+    // 校对改过的字换回来（people/src/proof）：单独一条校对命令、一处都换不回去（之后又改过）时，整个撤销不算
+    for (final command in plan) {
+      final fixes = _args(command)['fixes'];
+      if (fixes is List && fixes.isNotEmpty && !await undoFixes(s, proofText, fixes.cast<Map>()) && command['kind'] == proofCommandKind) throw CommandRejected('stale');
     }
     // 顺序不能换：先重建，再清理新建的人物。清理要看重建后还有没有引用这个人，先清理就收不掉
     await affected.rebuild(s);

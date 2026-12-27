@@ -5,7 +5,6 @@ import 'package:test/test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
@@ -84,7 +83,7 @@ void main() {
     final denied = await peopleCommands(s).confirmPerson(p['id'] as String, const NotAPerson(), generation: 1);
     expect(await mentions(c), isEmpty);
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
-    await UndoCommands(s).undo(denied.commandId);
+    await undoCommands(s).undo(denied.commandId);
     expect((await mentions(c)).single['role'], 'participant');
     expect((await overrides(c)).map((o) => o['remap_state']).toSet(), {'ok'});
   });
@@ -100,7 +99,7 @@ void main() {
     expect(deletions.map((o) => o['anchor_text']), ['Ａ', 'A']);
     expect(deletions.map((o) => o['target_signature']).toSet(), {'alias:A'});
     expect(deletions.map((o) => o['remap_state']).toSet(), {'ok'});
-    await UndoCommands(s).undo(denied.commandId);
+    await undoCommands(s).undo(denied.commandId);
     expect((await mentions(c)).map((m) => m['role']), ['participant', 'participant']);
   });
 
@@ -143,8 +142,8 @@ void main() {
     final second = await change(c, 'person:P', role: 'participant');
     final other = await publish('天气好。', extraction('天气好。', [], [[]]));
     final otherCommand = await add(other, 'P', 'participant');
-    await unchanged(() => UndoCommands(s).undo(first), 'later_changes');
-    final undoId = await UndoCommands(s).undo(first, includeLater: true);
+    await unchanged(() => undoCommands(s).undo(first), 'later_changes');
+    final undoId = await undoCommands(s).undo(first, includeLater: true);
     final args = jsonDecode((await s.q('SELECT args_json FROM command_log WHERE id=?', [undoId])).single['args_json'] as String) as Map;
     expect(args['commandIds'], [second, first]);
     expect(await mentions(c), before);
@@ -225,7 +224,7 @@ void main() {
     expect((await mentions(c)).single['role'], 'participant');
     expect((await mentions(c)).single['source'], 'user');
     expect(jsonDecode((await overrides(c)).single['value_json'] as String), {'role': 'participant'});
-    final undoId = await UndoCommands(s).undo(id);
+    final undoId = await undoCommands(s).undo(id);
     expect(await mentions(c), before);
     expect(await pending(c), pendingBefore);
     expect((await overrides(c)).single['revoked_by_command_id'], undoId);
@@ -242,7 +241,7 @@ void main() {
     await rerun(c, '小张来了。', extraction('小张来了。', [person('p', '小张')], [[mention('p')]]));
     expect(await mentions(c), isEmpty);
     expect((await overrides(c)).single['remap_state'], 'ok');
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect((await mentions(c)).single['source'], 'ai');
     expect((await pending(c)).single['state'], 'open');
   });
@@ -256,7 +255,7 @@ void main() {
     expect(await s.q('SELECT id FROM command_log'), [{'id': id}]);
     expect((await overrides(c)).map((o) => o['origin_command_id']), [id, id]);
     expect((await overrides(c)).map((o) => o['anchor_start']), [0, 5]);
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect(await mentions(c), before);
   });
 
@@ -313,7 +312,7 @@ void main() {
       }
       expect((await mentions(c)).singleWhere((m) => m['surface'] == '老师')['person_id'], isNull);
       expect((await pending(c)).single['state'], 'open');
-      await UndoCommands(s).undo(commandId);
+      await undoCommands(s).undo(commandId);
       expect((await mentions(c)).singleWhere((m) => m['surface'] == '老师')['person_id'], 'T');
       expect((await pending(c)).single['state'], 'expired');
     });
@@ -381,7 +380,7 @@ void main() {
     final o = (await overrides(c)).single;
     expect([o['target_kind'], o['target_signature'], o['operation'], o['anchor_start'], o['anchor_end']], ['mention_add', 'person:P', 'add', 0, 4]);
     expect(await spans(), isEmpty);
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect(await mentions(c), isEmpty);
   });
 
@@ -394,7 +393,7 @@ void main() {
     expect((await mentions(c)).single['role'], 'participant');
     expect((await mentions(c)).single['source'], 'user');
     expect(await spans(), [{'span_start': 0, 'span_end': 2}]);
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect(await mentions(c), before);
   });
 

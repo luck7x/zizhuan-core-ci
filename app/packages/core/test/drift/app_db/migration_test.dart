@@ -7,7 +7,6 @@ import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/tz.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/search/src/search.dart';
 
 import '../../support/v18_drop.dart';
@@ -30,6 +29,7 @@ import 'generated/schema_v21.dart' as v21;
 import 'generated/schema_v22.dart' as v22;
 import 'generated/schema_v23.dart' as v23;
 import 'generated/schema_v24.dart' as v24;
+import 'generated/schema_v25.dart' as v25;
 
 void main() {
   setUpAll(() {
@@ -87,7 +87,7 @@ void main() {
     final db = assembledDb(schema.newConnection(), clock: clock);
     try {
       await verifier.migrateAndValidate(db, 20);
-      expect(await rows(db, 'cards'), withoutV18Columns('cards', cards)); // v18 删掉识别列
+      expect(await rows(db, 'cards'), upgradedRows('cards', cards, added: false)); // v18 删掉识别列
       final now = await rows(db, 'processing_jobs');
       expect(now, [for (final j in jobs) retired(j, clock.ms)]);
       expect(now.where((j) => j['state'] == 'running' && j['lease_token'] != null).map((j) => j['id']), ['j9']);
@@ -155,7 +155,7 @@ void main() {
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
       // 升级前的命令照常可撤销：cmd2 新建的人物行作废，它作废过的 o2 还原；事件的那一行已退役，不作废也不还原
       final event = (await rows(db, "SELECT * FROM user_overrides WHERE id='o8'")).single;
-      final undoId = await UndoCommands(assembledStore(db, FakeClock(100))).undo('cmd2');
+      final undoId = await undoCommands(assembledStore(db, FakeClock(100))).undo('cmd2');
       expect([for (final r in await rows(db, "SELECT id FROM card_person_overrides WHERE revoked_by_command_id='$undoId' ORDER BY id")) r['id']],
           ['o3', 'o4', 'o5', 'o6', 'o7']);
       expect((await rows(db, "SELECT * FROM user_overrides WHERE id='o8'")).single, event);
@@ -265,7 +265,7 @@ void main() {
     final old = v1.DatabaseAtV1(schema.newConnection());
     for (final statement in legacySampleSql.split(';\n').where((s) => s.trim().isNotEmpty)) { await old.customStatement(statement); }
     final tables = [for (final t in await keptTables(old)) if (t != 'embeddings' && !threadTableNames.contains(t) && !v18DroppedTables.contains(t)) t],
-        before = {for (final t in tables) t: withoutV18Columns(t, await tableRows(old, t))};
+        before = {for (final t in tables) t: upgradedRows(t, await tableRows(old, t))};
     await old.close();
     final clock = FakeClock(DateTime.utc(2025, 11, 18, 4).millisecondsSinceEpoch);
     final db = assembledDb(schema.newConnection(), clock: clock);
@@ -839,6 +839,23 @@ void main() {
       await db.customStatement("INSERT INTO processing_jobs (id,kind,subject_id,idempotency_key,state,created_utc_ms) "
           "VALUES ('j1','day_pronouns','2026-12-19','day_pronouns:2026-12-19','queued',1)");
       expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v25 升级 v26：卡片加原话两列（旧卡为空），建出校对记录和听错过的写法两张空表', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(25);
+    final old = v25.DatabaseAtV25(schema.newConnection());
+    await old.customStatement("INSERT INTO cards (id, content, revision, input_utc_ms, input_tz, input_offset_min, day_boundary_min, record_date, created_utc_ms, updated_utc_ms) "
+        "VALUES ('c1','陈野来了。',2,1,'Asia/Shanghai',480,240,'2026-12-20',1,1)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 26);
+      expect([for (final r in await db.customSelect('SELECT id, content, revision, heard, heard_revision FROM cards').get()) r.data],
+          [{'id': 'c1', 'content': '陈野来了。', 'revision': 2, 'heard': null, 'heard_revision': null}]);
+      for (final table in ['card_fixes', 'heard_forms']) {
+        expect(await db.customSelect('SELECT * FROM $table').get(), isEmpty, reason: table);
+      }
     } finally { await db.close(); }
   });
 }

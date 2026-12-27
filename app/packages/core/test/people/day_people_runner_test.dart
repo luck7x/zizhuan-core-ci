@@ -69,7 +69,7 @@ void main() {
     model = FakePeople();
     rebuilt = [];
     settled = [];
-    runner = DayPeopleRunner(s, model, rebuild: (_, id) async => rebuilt.add(id), onSettled: (_, d) async => settled.add(d));
+    runner = DayPeopleRunner(s, model, proofText: cards.proofText, rebuild: (_, id) async => rebuilt.add(id), onSettled: (_, d) async => settled.add(d));
   });
   tearDown(() => db.close());
 
@@ -86,22 +86,26 @@ void main() {
   Future<bool> observed(String card) async => (await state(card))['observation_id'] != null;
 
   group('到期与批次', () {
-    test('最后一次提出满 1 小时才认，或经过 12 / 17 / 23 点；手动的马上；这天要认的一起排', () async {
+    test('最后一次提出满 1 分钟才认，或经过 12 / 17 / 23 点；手动的马上；这天要认的一起排', () async {
       final a = await write('上午和小郝开会');
-      clock.ms = at(9, 30);
+      clock.ms += 50000;
       final b = await write('小郝又来了');
-      clock.ms = at(10, 29);
-      expect(await enqueueDayPeople(s), 0, reason: '距最后一次提出还不到 1 小时');
-      clock.ms = at(10, 30);
+      clock.ms += 59000;
+      expect(await enqueueDayPeople(s), 0, reason: '距最后一次提出还不到 1 分钟：还在接着写');
+      clock.ms += 1000;
       expect([await runner.runNext(), rebuilt], [JobRunResult.done, [a, b]]);
+      expect(model.requests.single.first['content'], isNot(contains('当天别的卡片')));
 
-      clock.ms = at(11, 50);
-      await write('小郝改了方案');
-      clock.ms = at(11, 59);
+      clock.ms = at(12) - 20000;
+      final c = await write('小郝改了方案');
+      clock.ms = at(12) - 1000;
       expect(await enqueueDayPeople(s), 0);
       clock.ms = at(12);
       expect([await enqueueDayPeople(s), await enqueueDayPeople(s)], [1, 0], reason: '过了检查点就到期；已有活动任务就不再排');
       expect(await runner.runNext(), JobRunResult.done);
+      expect(model.requests.last.first['content'], contains('当天别的卡片（只供参考，不要输出）：\n[09:00] 上午和小郝开会\n[09:00] 小郝又来了\n\n卡片：\n[c1] 11:59\n小郝改了方案'),
+          reason: '写完一张认一张：当天前面的话附上，帮着判断是谁');
+      expect(rebuilt.last, c);
 
       await s.tx(() => requestCardPeople(s, a, urgent: true));
       expect([await runner.runNext(), model.requests.length], [JobRunResult.done, 3]);
@@ -251,7 +255,7 @@ void main() {
     test('重建失败：整笔回滚（来源、状态、任务都不变），任务退避后重来', () async {
       final a = await write('和小郝吃饭', urgent: true);
       var broken = true;
-      runner = DayPeopleRunner(s, model, rebuild: (_, id) async => broken ? throw StateError('重建失败') : rebuilt.add(id));
+      runner = DayPeopleRunner(s, model, proofText: cards.proofText, rebuild: (_, id) async => broken ? throw StateError('重建失败') : rebuilt.add(id));
       expect(await runner.runNext(), JobRunResult.retry);
       expect([await observed(a), await readCardPeopleContent(s, a, '和小郝吃饭'), (await lastJob())['state']], [false, null, 'retry_wait']);
       broken = false;
@@ -436,7 +440,7 @@ void main() {
 
     test('请求途中租约被接管：旧执行者什么都不写；接管者用同一批', () async {
       final a = await write('和小郝吃饭', urgent: true);
-      final other = DayPeopleRunner(s, FakePeople(), rebuild: (_, id) async => rebuilt.add('接管 $id'));
+      final other = DayPeopleRunner(s, FakePeople(), proofText: cards.proofText, rebuild: (_, id) async => rebuilt.add('接管 $id'));
       JobRunResult? taken;
       model.during = () async {
         clock.ms += leaseMs + 1;

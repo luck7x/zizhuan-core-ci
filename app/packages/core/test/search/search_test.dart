@@ -30,7 +30,7 @@ void main() {
       newId: sequentialIds('search'),
     );
     cards = cardCommands(s);
-    undo = UndoCommands(s);
+    undo = undoCommands(s);
   });
   tearDown(() => db.close());
 

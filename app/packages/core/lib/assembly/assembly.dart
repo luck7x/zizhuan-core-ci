@@ -32,9 +32,11 @@ import '../people/src/pronouns/pronoun_jobs.dart' show dayPronounsKind, markPron
 import '../people/src/pronouns/pronoun_runner.dart';
 import '../people/src/portrait/portrait_runner.dart';
 import '../people/src/projection/card_people_source.dart' show clearServiceFailures;
+import '../people/src/proof/proof_commands.dart';
 import '../time/src/event_card_collaborator.dart';
 import '../time/src/jobs/day_events_jobs.dart' show dayEventsKind, markEventDayDirty;
 import '../time/src/read/big_events.dart' show bigEventsOfCards;
+import '../undo/src/undo.dart';
 
 /// 装配好的数据库：开库时先准备搜索索引——旧库升级 / 切分规则变化才全量重建，正常开库只补处理持久化脏队列。
 AppDb assembledDb(QueryExecutor e, {Clock clock = const SystemClock()}) => AppDb(e, onOpen: [_openSearch], nowUtcMs: clock.nowUtcMs);
@@ -76,7 +78,8 @@ Future<List<String>> groupCardTitles(Store s, Set<String> cardIds) async =>
 const SharedMoments groupMoments = readSharedScenes;
 
 /// 装配好的按天认人执行者：每个任务结束时，在同一个事务里通知正在等它的全天整理，并标记那一天要重新看"他 / 她"、重新抽人际关系（认出的人可能变了）。
-DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) => DayPeopleRunner(s, model, onSettled: _peopleSettled);
+DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) =>
+    DayPeopleRunner(s, model, proofText: cardCommands(s).proofText, onSettled: _peopleSettled);
 
 Future<void> _peopleSettled(Store s, String date) async {
   await dayPeopleSettled(s, date);
@@ -85,7 +88,7 @@ Future<void> _peopleSettled(Store s, String date) async {
 }
 
 /// "他 / 她和资料线索"的执行者（模型 = 识别模型；docs/person-views-plan.md §3）。
-DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayPronounsRunner(s, model);
+DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayPronounsRunner(s, model, proofText: cardCommands(s).proofText);
 
 /// 按天抽关系证据的执行者（模型 = 识别模型）。
 DayRelationsRunner dayRelationsRunner(Store s, StructuredTaskModel? model) => DayRelationsRunner(s, model);
@@ -109,7 +112,13 @@ Future<void> _captioned(Store s, List<({String id, String date})> cards) async {
 }
 
 /// 装配好的人物命令（确认、资料、建议）。
-PeopleCommands peopleCommands(Store s) => PeopleCommands(s);
+PeopleCommands peopleCommands(Store s) => PeopleCommands(s, proofText: cardCommands(s).proofText);
+
+/// 装配好的名字校对命令（改回去、是 TA、其实是别人、旧卡片一次改好）。
+ProofCommands proofCommands(Store s) => ProofCommands(s, cardCommands(s).proofText);
+
+/// 装配好的撤销：校对过的正文也能撤回去。
+UndoCommands undoCommands(Store s) => UndoCommands(s, proofText: cardCommands(s).proofText);
 
 /// 装配好的人物纠正命令（改提及、补人、恢复）。
 PersonCorrectionCommands personCorrections(Store s) => PersonCorrectionCommands(s);

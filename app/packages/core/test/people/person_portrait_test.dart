@@ -60,7 +60,7 @@ void main() {
     relFake = FakeTaskModel()..always = (error: null, raw: {'evidence': []});
     runner = PersonPortraitRunner(s, fake, tzName: tz);
     relations = DayRelationsRunner(s, relFake);
-    pronouns = DayPronounsRunner(s, FakeTaskModel()..always = (error: null, raw: {'cards': []})); // 画像先等"他 / 她"和关系（docs/person-views-plan.md §3）
+    pronouns = dayPronounsRunner(s, FakeTaskModel()..always = (error: null, raw: {'cards': []})); // 画像先等"他 / 她"和关系（docs/person-views-plan.md §3）
     await s.x("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('me','我',0,1,1), ('pa','小张',1,0,1), "
         "('pb','老王',2,0,1), ('pc','妈妈',3,0,1)");
     n = 0;

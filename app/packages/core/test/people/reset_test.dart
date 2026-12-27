@@ -6,7 +6,6 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
@@ -88,7 +87,7 @@ void main() {
       if (operation == 'delete') {
         await unchanged(() => preview(c, 'alias:小张'), 'not_found');
         await unchanged(() => reset(c, 'alias:小张'), 'not_found');
-        await UndoCommands(s).undo(old['origin_command_id'] as String);
+        await undoCommands(s).undo(old['origin_command_id'] as String);
         expect(await ms(c), ai);
         return;
       }
@@ -103,7 +102,7 @@ void main() {
       expect([rows.last['operation'], rows.last['value_json'], rows.last['origin_command_id']], ['reset', null, id]);
       await republishSource(s, c, raw);
       expect(await ms(c), ai);
-      await UndoCommands(s).undo(id);
+      await undoCommands(s).undo(id);
       expect(await ms(c), corrected);
       expect((await s.q('SELECT * FROM card_person_overrides WHERE id=?', [old['id']])).single, old);
     });
@@ -115,7 +114,7 @@ void main() {
     expect((await ovs(a)).single['remap_state'], 'ok');
     await unchanged(() => preview(a, 'alias:小张'), 'not_found');
     await unchanged(() => reset(a, 'alias:小张'), 'not_found');
-    await UndoCommands(s).undo(result.commandId);
+    await undoCommands(s).undo(result.commandId);
     expect((await ms(a)).single['person_id'], isNull);
     expect((await ms(b)).single['person_id'], isNull);
     expect((await pending(a))['state'], 'open');
@@ -146,7 +145,7 @@ void main() {
     expect((await s.q("SELECT revoked_by_command_id FROM person_aliases WHERE id='alias'")).single['revoked_by_command_id'], id);
     expect((await s.q('SELECT state FROM user_relations')).single['state'], 'revoked');
     expect(await s.q("SELECT * FROM person_aliases WHERE id IN ('oldAlias','otherAlias') ORDER BY id"), beforeOther);
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect([await s.q("SELECT * FROM person_aliases WHERE id='alias'"), await s.q('SELECT * FROM rejection_rules'), await s.q('SELECT * FROM user_relations')], beforeEffects);
     expect((await ms(b)).single['person_id'], 'P');
   });
@@ -162,7 +161,7 @@ void main() {
     for (final row in old) {
       expect((await s.q('SELECT revoked_by_command_id FROM card_person_overrides WHERE id=?', [row['id']])).single['revoked_by_command_id'], id);
     }
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect(await ms(c), corrected);
   });
 
@@ -201,15 +200,15 @@ void main() {
       final resetId = await reset(c, signature);
       final later = adding ? await add(c, 'P', 'participant') : await change(c, signature, role: 'mentioned');
       if (adding) {
-        final undoId = await UndoCommands(s).undo(resetId);
+        final undoId = await undoCommands(s).undo(resetId);
         final args = jsonDecode((await s.q('SELECT args_json FROM command_log WHERE id=?', [undoId])).single['args_json'] as String) as Map;
         expect(args['commandIds'], [resetId]); // 再补同人是新 add 对象，不修改已 reset 的旧对象。
         expect((await ms(c)).single['role'], 'participant');
         expect((await ovs(c)).singleWhere((o) => o['origin_command_id'] == later)['revoked_utc_ms'], isNull);
         return;
       }
-      await unchanged(() => UndoCommands(s).undo(resetId), 'later_changes');
-      final undoId = await UndoCommands(s).undo(resetId, includeLater: true);
+      await unchanged(() => undoCommands(s).undo(resetId), 'later_changes');
+      final undoId = await undoCommands(s).undo(resetId, includeLater: true);
       final args = jsonDecode((await s.q('SELECT args_json FROM command_log WHERE id=?', [undoId])).single['args_json'] as String) as Map;
       expect(args['commandIds'], [later, resetId]);
       expect(await ms(c), corrected);
@@ -224,7 +223,7 @@ void main() {
     await add(c, 'Q', 'mentioned');
     final marker = (await s.q('SELECT * FROM card_person_overrides WHERE origin_command_id=?', [id])).single;
     expect(marker['revoked_utc_ms'], isNull);
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect((await ms(c)).singleWhere((m) => m['surface'] == '小张')['role'], 'participant');
     expect((await ms(c)).singleWhere((m) => m['person_id'] == 'Q')['role'], 'mentioned');
   });
@@ -239,7 +238,7 @@ void main() {
     expect((await ms(c)).map((m) => m['role']), ['mentioned', 'mentioned']);
     expect(await s.q('SELECT id FROM card_person_overrides WHERE origin_command_id=?', [id]), hasLength(2));
     expect((await s.q('SELECT kind FROM command_log WHERE id=?', [id])).single['kind'], 'resetOverrides');
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect(await ms(c), corrected);
   });
 
@@ -266,7 +265,7 @@ void main() {
     expect(await s.q("SELECT id FROM card_person_overrides WHERE card_id=? AND revoked_utc_ms IS NULL AND remap_state='needs_review'", [c]), isEmpty);
     for (final o in await ovs(c)) { expect(o['revoked_by_command_id'], id); }
     expect((await s.q('SELECT kind FROM command_log WHERE id=?', [id])).single['kind'], 'discardOverride');
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect(await ovs(c), before);
   });
 
@@ -278,7 +277,7 @@ void main() {
     final before = await s.q('SELECT * FROM rejection_rules'), row = (await ovs(c)).single;
     final id = await personCorrections(s).discardOverride(c, [row['id'] as String]);
     expect(await s.q('SELECT * FROM rejection_rules'), before);
-    await UndoCommands(s).undo(id);
+    await undoCommands(s).undo(id);
     expect((await ovs(c)).single, row);
   });
 
@@ -395,7 +394,7 @@ void main() {
         return id;
       });
       final newRow = await s.q("SELECT * FROM $table WHERE id='new'");
-      final undoId = await UndoCommands(s).undo(x);
+      final undoId = await undoCommands(s).undo(x);
       final args = jsonDecode((await s.q('SELECT args_json FROM command_log WHERE id=?', [undoId])).single['args_json'] as String) as Map;
       expect(args['commandIds'], [x]);
       expect(await s.q("SELECT * FROM $table WHERE id='new'"), newRow);

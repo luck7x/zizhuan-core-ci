@@ -15,6 +15,9 @@ import 'person_calibration.dart';
 import '../../../infra/src/commands/command_log.dart';
 import '../projection/card_people_rebuild.dart';
 import '../projection/card_people_source.dart';
+import '../proof/card_fixes.dart' show dropAskedFixes;
+import '../proof/proof_commands.dart' show fixWritten;
+import '../proof/respell.dart' show ProofText;
 import 'people_cards.dart';
 import 'person_overrides.dart';
 import 'person_profiles.dart';
@@ -42,9 +45,12 @@ final class ExistingPerson extends PersonChoice {
 final class NotAPerson extends PersonChoice { const NotAPerson(); }
 
 class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
-  PeopleCommands(this.s);
+  PeopleCommands(this.s, {required this.proofText});
   @override
   final Store s;
+
+  /// 确认时顺手把听错的名字改进正文用（装配注入卡片命令）。
+  final ProofText proofText;
 
   /// C16：编辑人物资料；只记录本次改动字段的旧值，别名沿用命令行的新建/作废机制。
   Future<String> editPerson(String id, {String? name, int? palette, List<String> addAliases = const [],
@@ -148,8 +154,11 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
 
   /// 06 §6.1 确认事务。返回人物 id（NotAPerson → null）与供撤销使用的命令 ID。
   /// [fields]：新建人物时一起填上的默认资料（确认面板里点选的 AI 判断，docs/person-views-plan.md §2）；同一个命令，撤销时一起撤。
+  /// [written]：这个写法是听错的，该写成它（docs/autobiography-plan.md §7.1 A5）：正文改过来，听错的写法不记成别名，只记"听错过"；
+  /// 别的卡里同样写法、也还没确认的一起改。
   Future<({String? personId, String commandId})> confirmPerson(String pendingId, PersonChoice choice,
-      {required int generation, Map<String, String> fields = const {}}) async {
+      {required int generation, Map<String, String> fields = const {}, String? written}) async {
+    final fixed = written?.trim() ?? '';
     final result = await s.tx(() async {
       final rows = await s.q('SELECT * FROM pending_confirmations WHERE id=?', [pendingId]);
       if (rows.isEmpty) throw CommandRejected('stale');
@@ -204,7 +213,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
         'aliasNorm': aliasNorm, 'newPersonId': null,
       });
       String? personId;
-      var sharedChanged = false;
+      var sharedChanged = false, fixing = false;
       if (choice is NotAPerson) {
         sharedChanged = await _rejectAlias(aliasNorm, commandId);
         // 同写法的全部称呼，在每段的第一处位置写删除
@@ -239,12 +248,24 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
         }
         await _override(card, key, anchor, 'person_binding', 'set', commandId, personId: personId);
         // 参数规则：显式 context 优先；没有 context 时，仅 remember 且非泛称才写 global。
-        if (context != null || (remember && !isGenericPersonTerm(alias))) {
-          sharedChanged = await _rememberAlias(personId, alias, aliasNorm, context, commandId);
+        if (fixed.isNotEmpty && normalizePersonText(fixed) != aliasNorm) {
+          if (choice is NewPerson) await _rememberAlias(personId, fixed, normalizePersonText(fixed), null, commandId);
+          fixing = true;
+        } else if (context != null || (remember && !isGenericPersonTerm(alias))) {
+          sharedChanged = await _rememberAlias(personId, alias, aliasNorm, context, commandId, source: choice is ExistingPerson ? 'user' : 'confirm'); // "TA 也叫这个"
         }
       }
       if(resolutionHint!=null)await recordPersonCalibration(s,commandId:commandId,cardId:cardId,pendingKey:key,hint:resolutionHint,personId:personId,notAPerson:choice is NotAPerson);
       await s.x('UPDATE pending_confirmations SET state=?, resolved_utc_ms=? WHERE id=?', [choice is NotAPerson ? 'rejected' : 'accepted', s.now, pendingId]);
+      if (fixing) {
+        final changed = [
+          for (final c in {cardId, ...await personPendingCards(s, aliasNorm)}) ...await fixWritten(s, proofText, c, heardNorm: aliasNorm, written: fixed, personId: personId!),
+        ];
+        final args = _payload((await s.q('SELECT args_json FROM command_log WHERE id=?', [commandId])).single['args_json']);
+        await log.updateArgs(commandId, {...args.cast<String, Object?>(), 'fixes': changed});
+      } else {
+        await dropAskedFixes(s, alias); // 问过"是不是 TA"的写法有答案了，正文里不再标
+      }
       await rebuildCardPeople(s, cardId);
       if (sharedChanged) await _rebuildRelated(cardId, aliasNorm);
       return (stale: false, personId: personId, commandId: commandId);
@@ -289,7 +310,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
         value: operation == 'set' ? {'person_id': personId} : null);
   }
 
-  Future<bool> _rememberAlias(String personId, String alias, String norm, String? context, String commandId) async {
+  Future<bool> _rememberAlias(String personId, String alias, String norm, String? context, String commandId, {String source = 'confirm'}) async {
     final scope = context == null ? 'global' : 'with_context';
     final old = await s.q('SELECT 1 FROM person_aliases WHERE person_id=? AND alias_norm=? AND scope=? AND context_person_id IS ? AND revoked_utc_ms IS NULL',
         [personId, norm, scope, context]);
@@ -297,7 +318,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
     // 06 §3.1：只新建；已作废历史行不复用，也不在普通命令中还原。
     await CommandJournal(s).insertOwned('person_aliases', commandId, {
       'id': s.newId(), 'person_id': personId, 'alias': alias, 'alias_norm': norm, 'scope': scope,
-      'context_person_id': context, 'source': 'confirm', 'created_utc_ms': s.now,
+      'context_person_id': context, 'source': source, 'created_utc_ms': s.now,
     });
     return true;
   }

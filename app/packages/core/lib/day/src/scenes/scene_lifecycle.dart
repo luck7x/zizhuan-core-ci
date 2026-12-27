@@ -9,8 +9,11 @@ import 'scene_identity.dart';
 const goneRetentionMs = 90 * 24 * 3600 * 1000;
 
 /// 改正文：本卡的有效来源搬到新坐标（搬不了标 stale，平移后重叠的合并）；覆盖锚点里本卡、当前版本的条目搬过去，搬不了保留原值。
-Future<void> remapDayScenesForEdit(Store s, String cardId, {required String oldText, required String newText, required int oldRevision, required int newRevision}) async {
+/// [byPosition]：AI 校对改掉的就是锚点里的字，按位置搬（文字可以变）；用户改正文时照旧要求那几个字还在。
+Future<void> remapDayScenesForEdit(Store s, String cardId, {required String oldText, required String newText, required int oldRevision, required int newRevision,
+    bool byPosition = false}) async {
   final mapping = TextMapping(oldText, newText);
+  TextAnchor? move(TextAnchor a) => byPosition ? mapping.moved(a) : mapping.remap(a);
   final rows = await s.q("SELECT * FROM day_scene_sources WHERE card_id=? AND state='ok' AND card_revision=? ORDER BY scene_id, span_start", [cardId, oldRevision]);
   final byScene = <String, List<Row>>{};
   for (final r in rows) {
@@ -20,7 +23,7 @@ Future<void> remapDayScenesForEdit(Store s, String cardId, {required String oldT
     final moved = <SceneSpan>[];
     final stale = <Row>[];
     for (final x in xs) {
-      final a = mapping.remap(TextAnchor.at(oldText, x['span_start'] as int, x['span_end'] as int));
+      final a = move(TextAnchor.at(oldText, x['span_start'] as int, x['span_end'] as int));
       if (a == null || a.end <= a.start) {
         stale.add(x);
       } else {
@@ -45,7 +48,7 @@ Future<void> remapDayScenesForEdit(Store s, String cardId, {required String oldT
       for (final e in anchor)
         () {
           if (e['card_id'] != cardId || e['card_revision'] != oldRevision || e['text'] is! String || (e['text'] as String).isEmpty) return e;
-          final a = mapping.remap(TextAnchor(e['span_start'] as int, e['span_end'] as int, e['text'] as String, (e['before'] ?? '') as String, (e['after'] ?? '') as String));
+          final a = move(TextAnchor(e['span_start'] as int, e['span_end'] as int, e['text'] as String, (e['before'] ?? '') as String, (e['after'] ?? '') as String));
           if (a == null) return e; // 搬不了：保留整条旧锚点，下次从同一版本再试不到也不改
           changed = true;
           return {...e, 'card_revision': newRevision, 'span_start': a.start, 'span_end': a.end, 'text': a.text, 'before': a.before, 'after': a.after};

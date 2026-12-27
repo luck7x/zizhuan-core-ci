@@ -1,0 +1,33 @@
+-- 校对记录（docs/autobiography-plan.md §7.1，v26）：语音听错的名字、写错的"他 / 她"，在哪、听成什么、该写什么。
+import '../../../infra/src/db/schema.drift';
+
+-- 一处一行。位置是 card_revision 这一版正文的坐标（UTF-16，左闭右开）；只有 card_revision 等于卡片当前版本的行有效，
+-- 所以编辑、换版本之后旧行自然失效，删除、恢复不用另记。
+-- state：applied 已改（正文里是 written）；asked 拿不准，正文没动（是 heard），等用户点；proposed 旧卡片里找到的，正文没动，等用户过目后一次改；
+-- reverted 用户改回去的（正文是 heard）：不标线，重新认人也不再改这个写法。
+CREATE TABLE card_fixes (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  card_revision INTEGER NOT NULL,
+  start_at INTEGER NOT NULL CHECK (start_at >= 0),
+  end_at INTEGER NOT NULL CHECK (end_at > start_at),
+  heard TEXT NOT NULL,
+  written TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('name', 'pronoun')),
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  sure TEXT NOT NULL CHECK (sure IN ('certain', 'likely', 'unsure')),
+  reason TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL CHECK (state IN ('applied', 'asked', 'proposed', 'reverted')),
+  created_utc_ms INTEGER NOT NULL
+) AS CardFixRow;
+CREATE INDEX card_fixes_card ON card_fixes (card_id, card_revision);
+CREATE INDEX card_fixes_person ON card_fixes (person_id);
+
+-- 每个人以前被听成过什么（改过、你点过"是 TA"的都算）。只放进认人的提示词，不拿来机械替换（"成也"也是成语里的字）。
+CREATE TABLE heard_forms (
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  heard TEXT NOT NULL,
+  times INTEGER NOT NULL DEFAULT 1,
+  last_utc_ms INTEGER NOT NULL,
+  PRIMARY KEY (person_id, heard)
+);

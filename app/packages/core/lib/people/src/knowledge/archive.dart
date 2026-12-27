@@ -4,6 +4,7 @@
 // 都是只读参考，AI 不改它们。人很多时只放最近出现过的 [archiveMaxPeople] 个（[readArchive] 的 include 里的人一定放）。
 import '../../../infra/src/db/store.dart';
 import '../domain/belief_votes.dart';
+import '../domain/sounds_like.dart';
 import '../read/current_people.dart';
 
 const archiveMaxPeople = 300;
@@ -13,6 +14,9 @@ class ArchivePerson {
   final String id, key, name;
   final aliases = <String>[], toMe = <String>[], fields = <String>[], tags = <String>[];
   String gender = '', metOn = '', note = '';
+
+  /// 只有认人这一步用（[readHearingArchive]）：在哪些圈子里、以前被语音听成过什么。不进 [describe]，免得别的任务因为它们变了重跑。
+  final circles = <String>[], heard = <String>[];
 
   /// 不带编号的一行：名字｜也叫：…｜和你：…｜性别：…｜认识于：…｜备注：…｜资料…｜你的标签：…（按对核对的输入与指纹用它）
   String get describe => [
@@ -41,12 +45,17 @@ class PersonArchive {
   late final byId = {for (final p in people) p.id: p};
 
   /// 整份档案（放进模型输入的开头）。
-  String get text {
+  String get text => _text((p) => p.line);
+
+  /// 认人用的：每个人后面多了圈子和听错过的写法。
+  String get hearingText => _text((p) => [p.line, if (p.circles.isNotEmpty) '圈子：${p.circles.join('、')}', if (p.heard.isNotEmpty) '听错过：${p.heard.join('、')}'].join('｜'));
+
+  String _text(String Function(ArchivePerson) line) {
     final known = [for (final r in userPairs.values) for (final u in r) '${u.text((id) => byId[id]!.key)}（你标的）', for (final b in beliefs) '$b（核对过的）'];
     return [
       '人物档案（用户确认过的人；"和你"等资料是用户自己填的，只作参考）：',
       if (people.isEmpty) '（还没有）',
-      for (final p in people) p.line,
+      for (final p in people) line(p),
       '已知的人与人关系：${known.isEmpty ? '无' : ''}',
       for (final r in known) '- $r',
       '用户说过"不是人"的写法：${rejected.isEmpty ? '无' : rejected.join('、')}',
@@ -165,4 +174,29 @@ Future<PersonArchive> readArchive(Store s, {Set<String> include = const {}}) asy
       r['rule_key'] as String,
   ];
   return PersonArchive(people, userPairs, beliefs, rejected, selfId);
+}
+
+/// 认人和校对名字用的档案（docs/autobiography-plan.md §7.1 A2）：在 [readArchive] 上加圈子和"听错过"。以前点"是已有的人"时，听错的写法被记成了别名；
+/// 这样的（确认时记下的、听着像 TA 的名字或你填的别名）从"也叫"挪到"听错过"，AI 才知道要改，而不是当成 TA 的另一个名字。
+Future<PersonArchive> readHearingArchive(Store s) async {
+  final a = await readArchive(s);
+  for (final r in await s.q('SELECT person_id, heard FROM heard_forms ORDER BY times DESC, last_utc_ms DESC')) {
+    final p = a.byId[r['person_id']];
+    if (p != null && p.heard.length < 6) p.heard.add(r['heard'] as String);
+  }
+  final confirmed = <String, Set<String>>{};
+  for (final r in await s.q("SELECT person_id, alias FROM person_aliases WHERE revoked_utc_ms IS NULL AND scope='global' AND source='confirm'")) {
+    (confirmed[r['person_id'] as String] ??= {}).add(r['alias'] as String);
+  }
+  for (final p in a.people) {
+    final maybe = confirmed[p.id] ?? const <String>{}, real = [p.name, for (final n in p.aliases) if (!maybe.contains(n)) n];
+    final wrong = [for (final n in p.aliases) if (maybe.contains(n) && real.any((r) => misheardOf(n, r))) n];
+    p.aliases.removeWhere(wrong.contains);
+    p.heard.addAll(wrong.where((n) => !p.heard.contains(n)));
+  }
+  for (final r in await s.q('SELECT m.person_id, g.name FROM person_group_members m JOIN person_groups g ON g.id = m.group_id '
+      'WHERE m.revoked_utc_ms IS NULL AND g.revoked_utc_ms IS NULL ORDER BY g.created_utc_ms, g.id')) {
+    a.byId[r['person_id']]?.circles.add(r['name'] as String);
+  }
+  return a;
 }

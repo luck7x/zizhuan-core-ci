@@ -9,6 +9,8 @@ import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/person_network_model.dart';
+import '../proof/pronoun_fixes.dart';
+import '../proof/respell.dart' show ProofText;
 import 'pronoun_check.dart';
 import 'pronoun_input.dart';
 import 'pronoun_jobs.dart';
@@ -17,7 +19,10 @@ import 'pronoun_read.dart' show syncProfileSuggestions;
 class _Lost implements Exception {}
 
 class DayPronounsRunner {
-  DayPronounsRunner(this.s, this.model, {this.renewEvery = const Duration(seconds: 20)}) : queue = dayPronounsQueue(s);
+  DayPronounsRunner(this.s, this.model, {required this.proofText, this.renewEvery = const Duration(seconds: 20)}) : queue = dayPronounsQueue(s);
+
+  /// 写错的"他 / 她"怎么改进正文（装配注入卡片命令）。
+  final ProofText proofText;
   final Store s;
   final StructuredTaskModel? model;
   final KindJobQueue queue;
@@ -104,9 +109,11 @@ class DayPronounsRunner {
           return JobRunResult.superseded;
         }
         for (final c in input.cards) {
-          await writeCardPronouns(s, c.id, c.revision, check.pronouns[c.id] ?? const [], check.profile[c.id] ?? const []);
+          final (revision, refs) = await proofPronouns(s, proofText, input.archive, cardId: c.id, revision: c.revision, text: c.text, refs: check.pronouns[c.id] ?? const []);
+          await writeCardPronouns(s, c.id, revision, refs, check.profile[c.id] ?? const []);
         }
-        await pronounDayDone(s, date, input.hash, m.model);
+        // 改了字，卡片换了版本：按改好以后的样子记指纹，不为这几个字再请求一次
+        await pronounDayDone(s, date, (await readPronounInput(s, date))?.hash ?? input.hash, m.model);
         await queue.settle(job, 'done');
         await syncProfileSuggestions(s);
         return JobRunResult.done;

@@ -3,7 +3,9 @@
 // 没有实际改动不通知；识别发布、人工纠正不是卡片变更（§2.5 第 2 条），不走这里。
 import '../../infra/src/db/store.dart';
 
-enum CardChangeKind { create, editText, editInputTime, delete, restore, purge }
+/// [proof]：AI 校对改了正文、或把校对改回去（docs/autobiography-plan.md §7.1）。版本会变，但不是用户编辑：不重新认人；
+/// 改掉的就是名字本身，跟着正文走的位置要按位置搬，不能按"那几个字还在"找。
+enum CardChangeKind { create, editText, editInputTime, delete, restore, purge, proof }
 
 /// 一次真实的卡片变更。[before] 与 [cardIds] 一一对应（新建时为空）；[after] 在应用阶段前由卡片命令填好（彻底删除时为空）。
 class CardChange {

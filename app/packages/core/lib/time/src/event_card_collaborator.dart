@@ -13,7 +13,7 @@ class EventCardCollaborator extends CardCollaborator {
     switch (change.kind) {
       case CardChangeKind.create || CardChangeKind.restore:
         await markEventDayDirty(s, change.after.single['record_date'] as String);
-      case CardChangeKind.editText || CardChangeKind.delete:
+      case CardChangeKind.editText || CardChangeKind.delete || CardChangeKind.proof:
         await markEventDayDirty(s, change.before.single['record_date'] as String);
       case CardChangeKind.editInputTime:
         final from = change.before.single['record_date'] as String, to = change.after.single['record_date'] as String;

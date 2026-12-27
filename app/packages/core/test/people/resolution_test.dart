@@ -9,7 +9,6 @@ import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/people/src/ai/person_decider.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
@@ -290,7 +289,7 @@ void main() {
               : const ExistingPerson('p', remember: false),
           generation: p['generation'] as int,
         );
-        if (action == 'undo') await UndoCommands(s).undo(result.commandId);
+        if (action == 'undo') await undoCommands(s).undo(result.commandId);
       };
       expect(await resolver.runNext(), JobRunResult.superseded);
       expect(await s.q('SELECT * FROM person_resolution_suggestions'), isEmpty);
@@ -349,7 +348,7 @@ void main() {
           const ExistingPerson('p', remember: false),
           generation: p['generation'] as int,
         );
-    await UndoCommands(s).undo(confirmed.commandId);
+    await undoCommands(s).undo(confirmed.commandId);
     expect(await readPersonResolutionHints(s, pendingKeys: [k]), isEmpty);
   });
   test('只提出重新认人、还没认完：代际已变，旧建议不再显示；在途的判断也丢弃', () async {
@@ -420,7 +419,7 @@ void main() {
             const ExistingPerson('p'),
             generation: p['generation'] as int,
           );
-      await UndoCommands(s).undo(confirmed.commandId);
+      await undoCommands(s).undo(confirmed.commandId);
     };
     expect(await resolver.runNext(), JobRunResult.superseded);
     expect((await pending(a))['state'], 'open');
@@ -450,7 +449,7 @@ void main() {
         containsPair('choice', 'B'),
       ),
     );
-    await UndoCommands(s).undo(confirmed.commandId);
+    await undoCommands(s).undo(confirmed.commandId);
     expect((await readCalibrationStats(s)).total, 0);
     expect((await pending(card))['state'], 'open');
   });
@@ -471,7 +470,7 @@ void main() {
       expect(stats.corrections, 0);
       expect(stats.audits, hit ? 1 : 0);
       if (hit) expect(stats.buckets.single.accuracy, 1.0);
-      await UndoCommands(s).undo(confirmed.commandId);
+      await undoCommands(s).undo(confirmed.commandId);
       expect((await readCalibrationStats(s)).total, 0);
     });
   }
@@ -490,7 +489,7 @@ void main() {
     expect(stats.corrections, 1);
     expect(stats.audits, 0);
     expect(stats.buckets.single.accuracy, isNull);
-    await UndoCommands(s).undo(command.commandId);
+    await undoCommands(s).undo(command.commandId);
     expect((await readCalibrationStats(s)).total, 0);
   });
 

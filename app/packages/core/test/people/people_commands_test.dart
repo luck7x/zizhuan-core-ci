@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
@@ -43,7 +42,7 @@ void main() {
     final alias = (await s.q('SELECT * FROM person_aliases WHERE origin_command_id=?', [command])).single;
     expect(alias, allOf(containsPair('alias_norm', 'Alice'), containsPair('source', 'user'), containsPair('scope', 'global'),
         containsPair('context_person_id', null), containsPair('revoked_utc_ms', null)));
-    final undo = await UndoCommands(s).undo(command);
+    final undo = await undoCommands(s).undo(command);
     expect(await person(), old);
     expect((await s.q('SELECT * FROM person_aliases WHERE id=?', [alias['id']])).single,
         {...alias, 'revoked_by_command_id': undo, 'revoked_utc_ms': s.now});
@@ -57,7 +56,7 @@ void main() {
     expect(await person(), {...old, 'met_on': null});
     expect((await s.q('SELECT * FROM person_aliases')).single,
         {...alias, 'revoked_by_command_id': command, 'revoked_utc_ms': s.now});
-    await UndoCommands(s).undo(command);
+    await undoCommands(s).undo(command);
     expect(await person(), old);
     expect((await s.q('SELECT * FROM person_aliases')).single, alias);
   });
@@ -99,7 +98,7 @@ void main() {
           containsPair('kind', 'teacher_student'), containsPair('label', '导师'), containsPair('origin_command_id', command)));
     expect((await s.q('SELECT * FROM user_relations WHERE relation_key=?', [old['relation_key']])).single,
         {...old, 'state': 'revoked', 'revoked_by_command_id': command});
-    final undo = await UndoCommands(s).undo(command);
+    final undo = await undoCommands(s).undo(command);
     expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single, old);
     expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single, allOf(containsPair('relation_key', old['relation_key']), containsPair('label', '同门')));
     expect((await s.q('SELECT * FROM user_relations WHERE origin_command_id=?', [command])).single,
@@ -107,7 +106,7 @@ void main() {
     final otherDirection = await people.editPerson('P', relationToMe: (kind: 'superior_subordinate', personIsA: false, label: '下属'));
     expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single,
         allOf(containsPair('a_person_id', self), containsPair('b_person_id', 'P'), containsPair('directed', 1)));
-    await UndoCommands(s).undo(otherDirection);
+    await undoCommands(s).undo(otherDirection);
     expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single, old);
   });
 
@@ -119,7 +118,7 @@ void main() {
     final command = await people.editPerson('P', clearRelationToMe: true);
     expect(await s.q("SELECT * FROM user_relations WHERE state='active'"), isEmpty);
     expect((await s.q('SELECT * FROM user_relations')).single, {...old, 'state': 'revoked', 'revoked_by_command_id': command});
-    await UndoCommands(s).undo(command);
+    await undoCommands(s).undo(command);
     expect((await s.q('SELECT * FROM user_relations')).single, old);
     expect((await s.q("SELECT * FROM user_relations WHERE state='active'")).single['label'], '同门');
     expect((await s.q('SELECT * FROM people WHERE is_self=1')).single, self);

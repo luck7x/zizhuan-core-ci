@@ -6,9 +6,9 @@ import '../../../infra/src/jobs/job_queue.dart';
 import '../projection/card_people_source.dart';
 
 const dayPeopleKind = 'day_people';
-const dayPeopleDelayMs = 3600000; // 最后一次提出认人满 1 小时，或之后经过下面的检查点（与全天整理同一政策）
+const dayPeopleDelayMs = 60000; // 最后一次提出认人满 1 分钟（0.7 起：写完就改对名字；原来 1 小时），或之后经过下面的检查点
 const dayPeopleCheckpointHours = [12, 17, 23];
-const dayPeopleDailyRequests = 60; // 每天最多实际请求数（主请求与返修都算）
+const dayPeopleDailyRequests = 200; // 每天最多实际请求数（主请求与返修都算；0.7 起一两张卡就认一次，升级时还要把旧卡重读一遍）
 const dayPeopleBatchCards = 10; // 实验里 20 张一批不达标（§3.6）
 const dayPeopleBatchChars = 8000;
 

@@ -7,6 +7,7 @@ import 'commands/person_overrides.dart';
 import 'pipeline/day_people_jobs.dart' show startDayPeople;
 import 'projection/card_people_rebuild.dart';
 import 'projection/card_people_source.dart';
+import 'proof/card_fixes.dart' show carryCardFixes, clearCardFixes;
 
 class PeopleCardCollaborator extends CardCollaborator {
   PeopleCardCollaborator(this.s);
@@ -20,9 +21,14 @@ class PeopleCardCollaborator extends CardCollaborator {
       case CardChangeKind.create:
         await requestCardPeople(s, id, paused: change.saveOnly);
       case CardChangeKind.editText:
-        await remapPersonOverrides(s, id, TextMapping(change.before.single['content'] as String, change.after.single['content'] as String));
+        final before = change.before.single, after = change.after.single;
+        final m = TextMapping(before['content'] as String, after['content'] as String);
+        await remapPersonOverrides(s, id, m);
+        await clearCardFixes(s, id); // 用户保存的就是新的原话
+        await carryCardFixes(s, id, before['revision'] as int, after['revision'] as int, m: m); // 剩下的是改回去过的，记着不再改
         await requestCardPeople(s, id); // 用户的暂停不变：选了"先只保存原文"，改几个字不会把内容发出去
       case CardChangeKind.editInputTime:
+        await carryCardFixes(s, id, change.before.single['revision'] as int, change.after.single['revision'] as int); // 正文没变，校对标记跟到新版本
         await requestCardPeople(s, id);
       case CardChangeKind.delete:
         await expireOpenConfirmations(s, id);
@@ -31,6 +37,8 @@ class PeopleCardCollaborator extends CardCollaborator {
         if (!await rebuildCardPeople(s, id)) await requestCardPeople(s, id);
       case CardChangeKind.purge:
         break;
+      case CardChangeKind.proof:
+        break; // 人物来源、纠正的锚点、校对记录由发起校对的函数在同一事务里写好（proof/respell.dart），不重新认人
     }
   }
 }

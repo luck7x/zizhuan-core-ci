@@ -20,6 +20,12 @@ class DayCardCollaborator extends CardCollaborator {
         await markDayDirty(s, before['record_date'] as String);
         await remapDayScenesForEdit(s, before['id'] as String, oldText: before['content'] as String, newText: after['content'] as String,
             oldRevision: before['revision'] as int, newRevision: after['revision'] as int);
+      case CardChangeKind.proof:
+        // AI 改对了名字：和改正文一样要重新整理，但条目的来源和你改过的条目按位置跟过去，不因为那几个字变了就失效
+        final before = change.before.single, after = change.after.single;
+        await markDayDirty(s, before['record_date'] as String);
+        await remapDayScenesForEdit(s, before['id'] as String, oldText: before['content'] as String, newText: after['content'] as String,
+            oldRevision: before['revision'] as int, newRevision: after['revision'] as int, byPosition: true);
       case CardChangeKind.delete || CardChangeKind.restore:
         await markDayDirty(s, change.before.single['record_date'] as String);
       case CardChangeKind.editInputTime:

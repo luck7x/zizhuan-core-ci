@@ -19,6 +19,8 @@ CREATE TABLE cards (
   updated_utc_ms INTEGER NOT NULL,
   deleted_utc_ms INTEGER,
   purge_after_utc_ms INTEGER,
+  heard TEXT,                                          -- v26：AI 校对过的卡，这里是用户存下的原话（content 是校对后的）；空 = 现在的正文就是原话。只和 content 一起变
+  heard_revision INTEGER,                              -- v26：校对过的卡，用户最后存下的是哪一版。拿着这一版以后的版本保存、撤销都不算冲突（校对不挡用户）
   CHECK ((deleted_utc_ms IS NULL) = (purge_after_utc_ms IS NULL))
 );
 CREATE INDEX cards_record_date ON cards(record_date) WHERE deleted_utc_ms IS NULL;

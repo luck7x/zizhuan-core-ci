@@ -14,7 +14,6 @@ import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
 import 'package:zizhuan_core/people/src/knowledge/archive.dart';
 import 'package:zizhuan_core/people/src/pipeline/person_info_context.dart';
-import 'package:zizhuan_core/undo/src/undo.dart';
 
 import '../support/people_source.dart';
 
@@ -44,9 +43,9 @@ void main() {
     expect(await people.setPersonTags('p', ['靠谱', '话多']), isNull);
     final second = (await people.setPersonTags('p', ['靠谱', '爱运动']))!;
     expect(await tags(), ['靠谱', '爱运动']);
-    await UndoCommands(s).undo(second);
+    await undoCommands(s).undo(second);
     expect(await tags(), ['靠谱', '话多']);
-    await UndoCommands(s).undo(first);
+    await undoCommands(s).undo(first);
     expect(await tags(), isEmpty);
   });
 
@@ -62,11 +61,11 @@ void main() {
     expect(await s.q('SELECT text FROM person_notes WHERE revoked_utc_ms IS NOT NULL'), [{'text': '做事踏实'}]);
     final removed = await people.removePersonThought((await readPersonView(s, 'p')).thoughts.first.id);
     expect(await thoughts(), [('做事踏实，靠得住', t0 - 86400000)]);
-    await UndoCommands(s).undo(removed);
-    await UndoCommands(s).undo(edit);
+    await undoCommands(s).undo(removed);
+    await undoCommands(s).undo(edit);
     expect(await thoughts(), [('最近有点疏远', t0), ('做事踏实', t0 - 86400000)]);
-    await UndoCommands(s).undo(b);
-    await UndoCommands(s).undo(a);
+    await undoCommands(s).undo(b);
+    await undoCommands(s).undo(a);
     expect(await thoughts(), isEmpty);
   });
 

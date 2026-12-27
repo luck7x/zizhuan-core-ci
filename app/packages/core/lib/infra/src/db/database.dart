@@ -29,6 +29,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/avatars.drift',
     '../../../people/src/db/person_network.drift',
     '../../../people/src/db/person_chat.drift',
+    '../../../people/src/db/card_fixes.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -42,7 +43,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 25;
+  static const currentSchemaVersion = 26;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -302,6 +303,15 @@ class AppDb extends _$AppDb {
       await m.createTable(schema.personChatSummaries);
       await m.createIndex(schema.personChatSummariesChat);
       await m.alterTable(TableMigration(schema.processingJobs)); // 任务种类加 day_pronouns（CHECK 只加不减）
+    },
+    from25To26: (m, schema) async {
+      // 2026-12-27 名字校对（docs/autobiography-plan.md §7.1）：卡片留原话；校对记录；听错过的写法。
+      await m.addColumn(schema.cards, schema.cards.heard);
+      await m.addColumn(schema.cards, schema.cards.heardRevision);
+      await m.createTable(schema.cardFixes);
+      await m.createIndex(schema.cardFixesCard);
+      await m.createIndex(schema.cardFixesPerson);
+      await m.createTable(schema.heardForms);
     },
   );
 }

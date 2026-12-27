@@ -37,6 +37,19 @@ CardPeopleContent dayPeopleContent(String cardId, String text, List<Map> raw) =>
       segments: [(0, text.length)],
     );
 
+/// 反过来：来源内容 → 认人条目（写法、说明、在不在场、对到的人），换写法之后重新求位置用。
+List<Map> rawOfContent(CardPeopleContent c) => [
+      for (final r in c.input.refs)
+        if ([for (final o in c.input.occurrences) if (o.origin == 'mention' && o.ref == r.ref) o.role] case final roles when roles.isNotEmpty)
+          {'name': r.surface, 'note': r.descriptor, 'role': roles.contains('participant') ? 'with' : 'mentioned', 'hint': r.hint},
+    ];
+
+/// 正文里的写法换过了（名字校对）：来源换成新正文的，跟到新版本；认人的代际不动——不用再认一遍，原来要求的重新认人也照旧。
+Future<void> replaceCardPeople(Store s, String cardId, {required CardPeopleContent source, required int revision}) async {
+  await writeCardPeopleContent(s, cardId, source);
+  await s.x("UPDATE card_people_state SET observation_id=?, card_revision=?, source='day_people' WHERE card_id=?", [s.newId(), revision, cardId]);
+}
+
 /// 整卡替换认人来源。
 Future<void> writeCardPeopleContent(Store s, String cardId, CardPeopleContent source) async {
   if (source.segments.length != source.evidenceKeys.length || source.segments.length != source.input.segmentTexts.length) {
@@ -102,6 +115,12 @@ Future<CardPeopleContent?> readCardPeopleContent(Store s, String cardId, String 
 Future<int> requestLegacyPeople(Store s) => s.x(
       "UPDATE card_people_state SET generation=generation+1, requested_utc_ms=? WHERE source='legacy' AND paused=0 AND observed_generation=generation "
       'AND card_id IN (SELECT id FROM cards WHERE deleted_utc_ms IS NULL)',
+      [s.now],
+    );
+
+/// 0.7 名字校对（docs/autobiography-plan.md §7.1 A7）：所有没删、没暂停的卡按新的认人重读一遍（以前失败封顶、不再自动认的也一起）。返回提出的张数。
+Future<int> requestAllPeople(Store s) => s.x(
+      'UPDATE card_people_state SET generation=generation+1, requested_utc_ms=? WHERE paused=0 AND card_id IN (SELECT id FROM cards WHERE deleted_utc_ms IS NULL)',
       [s.now],
     );
 

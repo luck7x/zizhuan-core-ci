@@ -40,7 +40,7 @@ Future<_Document?> _document(
     case 'card':
       final rows = await _query(
         db,
-        'SELECT content FROM cards WHERE id=? AND deleted_utc_ms IS NULL',
+        'SELECT * FROM cards WHERE id=? AND deleted_utc_ms IS NULL',
         [id],
       );
       if (rows.isEmpty) return null;
@@ -56,6 +56,7 @@ Future<_Document?> _document(
         body: [
           rows.single['content'] as String,
           for (final n in notes) ...[n['caption'] as String, n['visible_text'] as String],
+          rows.single['heard'] as String? ?? '', // 名字校对过的卡：语音写成的样子也搜得到（v26 之前的库没有这一列）
         ].where((t) => t.isNotEmpty).join('\n'),
       );
     case 'person':

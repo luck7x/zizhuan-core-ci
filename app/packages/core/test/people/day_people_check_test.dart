@@ -15,8 +15,8 @@ Map reply(Map<String, List<Map>> cards) => {'cards': [for (final e in cards.entr
 void main() {
   test('随包的提示词与结构和定稿的实验版逐字一致', () {
     String lab(String path) => File('../../../lab/$path').readAsStringSync();
-    expect(dayPeopleV3Prompt, lab('model-contract/day_people_v3.prompt.md'));
-    expect(dayPeopleV3Schema, jsonDecode(lab('model-contract/day_people_v3.schema.json')));
+    expect(dayPeoplePrompt, lab('model-contract/day_people_v4.prompt.md'));
+    expect(dayPeopleSchema, jsonDecode(lab('model-contract/day_people_v4.schema.json')));
   });
 
   group('整批的结构', () {
