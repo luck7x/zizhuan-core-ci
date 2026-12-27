@@ -17,6 +17,7 @@ import '../infra/src/jobs/service_pause.dart';
 import '../search/src/search_index_store.dart';
 import '../people/src/commands/people.dart';
 import '../people/src/commands/person_corrections.dart';
+import '../people/src/commands/person_merge.dart';
 import '../people/src/ai/day_people_model.dart';
 import '../people/src/ai/person_network_model.dart';
 import '../people/src/network/relation_card_collaborator.dart';
@@ -116,6 +117,9 @@ PeopleCommands peopleCommands(Store s) => PeopleCommands(s, proofText: cardComma
 
 /// 装配好的名字校对命令（改回去、是 TA、其实是别人、旧卡片一次改好）。
 ProofCommands proofCommands(Store s) => ProofCommands(s, cardCommands(s).proofText);
+
+/// 装配好的合并人物命令。
+PersonMergeCommands personMergeCommands(Store s) => PersonMergeCommands(s, cardCommands(s).proofText);
 
 /// 装配好的撤销：校对过的正文也能撤回去。
 UndoCommands undoCommands(Store s) => UndoCommands(s, proofText: cardCommands(s).proofText);

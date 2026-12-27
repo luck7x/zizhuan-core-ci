@@ -8,6 +8,7 @@ import '../../infra/src/calibration/calibration.dart';
 import '../../infra/src/commands/command_log.dart';
 import '../../infra/src/db/confirmations.dart';
 import '../../infra/src/db/store.dart';
+import '../../people/src/commands/person_merge.dart' show mergeCommandKind, unmergePeople;
 import '../../people/src/commands/person_overrides.dart';
 import '../../people/src/commands/person_undo.dart';
 import '../../people/src/projection/card_people_rebuild.dart';
@@ -131,6 +132,9 @@ class UndoCommands {
         await deleteCalibrationExample(s, calibration as String);
       }
       await CommandJournal(s).markUndone(id, undoId);
+    }
+    for (final command in plan) {
+      if (command['kind'] == mergeCommandKind) affected.cards.addAll(await unmergePeople(s, command['id'] as String, _args(command)));
     }
     // 校对改过的字换回来（people/src/proof）：单独一条校对命令、一处都换不回去（之后又改过）时，整个撤销不算
     for (final command in plan) {

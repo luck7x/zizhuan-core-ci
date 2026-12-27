@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
+import '../domain/sounds_like.dart';
 import '../../../base/src/text/spans.dart';
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/db/store.dart';
@@ -106,7 +107,16 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
     }
     if (relationToMe != null || clearRelationToMe) await _relationToMe(id, relationToMe, commandId);
     await enqueuePeopleResolutions(s);
-    // C16 只编辑人工资料；改名不改匹配别名，也不重建卡片投影。
+    // C16 只编辑人工资料；改名不改匹配别名，也不重建卡片投影。例外：旧名字是听错写成的（听着像新名字），写着它的卡片正文一起改过来
+    final oldName = person['display_name'] as String, newName = fields['display_name'] as String?;
+    if (newName != null && misheardOf(oldName, newName)) {
+      final norm = normalizePersonText(oldName), changed = <Map<String, Object?>>[];
+      final mine = {for (final r in await s.q('SELECT DISTINCT card_id FROM card_people WHERE person_id=?', [id])) r['card_id'] as String};
+      for (final card in mine.intersection(await personSourceCards(s, {norm}))) {
+        changed.addAll(await fixWritten(s, proofText, card, heardNorm: norm, written: newName, personId: id));
+      }
+      if (changed.isNotEmpty) await log.updateArgs(commandId, {'personId': id, 'oldFields': {for (final field in fields.keys) field: person[field]}, 'fixes': changed});
+    }
     return commandId;
   });
 

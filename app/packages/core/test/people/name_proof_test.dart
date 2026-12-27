@@ -12,6 +12,7 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/commands/people.dart';
+import 'package:zizhuan_core/people/src/commands/person_merge.dart';
 import 'package:zizhuan_core/people/src/domain/identity.dart';
 import 'package:zizhuan_core/people/src/domain/sounds_like.dart';
 import 'package:zizhuan_core/people/src/knowledge/upgrade.dart';
@@ -210,7 +211,7 @@ void main() {
     });
 
     test('旧卡片一次改好：很多张一个命令，撤销一起换回去；期间你编辑过的那张不动', () async {
-      await person('程野');
+      final cheng = await person('程野');
       final ids = [for (final t in ['陈野来了。', '陈野走了。', '陈野笑了。']) await cards.writeCard(t)];
       clock.ms += 1000;
       await upgradeNameProof(s);
@@ -222,6 +223,7 @@ void main() {
       await undoCommands(s).undo(command);
       expect([for (final id in ids) (await card(id))['content']], ['陈野来了。', '陈野走了。', '程野笑了一下。']);
       expect([for (final id in ids) await fixes(id)], [['proposed 0-2 陈野→程野'], ['proposed 0-2 陈野→程野'], isEmpty]);
+      expect([(await who(ids.first)).single, await open()], [[cheng, '陈野', 'participant', 'ai', '[[0,2]]'], isEmpty], reason: '还是原来认出的那个人，不冒出一堆新人物');
     });
 
     test('确认新人物时改名字：正文、别的卡里同样的写法一起改，听错的写法不记成别名；撤销全部还原', () async {
@@ -236,6 +238,58 @@ void main() {
       await undoCommands(s).undo(r.commandId);
       expect([for (final id in [a, b]) (await card(id))['content']], ['陈也借了把梯子。', '下午陈也还了梯子。']);
       expect([await s.q('SELECT 1 FROM card_fixes'), await s.q('SELECT 1 FROM people WHERE archived_utc_ms IS NULL'), await open()], [isEmpty, isEmpty, ['陈也', '陈也']]);
+    });
+
+    test('合并同一个人的两份人物：资料和正文都并过去，重复的不搬；撤销全部还原', () async {
+      final a = await cards.writeCard('陈也借了把梯子。'), b = await cards.writeCard('程野来画招牌。');
+      await recognize([[hear('陈也')], [hear('程野')]]);
+      final ids = <String>[];
+      for (final p in await s.q("SELECT id, generation FROM pending_confirmations WHERE state='open' ORDER BY rowid")) {
+        ids.add((await people.confirmPerson(p['id'] as String, const NewPerson(), generation: p['generation'] as int)).personId!);
+      }
+      final [wrong, right] = ids;
+      await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('z', '唐梨', 0, 1)");
+      await people.setSingleField(wrong, '性别', '男');
+      await people.setSingleField(right, '关系', '高中同学');
+      await people.setSingleField(wrong, '关系', '同学');
+      for (final (i, id) in ids.indexed) {
+        await s.x("INSERT INTO user_relations (relation_key, a_person_id, b_person_id, kind, directed, period, state, created_utc_ms) VALUES (?, ?, ?, 'friend', 0, 'current', 'active', 1)",
+            ['r$i', id.compareTo('z') < 0 ? id : 'z', id.compareTo('z') < 0 ? 'z' : id]);
+      }
+      await s.x("INSERT INTO person_notes (id, person_id, text, created_utc_ms) VALUES ('n1', ?, '说到做到', 1)", [wrong]);
+      Future<Object?> everything() async => [
+            for (final t in ['person_fields', 'person_notes', 'person_aliases', 'user_relations'])
+              [for (final r in await s.q('SELECT * FROM $t ORDER BY rowid')) {...r}..removeWhere((k, _) => k.startsWith('revoked') && k != 'revoked_utc_ms')],
+            for (final id in [a, b]) [(await card(id))['content'], await who(id)],
+            await s.q('SELECT id, merged_into FROM people ORDER BY rowid'), await heard(),
+          ];
+      final before = await everything();
+      expect(await readSamePeople(s), [(keep: wrong, keepName: '陈也', other: right, otherName: '程野')]);
+
+      final command = await personMergeCommands(s).mergePeople(wrong, right);
+      expect([(await card(a))['content'], [for (final r in await who(a)) (r as List).take(2)], await heard()], ['程野借了把梯子。', [[right, '程野']], [[right, '陈也', 1]]]);
+      expect([for (final f in await readPersonFields(s, right)) (f.label, f.value)], unorderedEquals([('关系', '高中同学'), ('性别', '男')]));
+      expect(await s.q('SELECT person_id FROM person_notes'), [{'person_id': right}]);
+      expect(await s.q("SELECT relation_key FROM user_relations WHERE state='active'"), hasLength(1), reason: '和唐梨的关系两份一样，只留一份');
+      expect(await readSamePeople(s), isEmpty);
+
+      await undoCommands(s).undo(command);
+      expect(await everything(), before);
+      await personMergeCommands(s).notSame(right, wrong);
+      expect(await readSamePeople(s), isEmpty);
+    });
+
+    test('人物改名：旧名字是听错写成的，正文一起改；撤销一起还原。换个不像的名字不动正文', () async {
+      final id = await cards.writeCard('陈也借了把梯子。');
+      await recognize([[hear('陈也')]]);
+      final p = (await s.q("SELECT id, generation FROM pending_confirmations WHERE state='open'")).single;
+      final who = (await people.confirmPerson(p['id'] as String, const NewPerson(), generation: p['generation'] as int)).personId!;
+      final command = await people.editPerson(who, name: '程野');
+      expect((await card(id))['content'], '程野借了把梯子。');
+      await undoCommands(s).undo(command);
+      expect([(await card(id))['content'], (await s.q('SELECT display_name FROM people')).single['display_name']], ['陈也借了把梯子。', '陈也']);
+      await people.editPerson(who, name: '小胖');
+      expect((await card(id))['content'], '陈也借了把梯子。');
     });
 
     test('"TA 也叫这个"：是真的别名，以后不改', () async {

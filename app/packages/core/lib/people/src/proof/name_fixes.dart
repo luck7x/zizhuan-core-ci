@@ -30,7 +30,7 @@ List<NameFix> planNameFixes(PersonArchive archive, List<FoundPerson> found, {Set
       add(p, written, f.sure.isEmpty ? 'likely' : f.sure, f.reason, ask: f.sure == 'unsure' || other || rejected.contains(key));
     } else if (f.hint.isEmpty && !archive.people.any((x) => named(x, key))) {
       final same = [for (final x in archive.people) if (_forms(x).where((n) => soundsSame(f.name, n)).firstOrNull case final n?) (x, n)];
-      if (same.length == 1) add(same.single.$1, same.single.$2, 'unsure', '读音和“${same.single.$2}”一样', ask: true);
+      if (same.length == 1) add(same.single.$1, same.single.$2, 'unsure', '读音和「${same.single.$2}」一样', ask: true);
     }
   }
   return out;

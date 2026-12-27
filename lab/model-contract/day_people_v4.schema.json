@@ -28,7 +28,10 @@
                 "kind",
                 "person",
                 "note",
-                "role"
+                "role",
+                "heard_wrong",
+                "should_be",
+                "sure"
               ],
               "properties": {
                 "name": {
@@ -56,6 +59,20 @@
                   "enum": [
                     "with",
                     "mentioned"
+                  ]
+                },
+                "heard_wrong": {
+                  "type": "boolean"
+                },
+                "should_be": {
+                  "type": "string"
+                },
+                "sure": {
+                  "type": "string",
+                  "enum": [
+                    "certain",
+                    "likely",
+                    "unsure"
                   ]
                 }
               }

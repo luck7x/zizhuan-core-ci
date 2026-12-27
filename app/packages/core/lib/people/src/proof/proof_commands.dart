@@ -7,6 +7,7 @@ import '../pipeline/person_info_runner.dart' show carryPersonInfoSeen;
 import '../pipeline/person_resolver.dart' show enqueuePeopleResolutions;
 import '../projection/card_people_rebuild.dart';
 import '../projection/card_people_source.dart';
+import '../projection/person_input.dart' show PersonRef;
 import '../pronouns/pronoun_jobs.dart' show markPronounDayDirty;
 import 'card_fixes.dart';
 import 'respell.dart';
@@ -19,8 +20,9 @@ typedef FixChange = ({CardFix fix, String state, String written, String personId
 /// 正文里现在写的字。
 String _shown(String state, String heard, String written) => state == 'applied' ? written : heard;
 
-/// 把一张卡上的几条校对记录换成新的样子。[changes] 都是这张卡当前版本上的。在调用方的事务里。
-Future<void> changeFixes(Store s, ProofText proofText, String cardId, List<FixChange> changes) async {
+/// 把一张卡上的几条校对记录换成新的样子。[changes] 都是这张卡当前版本上的。[was]（规范化的写法 → 人物 id）：换回听成的写法时，它原来对到的人；
+/// 不给就是不算认识的人。在调用方的事务里。
+Future<void> changeFixes(Store s, ProofText proofText, String cardId, List<FixChange> changes, {Map<String, String> was = const {}}) async {
   final card = (await s.q('SELECT * FROM cards WHERE id=?', [cardId])).single;
   final text = card['content'] as String, source = await currentCardPeople(s, card);
   final edits = [
@@ -31,7 +33,7 @@ Future<void> changeFixes(Store s, ProofText proofText, String cardId, List<FixCh
   final names = [for (final c in changes) if (c.fix.kind == 'name') c];
   final r = await respellCard(s, proofText, cardId: cardId, revision: card['revision'] as int, text: text,
       raw: source == null ? const [] : rawOfContent(source.content), edits: edits,
-      who: {for (final c in names) normalizePersonText(_shown(c.state, c.fix.heard, c.written)): c.state == 'applied' ? c.personId : ''});
+      who: {for (final c in names) normalizePersonText(_shown(c.state, c.fix.heard, c.written)): c.state == 'applied' ? c.personId : was[normalizePersonText(c.fix.heard)] ?? ''});
   for (final c in changes) {
     await s.x('UPDATE card_fixes SET state=?, written=?, person_id=? WHERE id=?', [c.state, c.written, c.personId, c.fix.id]);
   }
@@ -51,6 +53,9 @@ Future<void> changeFixes(Store s, ProofText proofText, String cardId, List<FixCh
   if (edits.isNotEmpty) await markPronounDayDirty(s, card['record_date'] as String);
 }
 
+/// 改动之前，这张卡里各写法（规范化）对到的人：撤销时照原样对回去。
+Map<String, String> _hints(CardPeopleSource? source) => {for (final p in source?.content.input.refs ?? const <PersonRef>[]) normalizePersonText(p.surface): p.hint};
+
 Map<String, Object?> _json(CardFix f, {String? state, String? written, String? personId}) =>
     {'id': f.id, 'card': f.cardId, 'state': state ?? f.state, 'written': written ?? f.written, 'person': personId ?? f.personId};
 
@@ -61,6 +66,7 @@ Future<List<Map<String, Object?>>> fixWritten(Store s, ProofText proofText, Stri
   if (source == null) return const [];
   final text = card['content'] as String;
   final before = {for (final f in (await readCardFixes(s, [cardId]))[cardId] ?? const <CardFix>[]) (f.start, f.end): f};
+  final hint = _hints(source)[heardNorm] ?? '';
   final spans = [
     for (final p in source.content.input.refs)
       if (normalizePersonText(p.surface) == heardNorm)
@@ -76,7 +82,8 @@ Future<List<Map<String, Object?>>> fixWritten(Store s, ProofText proofText, Stri
   final rows = [for (final f in (await readCardFixes(s, [cardId]))[cardId] ?? const <CardFix>[]) if (spans.contains((f.start, f.end))) f];
   await changeFixes(s, proofText, cardId, [for (final f in rows) (fix: f, state: 'applied', written: written, personId: personId)]);
   return [
-    for (final f in rows) {'from': before.containsKey((f.start, f.end)) ? _json(f) : null, 'to': _json(f, state: 'applied', written: written, personId: personId)},
+    for (final f in rows)
+      {'from': before.containsKey((f.start, f.end)) ? _json(f) : null, 'was': hint, 'to': _json(f, state: 'applied', written: written, personId: personId)},
   ];
 }
 
@@ -90,16 +97,17 @@ Future<bool> undoFixes(Store s, ProofText proofText, List<Map> fixes) async {
   var any = false;
   for (final MapEntry(key: card, value: list) in byCard.entries) {
     if ((await s.q('SELECT 1 FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [card])).isEmpty) continue;
-    final rows = {for (final f in now[card] ?? const <CardFix>[]) f.id: f}, back = <FixChange>[], made = <String>[];
+    final rows = {for (final f in now[card] ?? const <CardFix>[]) f.id: f}, back = <FixChange>[], made = <String>[], was = <String, String>{};
     for (final f in list) {
       final to = f['to'] as Map, from = f['from'] as Map?, row = rows[to['id']];
       if (row == null || row.state != to['state'] || row.written != to['written'] || row.personId != to['person']) continue;
       back.add((fix: row, state: from?['state'] as String? ?? 'asked', written: from?['written'] as String? ?? row.written, personId: from?['person'] as String? ?? row.personId));
       if (from == null) made.add(row.id);
+      if (f['was'] case final String id when id.isNotEmpty) was[normalizePersonText(row.heard)] = id;
     }
     if (back.isEmpty) continue;
     any = true;
-    await changeFixes(s, proofText, card, back);
+    await changeFixes(s, proofText, card, back, was: was);
     for (final id in made) {
       await s.x('DELETE FROM card_fixes WHERE id=?', [id]);
     }
@@ -134,7 +142,7 @@ class ProofCommands {
         final fixes = await readCardFixes(s, cards), done = <Map<String, Object?>>[];
         int? revision;
         for (final MapEntry(key: card, value: rows) in fixes.entries) {
-          final live = await s.q('SELECT revision FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [card]);
+          final live = await s.q('SELECT * FROM cards WHERE id=? AND deleted_utc_ms IS NULL', [card]);
           if (live.isEmpty) continue;
           final picked = [for (final f in rows) if (want.contains(f.id)) f];
           // 同一张卡里同一个写法、同一个人的一起变（代码分不清哪一处例外）
@@ -142,8 +150,9 @@ class ProofCommands {
           final changes = [for (final f in same) change(f)];
           if (changes.isEmpty) continue;
           revision = live.single['revision'] as int;
+          final was = _hints(await currentCardPeople(s, live.single));
           await changeFixes(s, proofText, card, changes);
-          done.addAll([for (final c in changes) {'from': _json(c.fix), 'to': _json(c.fix, state: c.state, written: c.written, personId: c.personId)}]);
+          done.addAll([for (final c in changes) {'from': _json(c.fix), 'was': was[normalizePersonText(c.fix.heard)] ?? '', 'to': _json(c.fix, state: c.state, written: c.written, personId: c.personId)}]);
         }
         if (done.isEmpty) throw CommandRejected('stale');
         final one = fixes.length == 1;

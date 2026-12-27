@@ -7,6 +7,14 @@
 import '../ai/person_network_assets.dart';
 import 'portrait_input.dart';
 
+const _code = r'(?<![A-Za-z0-9])(?:[cC](?:\d{2}|[01]\d{2})|[uU]\d{1,2})(?![A-Za-z0-9])', _more = '(?:\\s*(?:[、,，;；/和与及到至~-]|\\s)\\s*$_code)*';
+final _bracketed = RegExp('\\s*[（(\\[【]\\s*(?:依据|参见|见|如|来自)?\\s*[:：]?\\s*$_code$_more\\s*(?:等)?\\s*[）)\\]】]');
+final _bare = RegExp('\\s*$_code($_more)\\s*');
+
+/// 去掉正文里的依据编号（c01、u2……）：那是给模型标依据用的，用户看不懂（2026-12-27 用户报的）。依据另存在 cards / said 里，界面上能点开看。
+/// 括号里的整个去掉；写进句子的换成"那条记录""那几条记录"。
+String withoutCodes(String text) => text.replaceAll(_bracketed, '').replaceAllMapped(_bare, (m) => m[1]!.isEmpty ? '那条记录' : '那几条记录').trim();
+
 Set<String> _enum(String list, String field) =>
     {for (final v in (((personPortraitSchema['properties'] as Map)[list] as Map)['items'] as Map)['properties'][field]['enum'] as List) v as String};
 
@@ -57,7 +65,7 @@ String portraitConfidence(List<String> dates, {String? dimension}) {
       continue;
     }
     findings.add({
-      'layer': f['layer'], 'dimension': f['dimension'], 'framework': f['framework'], 'statement': statement.trim(),
+      'layer': f['layer'], 'dimension': f['dimension'], 'framework': f['framework'], 'statement': withoutCodes(statement),
       'cards': [for (final k in keys.cards) input.cardIds[k]],
       if (keys.said.isNotEmpty) 'said': saidOf(keys.said),
       'confidence': level(keys, dimension: f['dimension'] as String),
@@ -65,7 +73,7 @@ String portraitConfidence(List<String> dates, {String? dimension}) {
   }
   final tags = <Map<String, Object?>>[], seen = <String>{};
   for (final t in raw['tags'] as List) {
-    final keys = t is Map ? cardsOf(t['cards']) : null, text = t is Map && t['text'] is String ? (t['text'] as String).trim() : '';
+    final keys = t is Map ? cardsOf(t['cards']) : null, text = t is Map && t['text'] is String ? withoutCodes(t['text'] as String) : '';
     if (t is! Map || keys == null || text.isEmpty || text.length > 10 || !_layers.contains(t['layer'])) {
       dropped.add('标签不合格：${t is Map ? t['text'] : t}');
       continue;
@@ -76,13 +84,13 @@ String portraitConfidence(List<String> dates, {String? dimension}) {
   }
   if (findings.isEmpty) structural.add('没有一条 finding 带上合法的依据编号（只能用输入里出现过的卡片编号或 u 编号）');
   if (structural.isNotEmpty) return (portrait: null, structural: structural, dropped: dropped);
-  List<String> strings(Object? v) => [for (final x in v as List) if (x is String && x.trim().isNotEmpty) x.trim()];
+  List<String> strings(Object? v) => [for (final x in v as List) if (x is String && x.trim().isNotEmpty) withoutCodes(x)];
   return (
     portrait: {
-      'summary': (raw['summary'] as String).trim(),
+      'summary': withoutCodes(raw['summary'] as String),
       'tags': tags,
       'findings': findings,
-      'network': (raw['network'] as String).trim(),
+      'network': withoutCodes(raw['network'] as String),
       'gaps': strings(raw['gaps']),
       'questions': strings(raw['questions']),
     },

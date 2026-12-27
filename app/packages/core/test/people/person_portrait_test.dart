@@ -84,6 +84,13 @@ void main() {
 
   const p = 'participant', m = 'mentioned';
 
+  test('正文里不出现依据编号：括号里的去掉，写进句子的换成"那条记录"；别的字母数字不动', () {
+    expect({
+      for (final t in const ['他遇事先扛着（c01、c02）。', '他很细心（见 C03，c05 等），话不多', 'c04 提到他买单', '在 c03 和 c05 里都提过钱', '你说过他"靠得住"（u1）', 'C919 首飞那天他在 B12 楼，用 USB3 拷了 c1 文件'])
+        t: withoutCodes(t),
+    }.values, ['他遇事先扛着。', '他很细心，话不多', '那条记录提到他买单', '在那几条记录里都提过钱', '你说过他"靠得住"', 'C919 首飞那天他在 B12 楼，用 USB3 拷了 c1 文件']);
+  });
+
   test('输入：TA 的卡片与同卡的人、关系网的边与指标、用户自己的认识、划掉的结论；别人的卡不进来；指纹不随日子变、随认识变', () async {
     final c1 = await card('和小张、老王吃饭。', {'pa': p, 'pb': p, 'me': p}, at: DateTime.utc(2026, 11, 20, 4).millisecondsSinceEpoch);
     await card('小张帮我搬家。', {'pa': p});
