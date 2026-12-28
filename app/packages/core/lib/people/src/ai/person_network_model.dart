@@ -73,28 +73,11 @@ ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required Str
         key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 32000,
         timeout: const Duration(seconds: 600), fallbacks: fallbacks);
 
-/// 写完的画像逐句校对一遍（docs/autobiography-plan.md §7.3；[self] = 自画像）：先列哪一句不对（issues），再交出改好的整份。
-/// 结构就是要校对的那份，去掉写的时候的草稿、前面加上 issues。
-ModelStructuredTask portraitProofModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, required bool self, List<ModelEndpoint> fallbacks = const []}) =>
+/// 写完的画像逐句校对（人物画像和自画像共用；docs/autobiography-plan.md §7.3）：只交回要改的句子，输出短。
+ModelStructuredTask portraitProofModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,
-        key: key, model: model, prompt: portraitProofPrompt, schema: portraitProofSchema(self ? selfPortraitSchema : personPortraitSchema), schemaName: portraitProofPromptVersion, maxTokens: 32000,
+        key: key, model: model, prompt: portraitProofPrompt, schema: portraitProofSchema, schemaName: portraitProofPromptVersion, maxTokens: 16000,
         timeout: const Duration(seconds: 600), fallbacks: fallbacks);
-
-/// 画像里写的时候的草稿，校对时不带。
-const portraitDrafts = {'sorted', 'thinking'};
-
-Map<String, dynamic> portraitProofSchema(Map<String, dynamic> of) {
-  const line = {'type': 'string'};
-  final fields = (of['properties'] as Map).cast<String, dynamic>();
-  return {
-    ...of,
-    'required': ['issues', for (final k in (of['required'] as List).cast<String>()) if (!portraitDrafts.contains(k)) k],
-    'properties': {
-      'issues': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': false, 'required': ['sentence', 'problem'], 'properties': {'sentence': line, 'problem': line}}},
-      for (final MapEntry(:key, :value) in fields.entries) if (!portraitDrafts.contains(key)) key: value,
-    },
-  };
-}
 
 /// 一天的"他 / 她"各指谁和资料线索（docs/person-views-plan.md §3）：输入是一整天的卡片，输出每个代词一条，和关系证据差不多长。
 ModelStructuredTask pronounsModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>

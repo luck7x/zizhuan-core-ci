@@ -21,10 +21,11 @@ typedef OwnWords = ({String text, String date, bool mine});
 
 class PortraitInput {
   const PortraitInput({required this.personId, required this.name, required this.hash, required this.own, required this.message, required this.cardIds,
-      required this.revisions, this.words = const {}, this.names = const {}});
+      required this.revisions, this.words = const {}, this.names = const {}, this.again = false});
   final String personId, name, hash, own, message;
   final Map<String, String> cardIds; // c01 → 卡片 id
   final Map<String, int> revisions; // 和 TA 有关的全部卡片（没放进来的更早的也算）→ 正文的版本
+  final bool again; // 带着上一版画像（更新）；第一次写没有"这次多看出来的"
   final Map<String, OwnWords> words; // u1、n1 → 用户自己的话（可以当依据）
   final Map<String, String> names; // 别的人的名字 → 人物 id（"在别人面前"认人用）
   Set<String> get keys => {...cardIds.keys, ...words.keys};
@@ -195,8 +196,9 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
   final ownHash = contentHash(jsonEncode([head.first, ...own]));
   final hash = contentHash(jsonEncode([personPortraitPromptVersion, [for (final r in rows) '${r['card_id']}@${r['revision']}'], ownHash, body]));
   // 只供参考、不进指纹的：用户的自画像、上一版画像
-  final message = [...head, ...body, ...own, ...await _aboutUser(s, name), if (withPrevious) ...await _previous(s, personId, keyOf, words, revoked.toSet())].join('\n');
-  return PortraitInput(personId: personId, name: name, hash: hash, own: ownHash, message: message, cardIds: cardIds,
+  final before = withPrevious ? await _previous(s, personId, keyOf, words, revoked.toSet()) : const <String>[];
+  final message = [...head, ...body, ...own, ...await _aboutUser(s, name), ...before].join('\n');
+  return PortraitInput(personId: personId, name: name, hash: hash, own: ownHash, message: message, again: before.isNotEmpty, cardIds: cardIds,
       revisions: {for (final r in all) r['card_id'] as String: r['revision'] as int}, words: words, names: {for (final MapEntry(:key, :value) in net.names.entries) if (key != personId) value: key});
 }
 

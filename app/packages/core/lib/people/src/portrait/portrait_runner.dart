@@ -15,6 +15,7 @@ import '../network/person_network.dart';
 import 'portrait_check.dart';
 import 'portrait_input.dart';
 import 'portrait_jobs.dart';
+import 'portrait_proof.dart';
 import '../self/chapters.dart';
 import '../self/self_check.dart';
 import '../self/self_input.dart';
@@ -22,11 +23,11 @@ import '../self/self_input.dart';
 class _Lost implements Exception {}
 
 class PersonPortraitRunner {
-  PersonPortraitRunner(this.s, this.model, {this.selfModel, this.proof, this.selfProof, required this.tzName, this.renewEvery = const Duration(seconds: 20)})
+  PersonPortraitRunner(this.s, this.model, {this.selfModel, this.proof, required this.tzName, this.renewEvery = const Duration(seconds: 20)})
       : queue = personPortraitQueue(s);
   final Store s;
   final StructuredTaskModel? model, selfModel; // 人物画像、自画像（同一个"画像模型"，提示词不同）
-  final StructuredTaskModel? proof, selfProof; // 写完再逐句校对；没给就不校对
+  final StructuredTaskModel? proof; // 写完再逐句校对；没给就不校对
   final String tzName;
   final KindJobQueue queue;
   final Duration renewEvery;
@@ -93,18 +94,11 @@ class PersonPortraitRunner {
         errors = task.check(reply.raw);
         if (errors.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
-      if (me ? selfProof : proof case final p? when p.hasCredentials) {
+      if (proof case final p? when p.hasCredentials) {
         final draft = (reply.raw as Map).cast<String, Object?>(), hints = task.hints();
-        final fixed = await p.request([
-          {
-            'role': 'user',
-            'content': '材料：\n${task.message}\n\n要校对的画像：\n${jsonEncode({for (final MapEntry(:key, :value) in draft.entries) if (!portraitDrafts.contains(key)) key: value})}'
-                '${hints.isEmpty ? '' : '\n\n程序查出来的：\n${hints.map((h) => '- $h').join('\n')}'}',
-          },
-        ], beforeRequest: before);
-        // 校对没成（服务出错、交回来的不合格）不算失败：用校对前那份（核对一遍，把它换回来）
-        final raw = fixed.raw;
-        if (raw is! Map || task.check({...draft, ...raw.cast<String, Object?>()}).isNotEmpty) task.check(draft);
+        final edits = await p.request([{'role': 'user', 'content': proofMessage(task.message, draft, hints)}], beforeRequest: before);
+        // 校对没成（服务出错、改完反而不合格）不算失败：用校对前那份（再核对一遍，把它换回来）
+        if (edits.error == null && task.check(applyEdits(draft, edits.raw).raw).isNotEmpty) task.check(draft);
       }
       return await s.tx(() async {
         if (!await valid()) return JobRunResult.lost;

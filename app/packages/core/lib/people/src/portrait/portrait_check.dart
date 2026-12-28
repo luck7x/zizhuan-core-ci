@@ -86,7 +86,7 @@ String withoutKeys(String text, Set<String> keys) => withoutCodes(text.replaceAl
       'eyes': eye,
       'his_side': struck(his) ? '' : his,
       'unseen': lines(raw['unseen'], max: 3),
-      'changed': lines(raw['changed'], max: 3),
+      'changed': input.again ? lines(raw['changed'], max: 3) : const [],
     },
     structural: const [],
     dropped: dropped,

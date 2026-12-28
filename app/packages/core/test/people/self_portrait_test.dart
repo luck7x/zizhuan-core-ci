@@ -137,7 +137,8 @@ void main() {
       chapter('搬进来', '2026-11-01', '2026-11-05', ids: ['m1', 'm9']),
       chapter('开始开店', '2026-11-06', '2026-11-12', ids: ['m6']),
     ]).raw, input);
-    expect(c.dropped, contains('一路走来「搬进来」是 2026-11-01 到 2026-11-05，却写了 2026-11-09 的事：挪到对的那一段，或者改起止'));
+    expect(c.dropped, contains('一路走来「搬进来」是 2026-11-01 到 2026-11-05，却写了 2026-11-09 的事'));
+    expect([for (final b in c.draft!.chapters.first.basis) b.date], ['2026-11-01']);
     expect(c.dropped.where((d) => d.contains('开始开店')), isEmpty);
     expect(input.message, contains('- 程野（女）'));
   });

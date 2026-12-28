@@ -34,12 +34,13 @@ class _Route {
   final _waiting = <String, Queue<Completer<void>>>{};
   final _throttledUntil = <String, DateTime>{};
   DateTime Function() now = DateTime.now;
+  int concurrency = defaultConcurrency; // 只有真实模型测试会放宽
 
   bool skipped(ModelEndpoint e) => (_openUntil[e.id]?.isAfter(now())) ?? false;
   void trip(ModelEndpoint e) => _openUntil[e.id] = now().add(breakerWindow);
   void clear(ModelEndpoint e) => _openUntil.remove(e.id);
 
-  int _limit(String host) => (_throttledUntil[host]?.isAfter(now()) ?? false) ? 1 : defaultConcurrency;
+  int _limit(String host) => (_throttledUntil[host]?.isAfter(now()) ?? false) ? 1 : concurrency;
   void throttled(String host) => _throttledUntil[host] = now().add(throttleWindow);
 
   /// 占一个并发名额跑 [f]；名额满了就排队。
@@ -65,6 +66,7 @@ class _Route {
     _waiting.clear();
     _throttledUntil.clear();
     now = DateTime.now;
+    concurrency = defaultConcurrency;
   }
 }
 

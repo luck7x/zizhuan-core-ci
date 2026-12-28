@@ -250,30 +250,30 @@ void main() {
     expect(fake.calls.last.last['content'], contains('first.text 不能为空'));
   });
 
-  test('写完逐句校对：带着材料、草稿以外的整份和程序丢掉的那几条去；发布校对过的；校对没成、交回来的不合格就用校对前的', () async {
-    final c = await card('小张帮我搬家。', {'pa': p});
+  test('写完逐句校对：带着材料、草稿以外的整份和程序丢掉的那几条去；只换点到的句子，删光的那段去掉；校对没成、改完不合格就用校对前的', () async {
+    await card('小张帮我搬家。', {'pa': p});
     final proof = FakeTaskModel('fable');
     runner = PersonPortraitRunner(s, fake, proof: proof, tzName: tz);
-    Future<Map> once(ModelReply fixed) async {
-      fake.replies.add(portrait(person: [part('你一开口，他就来了。', ['c01'], title: '叫一声就到'), part('他很孤独。', [], title: '没依据的')], did: [{'what': '帮你搬家', 'from': ['c01']}]));
-      proof.replies.add(fixed);
+    Future<Map> once(ModelReply reply) async {
+      fake.replies.add(portrait(
+          person: [part('你一开口，他就来了。他从小就这样。', ['c01'], title: '叫一声就到'), part('他等了很多年。', ['c01'], title: '编的'), part('他很孤独。', [], title: '没依据的')],
+          did: [{'what': '帮你搬家', 'from': ['c01']}]));
+      proof.replies.add(reply);
       await requestPortrait(s, 'pa', tzName: tz);
       await drainNotes();
       expect(await runner.runNext(), JobRunResult.done);
       return jsonDecode((await s.q("SELECT portrait_json FROM person_portraits WHERE person_id='pa'")).single['portrait_json'] as String) as Map;
     }
 
-    final good = (portrait(first: '他拎着两袋橘子上楼。', person: [part('你叫他搬家，他就来了。', ['c01'], title: '叫一声就到')]).raw as Map).cast<String, Object?>()
-      ..removeWhere((k, _) => k == 'sorted' || k == 'thinking');
-    var saved = await once((error: null, raw: {'issues': [{'sentence': '你一开口，他就来了。', 'problem': '是你叫他来的'}], ...good}));
-    expect([saved['first']['text'], (saved['person'] as List).single['text'], (saved['person'] as List).single['cards']], ['他拎着两袋橘子上楼。', '你叫他搬家，他就来了。', [c]]);
-    expect(saved.containsKey('issues'), isFalse);
+    Map edit(String old, String now) => {'old': old, 'why': '对不上', 'new': now};
+    var saved = await once((error: null, raw: {'edits': [edit('他从小就这样。', ''), edit('他等了很多年。', ''), edit('说来就来', '叫了就来'), edit('他', '她'), edit('抄错的一句', '不会用上')]}));
+    expect([saved['words'], for (final x in saved['person'] as List) x['text']], [['叫了就来'], '你一开口，他就来了。']);
     final sent = proof.calls.single.single['content'] as String;
     expect(sent, allOf(startsWith('材料：\n画像对象：小张'), contains('\n\n要校对的画像：\n{"words"'), endsWith('\n\n程序查出来的：\n- "他这个人"这段只有你的感受撑着：没依据的')));
     expect(sent, isNot(contains('"sorted"')));
-    for (final bad in <ModelReply>[(error: ProviderErrorKind.unavailable, raw: null), (error: null, raw: {...good, 'first': {'text': '', 'from': []}})]) {
+    for (final bad in <ModelReply>[(error: ProviderErrorKind.unavailable, raw: null), (error: null, raw: {'edits': [edit('他拎着两袋橘子站在楼下。', '')]})]) {
       saved = await once(bad);
-      expect((saved['person'] as List).single['text'], '你一开口，他就来了。');
+      expect([saved['first']['text'], (saved['person'] as List).length], ['他拎着两袋橘子站在楼下。', 2], reason: '一眼删空了就不合格：用校对前那份');
     }
   });
 

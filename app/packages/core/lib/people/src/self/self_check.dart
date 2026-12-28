@@ -66,7 +66,9 @@ String _bare(String s) => s.replaceAll(RegExp(r'[\s「」“”"，。！？,.!?
     // 这一段的起止由下一段的开头定：依据落在外面，说明把别的日子的事写进来了
     final to = i + 1 < chapters.length ? dayAfter(chapters[i + 1].from, -1) : input.last;
     final out = {for (final b in c.basis) if (b.date.compareTo(c.from) < 0 || b.date.compareTo(to) > 0) b.date}.toList()..sort();
-    if (out.isNotEmpty) dropped.add('一路走来「${c.title}」是 ${c.from} 到 $to，却写了 ${out.join('、')} 的事：挪到对的那一段，或者改起止');
+    if (out.isEmpty) continue;
+    dropped.add('一路走来「${c.title}」是 ${c.from} 到 $to，却写了 ${out.join('、')} 的事');
+    c.basis.removeWhere((b) => out.contains(b.date)); // 那几天的事让校对去挪，依据不留在这一段
   }
   return (
     draft: (

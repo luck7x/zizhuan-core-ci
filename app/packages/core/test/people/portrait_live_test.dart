@@ -14,7 +14,9 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
+import 'package:zizhuan_core/infra/src/ai/model_call.dart' show ModelReply;
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
+import 'package:zizhuan_core/infra/src/ai/model_route.dart' show modelRoute;
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/ai/day_people_model.dart';
@@ -34,6 +36,8 @@ void main() {
   test('真实模型：画像和"我"', () async {
     tzdata.initializeTimeZones();
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    modelRoute.concurrency = 5; // 几份同时写；App 里同一个服务最多同时 2 个
+    addTearDown(modelRoute.reset);
     final diary = jsonDecode(File('../../../lab/autobiography-exp/diary.json').readAsStringSync()) as Map, cards = (diary['cards'] as List).cast<Map>();
     ModelConfig config(String model) => ModelConfig(baseUrl: url, format: ApiFormat.values.byName(env['PROOF_FORMAT'] ?? 'messages'), model: model);
     void say(String text) => print('[proof] $text');
@@ -131,9 +135,10 @@ void main() {
 
     /// 写自画像和三个人的画像，存成文件，返回写出来的行。
     Future<Map<String, List<Row>>> write(Store s, String model, String name) async {
-      final http = ModelHttp(), cfg = config(model), bad = <String>[], times = <int>[];
-      final runner = personPortraitRunner(s, portraitModel(http, cfg, key: key, model: model), selfModel: selfPortraitModel(http, cfg, key: key, model: model),
-          proof: portraitProofModel(http, cfg, key: key, model: model, self: false), selfProof: portraitProofModel(http, cfg, key: key, model: model, self: true), tzName: _tz);
+      final http = ModelHttp(), cfg = config(model), bad = <String>[], times = <int>[], calls = <Map>[];
+      StructuredTaskModel tap(String step, StructuredTaskModel m) => _Tap(step, m, calls);
+      final runner = personPortraitRunner(s, tap('写', portraitModel(http, cfg, key: key, model: model)), selfModel: tap('写我', selfPortraitModel(http, cfg, key: key, model: model)),
+          proof: tap('校对', portraitProofModel(http, cfg, key: key, model: model)), tzName: _tz);
       expect(await enqueueSelfPortrait(s, tzName: _tz, force: true), isTrue, reason: '$name 自画像没排上');
       final ids = {for (final r in await s.q('SELECT id, display_name FROM people WHERE is_self = 0')) if (_people.contains(r['display_name'])) r['id'] as String: r['display_name'] as String};
       await enqueuePortraits(s, tzName: _tz, force: true, people: ids.keys.toList());
@@ -143,6 +148,9 @@ void main() {
         times.add(watch.elapsed.inSeconds);
         if (r != JobRunResult.done) bad.add('$r');
       }
+      File('$dir/$model-$name-calls.json').writeAsStringSync(const JsonEncoder.withIndent(' ').convert(calls));
+      String result(Map c) => c['error'] as String? ?? switch ((c['raw'] as Map?)?['edits']) { final List l => '改 ${l.length} 处', _ => '好' };
+      say('$model $name 每次请求：${[for (final c in calls) '${c['step']} ${c['seconds']} 秒 ${result(c)}'].join('；')}');
       final rows = {for (final t in const ['person_portraits', 'self_portraits', 'chapters']) t: await s.q('SELECT * FROM $t')};
       File('$dir/$model-$name.json').writeAsStringSync(const JsonEncoder.withIndent(' ').convert({
         for (final r in rows['person_portraits']!) ids[r['person_id']]!: jsonDecode(r['portrait_json'] as String),
@@ -179,6 +187,24 @@ void main() {
       ],
     ]);
   }, timeout: const Timeout(Duration(minutes: 40)), skip: skip);
+}
+
+/// 记下每次请求的样子：哪一步、几秒、出错的种类或交回来的原样（对着看草稿和校对稿）。
+class _Tap implements StructuredTaskModel {
+  _Tap(this.step, this.inner, this.calls);
+  final String step;
+  final StructuredTaskModel inner;
+  final List<Map> calls;
+  @override
+  bool get hasCredentials => inner.hasCredentials;
+  @override
+  String get model => inner.model;
+  @override
+  Future<ModelReply> request(List<Map<String, Object?>> messages, {required Future<void> Function() beforeRequest}) async {
+    final watch = Stopwatch()..start(), r = await inner.request(messages, beforeRequest: beforeRequest);
+    calls.add({'step': messages.length > 1 ? '$step（返修）' : step, 'seconds': watch.elapsed.inSeconds, 'error': r.error?.name, 'raw': r.raw is Map ? r.raw : null, if (messages.length > 1) 'why': messages.last['content']});
+    return r;
+  }
 }
 
 /// 画像里给人看的字（不含依据和人物 id）。
