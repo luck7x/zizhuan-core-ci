@@ -108,7 +108,7 @@ void main() {
     w.start('network', () async {
       if (++n == 2) throw StateError('坏了');
       final did = await work('day_relations');
-      if (done.length == 4) open = false;
+      if (done.length >= 4) open = false;
       return did;
     });
     await w.drain();
