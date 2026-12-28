@@ -492,10 +492,13 @@ const _portraitProofPromptB64 =
     'LSBuZXfvvJrmlLnlpb3nmoTpgqPkuIDlj6XvvIznm7TmjqXmm7/mjaIgb2xk44CC54Wn5p2Q5paZ5pS55a+577yb5p2Q5paZ5pKR'
     '5LiN5L2P55qE5bCx5YaZ56m65a2X56ym5Liy77yM6KGo56S65Yig5o6J77yM5LiN6KaB5o2i5Liq6K+05rOV55WZ552A44CC5pS5'
     '5a6M5ZKM5YmN5ZCO6KaB5o6l5b6X5LiK77yM55+t5Y+l77yM5bmz5bi46K+06K+d55qE6K+t5rCU77yM5LiN5re75p2Q5paZ6YeM'
-    '5rKh5pyJ55qE5Lic6KW/44CCCgp2b2ljZXMg6YeM55qEIHF1b3RlIOaYr+eFp+aKhOeahOWOn+ivne+8iOmHjOmdoueahCLmiJEi'
-    '5bCx5piv55So5oi377yJ77yM5LiN55So5pS544CC5rKh5pyJ6Zeu6aKY55qE5Y+l5a2Q5LiN6KaB5YiX44CC5pW05Lu96YO95rKh'
-    '6Zeu6aKY77yMZWRpdHMg5bCx5piv56m65pWw57uE44CC5Y+q6L6T5Ye65LiA5LiqIEpTT04g5a+56LGh77yM5LiN6KaB6Kej6YeK'
-    '44CCCg=='
+    '5rKh5pyJ55qE5Lic6KW/44CCCi0g5Yig5o6J5oiW5pS55o6J5LiA5Y+l5Lul5ZCO77yM55yL5a6D5ZCO6Z2i6YKj5LiA5Y+l6L+Y'
+    '6YCa5LiN6YCa77ya5LulIuWPpuS4gOmdoiIi5LmL5ZCOIiLlkI7mnaUiIui/meS4pOS4qiIi5Y+v5pivIuW8gOWktOOAgeWJjeaW'
+    'h+ayoeS6hueahO+8jOaKiumCo+S4gOWPpeS5n+WIl+WHuuadpeaUuemAmumhuu+8jOWGmea4heaYr+S7gOS5iOaXtuWAmeOAgeS7'
+    'gOS5iOS6i+OAguKYhSDnmoTkuovkuI3og73mlbTmrrXliKDlhYnvvIzlhpnplJnkuoblsLHnhafmnZDmlpnmlLnlr7njgIIKCnZv'
+    'aWNlcyDph4znmoQgcXVvdGUg5piv54Wn5oqE55qE5Y6f6K+d77yI6YeM6Z2i55qEIuaIkSLlsLHmmK/nlKjmiLfvvInvvIzkuI3n'
+    'lKjmlLnjgILmsqHmnInpl67popjnmoTlj6XlrZDkuI3opoHliJfjgILmlbTku73pg73msqHpl67popjvvIxlZGl0cyDlsLHmmK/n'
+    'qbrmlbDnu4TjgILlj6rovpPlh7rkuIDkuKogSlNPTiDlr7nosaHvvIzkuI3opoHop6Pph4rjgIIK'
 ;
 
 const _portraitProofSchemaB64 =
