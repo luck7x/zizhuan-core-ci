@@ -18,10 +18,11 @@ import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
 import 'package:zizhuan_core/people/src/network/notes_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
-import 'package:zizhuan_core/people/src/ai/person_network_assets.dart' show personPortraitPromptVersion;
+import 'package:zizhuan_core/people/src/ai/person_network_assets.dart' show personPortraitPromptVersion, personPortraitSchema;
 import 'package:zizhuan_core/people/src/pronouns/pronoun_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_jobs.dart';
+import 'package:zizhuan_core/people/src/portrait/portrait_proof.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_runner.dart';
 
 import '../support/fake_task_model.dart';
@@ -248,6 +249,46 @@ void main() {
     expect(await runner.runNext(), JobRunResult.retry);
     expect(fake.calls, hasLength(2));
     expect(fake.calls.last.last['content'], contains('first.text 不能为空'));
+  });
+
+  test('没按格式交：缺栏、缺依据的照着缺的返修一次；够写却一段都没留下的不发布；人名带括号、猜的那段写成一组的也认', () async {
+    for (var i = 0; i < 3; i++) {
+      await card('小张帮我搬第 $i 次家，老王也在。', {'pa': p, 'pb': p});
+    }
+    final x = (await input('pa'))!, whole = (portrait().raw as Map).cast<String, Object?>();
+    final broken = {...whole, 'person': [{'title': '叫一声就到', 'text': '你一开口，他就来了。'}]}..remove('us')..remove('eyes');
+    expect(schemaGaps(broken, personPortraitSchema), ['person 第 1 条缺少 from', '缺少 us', '缺少 eyes']);
+    expect(schemaGaps(whole, personPortraitSchema), isEmpty);
+    expect(checkPortrait(broken, x).structural.single, startsWith('person 至少写两段'));
+    expect(checkPortrait(broken, x, revoked: {'你一开口，他就来了。'}).structural, isEmpty, reason: '用户自己划掉的');
+    final odd = checkPortrait({...whole, 'his_side': {'text': '也许他〔小张〕也累。', 'from': []}, 'faces': [part('他话多。', ['c01'], who: '老王（他同学）')]}, x).portrait!;
+    expect([odd['his_side'], (odd['faces'] as List).single['who']], ['也许他也累。', '老王']);
+
+    fake.replies.addAll([(error: null, raw: broken), portrait()]);
+    await requestPortrait(s, 'pa', tzName: tz);
+    await drainNotes();
+    expect(await runner.runNext(), JobRunResult.done);
+    expect(fake.calls.last.last['content'], allOf(contains('- person 至少写两段'), contains('- person 第 1 条缺少 from\n- 缺少 us\n- 缺少 eyes')));
+  });
+
+  test('换句子：按原文的位置一次换完，重叠的只用大的那条，换进去的不会再被改；原话和草稿不动；说"材料""用户"的挑出来', () {
+    final raw = {
+      'thinking': {'lens': ['他带你看铺面。']},
+      'first': {'text': '他带你看铺面。他想了很久。他带你看铺面。'},
+      'voices': [{'quote': '我终于像要长干下去的人了', 'who': '师父'}],
+      'words': ['细', '话少'],
+      'unseen': ['材料里还看不到他对钱怎么看', '他问用户敢不敢。他走了。'],
+    };
+    final r = applyEdits(raw, {'edits': [
+      {'old': '他想了很久。', 'why': '', 'new': '后来他带你看铺面。'},
+      {'old': '他带你看铺面。', 'why': '', 'new': '半个月后他带你看铺面。'},
+      {'old': '看铺面。他想了很久。', 'why': '', 'new': '看铺面。'},
+      {'old': '我终于像要长干下去的人了', 'why': '', 'new': '你终于像要长干下去的人了'},
+      {'old': '细', 'why': '', 'new': '细心'},
+    ]});
+    expect((r.raw['first'] as Map)['text'], '他带你看铺面。半个月后他带你看铺面。');
+    expect([(r.raw['voices'] as List).single['quote'], r.raw['words'], r.raw['thinking']], ['我终于像要长干下去的人了', ['细心', '话少'], raw['thinking']]);
+    expect(oddWords(raw), ['正文里有"材料"这样的说法：材料里还看不到他对钱怎么看', '正文里有"用户"这样的说法：他问用户敢不敢']);
   });
 
   test('写完逐句校对：带着材料、草稿以外的整份和程序丢掉的那几条去；只换点到的句子，删光的那段去掉；校对没成、改完不合格就用校对前的', () async {

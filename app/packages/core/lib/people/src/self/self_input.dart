@@ -7,7 +7,7 @@ import '../../../base/src/content_hash.dart';
 import '../../../base/src/logical_day.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
-import '../knowledge/archive.dart' show readArchive;
+import '../knowledge/archive.dart' show addCircles, readArchive;
 import '../network/person_network.dart' show canonicalPeople;
 import 'chapters.dart';
 import 'self_read.dart';
@@ -49,6 +49,7 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
   final selfId = (await s.q('SELECT id FROM people WHERE is_self = 1')).firstOrNull?['id'] as String?;
   if (rows.isEmpty || selfId == null) return null;
   final archive = await readArchive(s), canon = await canonicalPeople(s), lines = <String, SelfLine>{}, diary = <String>[];
+  await addCircles(s, archive);
   final used = rows.length > selfMaxNotes ? rows.sublist(rows.length - selfMaxNotes) : rows;
   for (final (i, r) in used.indexed) {
     final who = [for (final id in (jsonDecode(r['with_json'] as String) as List).cast<String>()) ?archive.byId[canon[id] ?? id]?.name];
@@ -74,7 +75,7 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
   final message = [
     '认识的人：',
     if (archive.people.isEmpty) '（还没有）',
-    for (final p in archive.people) '- ${p.name}${p.gender.isEmpty ? '' : '（${p.gender}）'}${p.toMe.isEmpty ? '' : '：${p.toMe.join('、')}'}',
+    for (final p in archive.people) '- ${p.name}${p.gender.isEmpty ? '' : '（${p.gender}）'}：${[if (p.toMe.isNotEmpty) p.toMe.join('、'), if (p.circles.isNotEmpty) '圈子 ${p.circles.join('、')}', if (p.toMe.isEmpty && p.circles.isEmpty) '没写关系'].join('；')}',
     '\n大事：${events.isEmpty ? '没有' : events.join('、')}',
     '\n逐日记下的条目（记了 $days 天、${rows.length} 条，$first 到 $last${used.length < rows.length ? '；更早的 ${rows.length - used.length} 条没有放进来' : ''}）：',
     ...diary,

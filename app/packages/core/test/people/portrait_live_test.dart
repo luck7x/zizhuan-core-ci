@@ -1,6 +1,6 @@
 // 画像新写法和"我"的真实模型端到端（docs/autobiography-plan.md §7.3 验收）：App 真正的请求代码和提示词，用整本虚构日记（名字写对的）。
 // 先把日记读完（认人 → 他 / 她 → 每天读一遍 → 每一对的来龙去脉），分两份存到 PROOF_DUMP 目录：half.db 读到 12 月 6 日，whole.db 读完；有了就直接用。
-// 再每个画像模型（PROOF_PORTRAIT，逗号分开）各跑两遍：在读完的上面直接写；先在读到一半的上面写、剩下的日记补进来再更新一次，看没变的段落有没有原样留着。
+// 再每个画像模型（PROOF_PORTRAIT，逗号分开）先在读到一半的上面写、剩下的日记补进来再更新一次，看没变的段落有没有原样留着；-Rounds 2 时另外在读完的上面直接写一份。
 // 写出来的存成 <模型>-whole.json / <模型>-half.json / <模型>-update.json。没给 PROOF_PORTRAIT 就只把材料存成 inputs.json。
 // 用 tools/windows/proof_live.ps1 -Test portrait_live_test.dart。
 import 'dart:convert';
@@ -167,7 +167,7 @@ void main() {
 
     await Future.wait([
       for (final model in env['PROOF_PORTRAIT']!.split(',')) ...[
-        () async {
+        if (env['PROOF_ROUNDS'] == '2') () async {
           final s = open(await copy(whole), '2026-12-21');
           await write(s, model, 'whole');
           await s.db.close();

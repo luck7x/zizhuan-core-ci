@@ -81,12 +81,13 @@ class PersonPortraitRunner {
       var reply = await m.request([user], beforeRequest: before);
       if (await failed(reply.error) case final r?) return r;
       var errors = task.check(reply.raw);
-      if (errors.isNotEmpty) {
+      final gaps = schemaGaps(reply.raw, me ? selfPortraitSchema : personPortraitSchema);
+      if (errors.isNotEmpty || gaps.isNotEmpty && job['repair_used'] != 1) {
         if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
         reply = await m.request([
           user,
           {'role': 'assistant', 'content': jsonEncode(reply.raw)},
-          {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${errors.map((e) => '- $e').join('\n')}'},
+          {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${{...errors, ...gaps}.take(12).map((e) => '- $e').join('\n')}'},
         ], beforeRequest: () async {
           if (!await valid() || !await s.tx(() async => await valid() && await queue.markRepairUsed(job))) throw _Lost();
         });
@@ -95,7 +96,7 @@ class PersonPortraitRunner {
         if (errors.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
       if (proof case final p? when p.hasCredentials) {
-        final draft = (reply.raw as Map).cast<String, Object?>(), hints = task.hints();
+        final draft = (reply.raw as Map).cast<String, Object?>(), hints = [...task.hints(), ...oddWords(draft)];
         final edits = await p.request([{'role': 'user', 'content': proofMessage(task.message, draft, hints)}], beforeRequest: before);
         // 校对没成（服务出错、改完反而不合格）不算失败：用校对前那份（再核对一遍，把它换回来）
         if (edits.error == null && task.check(applyEdits(draft, edits.raw).raw).isNotEmpty) task.check(draft);
