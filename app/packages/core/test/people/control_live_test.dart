@@ -1,5 +1,6 @@
 // "由你说了算"的真实模型核对（docs/control-plan.md §7）：和 AI 聊同路人几轮（一句话几段关系、听错的名字、不认识的人、纠正、闲聊），再按你说过的写来龙去脉。
 // 人物虚构。环境变量同 name_proof_live_test，用 tools/windows/proof_live.ps1 -Test control_live_test.dart 跑；十来次请求。
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -8,6 +9,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
+import 'package:zizhuan_core/infra/src/ai/live_calls.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/people/src/ai/person_network_model.dart';
 import 'package:zizhuan_core/people/src/chat/people_chat.dart';
@@ -29,9 +31,12 @@ void main() {
   final skip = key.trim().isEmpty || url.isEmpty || name.isEmpty ? '没有给密钥、地址或模型，不请求模型' : false;
   test('真实模型：和 AI 聊同路人、按你说的写来龙去脉', () async {
     tzdata.initializeTimeZones();
-    final http = ModelHttp(), db = assembledDb(NativeDatabase.memory()), clock = FakeClock(DateTime.utc(2026, 12, 21, 4).millisecondsSinceEpoch), s = assembledStore(db, clock);
+    final http = ModelHttp(streaming: true), db = assembledDb(NativeDatabase.memory()), clock = FakeClock(DateTime.utc(2026, 12, 21, 4).millisecondsSinceEpoch), s = assembledStore(db, clock);
     addTearDown(http.close);
     addTearDown(db.close);
+    // 边写边收（docs/progress-plan.md §2）：每秒看一眼到哪一步了
+    final seen = <String>{}, watch = Timer.periodic(const Duration(milliseconds: 250), (_) => seen.addAll([for (final c in liveCalls.now) '${c.task} ${c.phase.name}${c.chars > 0 ? ' 有字' : ''}']));
+    addTearDown(watch.cancel);
     final cfg = ModelConfig(baseUrl: url, format: ApiFormat.values.byName(env['PROOF_FORMAT'] ?? 'messages'), model: name), people = peopleCommands(s), ids = <String, String>{};
     for (final (n, relation, gender) in _people) {
       final id = ids[n] = s.newId();
@@ -61,6 +66,8 @@ void main() {
       print('[proof] ${net.names[l.a]}、${net.names[l.b]}：${l.label}｜${l.now}｜${l.story}｜说过 ${[for (final w in words[l.id]?.says ?? const []) w.text]}');
     }
     print('[proof] 许念 和你：${[for (final r in await s.q("SELECT value FROM person_fields WHERE person_id=? AND label='关系' AND revoked_utc_ms IS NULL", [ids['许念']])) r['value']]}');
+    print('[proof] 看得到的步骤 ${seen.toList()..sort()}');
+    expect(seen, contains('people_chat writing 有字'));
     expect(net.between(ids['周航']!, ids['唐梨']!)!.labels, isNot(contains('情侣')));
   }, skip: skip, timeout: const Timeout(Duration(minutes: 10)));
 }

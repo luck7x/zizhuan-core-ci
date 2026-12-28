@@ -39,6 +39,12 @@ Future<void> reviveServiceJobs(Store s, List<String> kinds) async {
   );
 }
 
+/// 断过网、又通了（docs/progress-plan.md §3）：[kinds] 里因为断网在等的马上接着做，断网期间那几次不算失败次数。返回几件。在调用方的事务里。
+Future<int> resumeAfterNetwork(Store s, List<String> kinds) => s.x(
+      "UPDATE processing_jobs SET next_attempt_utc_ms=?, attempt=0 WHERE kind IN (${List.filled(kinds.length, '?').join(',')}) AND state='retry_wait' AND last_error_class='network'",
+      [s.now, ...kinds],
+    );
+
 /// 用户点"现在重试"：[kinds] 里退避中的马上再试（在等 [except] 这些的不动），放弃了的改成取消，按各自的规则重新排。在调用方的事务里。
 Future<void> retryJobsNow(Store s, List<String> kinds, {required List<String> except}) async {
   final ks = List.filled(kinds.length, '?').join(','), xs = List.filled(except.length, '?').join(',');

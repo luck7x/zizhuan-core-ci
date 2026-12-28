@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'clients.dart';
 import 'envelope.dart';
+import 'live_calls.dart';
 import 'model_config.dart';
 import 'model_route.dart';
 
@@ -103,6 +104,26 @@ class ModelCall {
   /// 彻底失败过的候选短时间内先跳过（链上只剩它时照试）。全部失败：主服务认证类错误优先交出（调用方据此暂停服务），
   /// 备用服务的认证类错误不让主服务暂停，按"服务不可用"交出。只有一个候选时和原来完全一样。
   Future<ModelReply> _route(Future<ModelReply> Function(ModelEndpoint ep) one) async {
+    final live = _live = liveCalls.begin(schemaName); // 界面上看得到它走到哪一步了
+    try {
+      return await _tryAll(one);
+    } finally {
+      liveCalls.end(live);
+    }
+  }
+
+  late LiveCall _live;
+
+  /// 稍等一下再发，并说一声在等什么。
+  Future<void> _pause(Duration wait, ProviderErrorKind? why) {
+    _live
+      ..error = why
+      ..resumeMs = DateTime.now().millisecondsSinceEpoch + wait.inMilliseconds;
+    liveCalls.phase(_live, LivePhase.pausing);
+    return Future<void>.delayed(wait);
+  }
+
+  Future<ModelReply> _tryAll(Future<ModelReply> Function(ModelEndpoint ep) one) async {
     final eps = [ModelEndpoint(service: 'main', cfg: cfg, key: key), ...fallbacks];
     final down = <String>{};
     ModelReply? last;
@@ -139,7 +160,7 @@ class ModelCall {
     var r = await _send(path, body, ep);
     for (final wait in noToolUseWaits) {
       if (!again(r)) break;
-      await Future<void>.delayed(wait);
+      await _pause(wait, r.error);
       // 工具被渠道丢了（2026-12-27 实测：经一家网关的 opus 每次都这样）：重发改成直接写 JSON，不再要工具
       if (identical(r.raw, _noToolUse)) body = {...body, 'system': _plainPrompt}..remove('tools')..remove('tool_choice');
       r = await _send(path, body, ep);
@@ -147,7 +168,7 @@ class ModelCall {
     if (r.error == ProviderErrorKind.rateLimited) {
       // 被限流（App 的几个执行者一起打过去、或上游限速）：按服务器说的等一会儿原地再试一次；还不行再交给候选链 / 任务队列
       final wait = Duration(seconds: _retryAfter ?? 5);
-      await Future<void>.delayed(wait < maxRateLimitWait ? wait : maxRateLimitWait);
+      await _pause(wait < maxRateLimitWait ? wait : maxRateLimitWait, r.error);
       r = await _send(path, body, ep);
     }
     if (identical(r.raw, _truncated)) {
@@ -202,12 +223,17 @@ class ModelCall {
     await beforeRequest?.call();
     final cfg = ep.cfg, uri = _endpoint(cfg, path);
     // 抽取一次要十几到几十秒（gpt-oss-120b 实测 p50 18 s、最长 28.5 s），30 s 的默认上限会把正常请求判成超时
-    final r = await modelRoute.slot(uri.host, () => http.postJson(uri, _bearer(cfg, ep.key), body, headers: _headers(cfg, ep.key), total: timeout));
+    _live
+      ..model = cfg.model
+      ..backup = ep.service != 'main';
+    liveCalls.phase(_live, LivePhase.waiting);
+    final r = await modelRoute.slot(uri.host, () => _post(uri, body, ep));
     if (r.status == 429) {
       _retryAfter = r.retryAfterSec;
       modelRoute.throttled(uri.host);
     }
     final reply = _parse(r, cfg);
+    _live.error = reply.error;
     final usage = r.body is Map ? (r.body as Map)['usage'] : null;
     int? n(Object? v) => v is int ? v : null;
     modelAttemptListener?.call((service: ep.service, baseUrl: cfg.baseUrl, model: cfg.model, status: r.status, error: reply.error, ms: r.elapsed.inMilliseconds,
@@ -215,6 +241,42 @@ class ModelCall {
         outputTokens: usage is Map ? n(usage['output_tokens'] ?? usage['completion_tokens']) : null));
     return reply;
   }
+
+  /// 真正发出去的一次：能边写边收就边写边收（docs/progress-plan.md §2）；服务不肯（400）就一次收完，这次运行里记住。
+  Future<HttpOutcome> _post(Uri uri, Map<String, Object?> body, ModelEndpoint ep) async {
+    final cfg = ep.cfg, bearer = _bearer(cfg, ep.key), headers = _headers(cfg, ep.key);
+    void sent() {
+      _live
+        ..tries += 1
+        ..chars = 0
+        ..lastMs = 0;
+      liveCalls.phase(_live, LivePhase.sent);
+    }
+
+    sent();
+    if (http.streaming && !_noStream.contains(uri)) {
+      Future<HttpOutcome> stream() => http.postStream(uri, bearer, {...body, 'stream': true, if (cfg.format == ApiFormat.chat) 'stream_options': {'include_usage': true}},
+              headers: headers, total: timeout, onPiece: ({required int chars, required bool thinking}) {
+            _live
+              ..chars += chars
+              ..lastMs = DateTime.now().millisecondsSinceEpoch;
+            liveCalls.phase(_live, thinking && _live.chars == 0 ? LivePhase.thinking : LivePhase.writing);
+          });
+      var r = await stream();
+      if (r.status == null && r.body is Map && (r.body as Map)['_transport'] == 'frozen') {
+        sent();
+        r = await stream(); // App 在后台被系统冻住过：不是服务的问题，马上重发一次
+      }
+      if (r.status != 400) return r;
+      sent();
+      final plain = await http.postJson(uri, bearer, body, headers: headers, total: timeout);
+      if (plain.status == 200) _noStream.add(uri);
+      return plain;
+    }
+    return http.postJson(uri, bearer, body, headers: headers, total: timeout);
+  }
+
+  static final _noStream = <Uri>{};
 
   ModelReply _parse(HttpOutcome r, ModelConfig cfg) {
     if (r.status == null) return (error: r.transport ?? ProviderErrorKind.network, raw: null);

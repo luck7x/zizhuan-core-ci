@@ -21,14 +21,20 @@ class KindJobQueue {
   KindJobQueue(this.s, {required this.kind});
   final Store s;
   final String kind;
+
+  /// 正在跑的任务是什么时候开始的（任务 id → 时刻）：给界面看"已经多久了"，只在内存里。
+  static final startedMs = <String, int>{};
+
   Future<Row?> claim() => s.tx(() async {
     final token = s.newId();
-    return (await s.xr(
+    final job = (await s.xr(
       "UPDATE processing_jobs SET state='running',lease_token=?1,lease_until_utc_ms=?2+$leaseMs WHERE id=("
       "SELECT id FROM processing_jobs WHERE kind=?3 AND (state='queued' OR (state='retry_wait' AND next_attempt_utc_ms<=?2) "
       "OR (state='running' AND lease_until_utc_ms<?2)) ORDER BY created_utc_ms,rowid LIMIT 1) RETURNING *",
       [token, s.now, kind],
     )).firstOrNull;
+    if (job != null) startedMs[job['id'] as String] = s.now;
+    return job;
   });
   Future<bool> holds(Row job) async => (await s.q(
     'SELECT 1 FROM processing_jobs WHERE id=? AND lease_token=? AND lease_until_utc_ms>=?',
@@ -46,7 +52,9 @@ class KindJobQueue {
     String? error,
     int? next,
     int? attempt,
-  }) => s.x(
+  }) {
+    startedMs.remove(job['id']);
+    return s.x(
     'UPDATE processing_jobs SET state=?,lease_token=NULL,lease_until_utc_ms=NULL,last_error_class=?,next_attempt_utc_ms=?,attempt=COALESCE(?,attempt),finished_utc_ms=? WHERE id=? AND lease_token=?',
     [
       state,
@@ -58,6 +66,7 @@ class KindJobQueue {
       job['lease_token'],
     ],
   );
+  }
 
   /// 排一个新任务（调用方事务里）。同一 [idempotencyKey] 同时只能有一个活动任务（jobs_active_key 唯一索引）。
   /// 返回任务 id。

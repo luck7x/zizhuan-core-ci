@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'envelope.dart';
+import 'stream_reply.dart';
 
 class HttpOutcome {
   HttpOutcome(this.status, this.body, this.elapsed, [this.transport]);
@@ -103,11 +104,13 @@ Future<ConnectionTask<Socket>> _socks5(String host, int port, Uri target) async 
 class ModelHttp {
   ModelHttp({
     this.userAgent = 'zizhuan/0.1',
+    this.streaming = false,
     String? proxy,
   }) // 没有 UA 会被 Cloudflare 前置拦截（403 error 1010，docs/03）
   : _proxy = proxy, _c = _client(proxy);
   HttpClient _c;
   final String userAgent;
+  final bool streaming; // 模型请求边写边收（App 里开；测试的假客户端不开，照旧走 [postJson]）
   String? _proxy;
 
   /// normalizeProxy 的结果（"http://…" / "socks5://…"）；null = 按环境变量（手机上没有，就是直连）。
@@ -187,6 +190,110 @@ class ModelHttp {
       );
     }
   }
+
+  /// 边写边收（docs/progress-plan.md §2）：收到的拼回和 [postJson] 一样的整段回复，每收到一块调 [onPiece]。服务直接回整段 JSON 也认。
+  /// 开始收以后 [idle] 没有动静 = 超时；[quiet] 没动静就试一下连不连得上，连着两次连不上就当场断开、报"网络"，不干等到 [total]。
+  Future<HttpOutcome> postStream(
+    Uri uri,
+    String bearer,
+    Object body, {
+    required OnPiece onPiece,
+    Duration total = const Duration(seconds: 120),
+    Duration idle = const Duration(seconds: 90),
+    Duration quiet = const Duration(seconds: 12),
+    Map<String, String> headers = const {},
+  }) async {
+    final sw = Stopwatch()..start(), out = Completer<HttpOutcome>(), reply = StreamReply(onPiece);
+    HttpClientRequest? req;
+    StreamSubscription<String>? sub;
+    Timer? grace;
+    var last = Duration.zero, checked = Duration.zero, tick = Duration.zero, started = false, checking = false;
+    Duration? woke;
+    void finish(HttpOutcome r) {
+      if (!out.isCompleted) out.complete(r);
+    }
+
+    HttpOutcome broken(ProviderErrorKind kind, [String why = '']) => HttpOutcome(null, {'_transport': why}, sw.elapsed, kind);
+    final watch = Timer.periodic(quiet ~/ 6, (_) async {
+      if (out.isCompleted) return;
+      // 隔了很久才又跳：App 被系统冻住过，连接多半已经没了。等几秒看有没有存着的，没有就重发，不干等
+      if (sw.elapsed - tick > quiet) woke = sw.elapsed;
+      tick = sw.elapsed;
+      if (woke != null && last < woke! && sw.elapsed - woke! > quiet ~/ 4) return finish(broken(ProviderErrorKind.network, 'frozen'));
+      if (sw.elapsed > total || started && sw.elapsed - last > idle) return finish(broken(ProviderErrorKind.timeout));
+      final since = last > checked ? last : checked;
+      if (checking || sw.elapsed - since < quiet) return;
+      checking = true;
+      final mark = last;
+      var ok = await reach(uri);
+      if (!ok && !out.isCompleted) {
+        await Future<void>.delayed(quiet ~/ 4);
+        ok = await reach(uri);
+      }
+      checked = sw.elapsed;
+      checking = false;
+      if (!ok && last == mark) finish(broken(ProviderErrorKind.network, 'unreachable'));
+    });
+    unawaited(() async {
+      try {
+        req = await _c.openUrl('POST', uri);
+        if (out.isCompleted) return req!.abort();
+        req!
+          ..followRedirects = false
+          ..headers.set(HttpHeaders.acceptHeader, 'text/event-stream, application/json')
+          ..headers.set(HttpHeaders.userAgentHeader, userAgent);
+        if (bearer.isNotEmpty) req!.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearer');
+        headers.forEach((name, value) => req!.headers.set(name, value));
+        req!
+          ..headers.contentType = ContentType.json
+          ..add(utf8.encode(jsonEncode(body)));
+        final res = await req!.close(), raw = StringBuffer();
+        last = sw.elapsed;
+        started = true;
+        var sse = res.headers.contentType?.mimeType == 'text/event-stream';
+        HttpOutcome whole() {
+          if (sse && reply.body != null) return HttpOutcome(res.statusCode, reply.body, sw.elapsed);
+          final text = raw.toString();
+          Object? parsed;
+          try {
+            parsed = jsonDecode(text);
+          } on FormatException {
+            parsed = {'_nonjson': text.length > 200 ? text.substring(0, 200) : text};
+          }
+          return HttpOutcome(res.statusCode, parsed, sw.elapsed)..retryAfterSec = res.statusCode == 429 ? int.tryParse(res.headers.value('retry-after') ?? '') : null;
+        }
+
+        sub = res.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen((line) {
+          last = sw.elapsed;
+          if (!sse && raw.isEmpty && (line.startsWith('data:') || line.startsWith('event:'))) sse = true; // 有的服务类型写错了
+          if (!sse) {
+            raw.writeln(line);
+            return;
+          }
+          reply.line(line);
+          if (reply.closed) {
+            finish(whole());
+          } else if (reply.done) {
+            grace ??= Timer(const Duration(seconds: 3), () => finish(whole())); // 等一下用量那一块；连接不关也不一直等
+          }
+        }, onError: (Object e) => finish(broken(ProviderErrorKind.network, '$e')), onDone: () {
+          // 流式的没看到结束标记就断了：内容不全，按网络断开算
+          finish(sse && !reply.done ? broken(ProviderErrorKind.network, 'cut') : whole());
+        }, cancelOnError: true);
+      } on IOException catch (e) {
+        finish(broken(ProviderErrorKind.network, '$e'));
+      }
+    }());
+    final r = await out.future;
+    watch.cancel();
+    grace?.cancel();
+    req?.abort();
+    unawaited(sub?.cancel());
+    return r;
+  }
+
+  /// 现在连不连得上这个服务：不带密钥的普通请求，有任何回应就算连得上。经代理时也走代理。
+  Future<bool> reach(Uri uri) async => (await _request('GET', uri.replace(path: '/', query: ''), '', null, const Duration(seconds: 6), const {})).status != null;
 
   /// 下载一个文件到 [path]（App 更新的安装包）：跟随重定向（GitHub 的下载地址会跳到 CDN），边下边写，走同一个代理。
   /// 返回 null = 成功；否则是失败原因（HTTP 状态或网络错误）。失败时删掉写了一半的文件。
