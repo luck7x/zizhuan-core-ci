@@ -4,6 +4,7 @@
 // 有意改变行为时（不是第 2 批），用 OP_TRACE_UPDATE=1 重新生成金标准，并在提交说明里写明原因。
 // 2026-12：第 5 步换成按天认人，金标准重新生成（逐卡识别、事件纠正的步骤换成认人与人物纠正）。
 // 2026-12-14：v22 加了人际关系网与画像四张表（卡片变更标记 relation_days），金标准重新生成；其余表逐步不变。
+// 2026-12-28：v30 加了 pronoun_answers、账本的列；整理一天要先等"他 / 她"认完，第 10 步先认，金标准重新生成。
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,6 +24,7 @@ import 'package:zizhuan_core/time/src/commands/receipt.dart' show TimeUndo;
 
 import '../day/day_summary_test.dart' show FakeSummarizer;
 import '../people/day_people_runner_test.dart' show FakePeople;
+import '../support/fake_task_model.dart';
 import '../support/person_targets.dart';
 import 'package:zizhuan_core/people/src/people_card_collaborator.dart' show recognizeCardPeople;
 import 'package:zizhuan_core/people/src/projection/card_people_source.dart' show currentCardPeople;
@@ -41,6 +43,7 @@ void main() {
     final undo = undoCommands(s);
     final model = FakePeople(), recognizer = dayPeopleRunner(s, model);
     final day = DaySummaryRunner(s, FakeSummarizer());
+    final pronouns = dayPronounsRunner(s, FakeTaskModel()..always = (error: null, raw: {'who': [{'n': 1, 'ref': '小张'}], 'talk': <Object?>[], 'profile': <Object?>[]}));
     // 模型配置写成固定的虚构值，不随默认服务地址变（公开 CI 快照会替换地址）。
     await s.x('INSERT INTO settings(name,value_json) VALUES (?,?)', [
       ModelConfig.settingName,
@@ -100,6 +103,7 @@ void main() {
         await bigEvents.undo(linkUndo);
       },
       '整理 11/14 这一天': () async {
+        while (await pronouns.runNext() != null) {} // 这一天写了"他"：整理先等认完
         await enqueueDaySummaries(s, manual: '2026-11-14');
         while (await day.runNext() != null) {}
       },

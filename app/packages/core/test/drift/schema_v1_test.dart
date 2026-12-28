@@ -163,6 +163,7 @@ void main() {
           'index:pair_words_live',
           'table:people_chat_turns',
           'index:people_chat_turns_time',
+          'table:pronoun_answers', // v30：你说的"这里的他是谁"（docs/understand-once-plan.md）
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

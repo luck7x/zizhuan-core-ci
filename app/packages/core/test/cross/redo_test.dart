@@ -87,7 +87,7 @@ void main() {
     people = FakePeople(log);
     summarizer = FakeSummarizer(log);
     pronouns = Logged('pronouns', log, {'who': [{'n': 1, 'ref': '小郝'}], 'talk': <Object?>[], 'profile': <Object?>[]});
-    notes = Logged('notes', log, {'events': [for (final x in ['打球', '请客', '赢了']) {'card': 'c1', 'kind': 'happen', 'who': ['小郝'], 'to': ['我'], 'what': '小郝$x', 'known': '亲历', 'weight': 2, 'quote': '小郝'}]});
+    notes = Logged('notes', log, {'events': [for (final x in ['打球', '请客', '赢了']) {'card': 'c1', 'kind': 'happen', 'who': ['小郝'], 'to': ['我'], 'what': '小郝$x', 'known': '亲历', 'weight': 3, 'quote': '小郝'}]});
     stories = Logged('stories', log, const {});
     portraits = Logged('portrait', log, const {})..error = ProviderErrorKind.unavailable;
     self = Logged('self', log, const {})..error = ProviderErrorKind.unavailable;
