@@ -6,9 +6,9 @@ import '../../../infra/src/commands/command_log.dart';
 
 part 'person_suggestions.dart';
 
-/// 默认资料里的两项（docs/person-views-plan.md §2）：人物页固定显示，各只有一个值；AI 的资料建议也用这两个标签。认识时间是 people.met_on。
+/// 默认资料里的两项（docs/person-views-plan.md §2）：人物页固定显示；性别只有一个值，关系可以有几个（docs/control-plan.md §1）；AI 的资料建议也用这两个标签。认识时间是 people.met_on。
 const genderLabel = '性别', relationLabel = '关系';
-const singleValueLabels = {genderLabel, relationLabel};
+const defaultLabels = {genderLabel, relationLabel};
 
 Future<List<({String id, String label, String value})>> readPersonFields(
   Store s,
@@ -204,24 +204,30 @@ mixin PersonProfileCommands {
     return command;
   });
 
-  /// 默认资料里的性别、关系（[singleValueLabels]）：只有一个值，填新的就换掉旧的；[value] 空 = 清掉。没有变化返回 null。
-  Future<String?> setSingleField(String personId, String label, String value) => s.tx(() async {
+  /// 在原有的上面加一个值（和 AI 聊出来的关系、点了"加上"的建议）；性别是换掉。已经有了返回 null。
+  Future<String?> addFieldValue(String personId, String label, String value) async => setFieldValues(personId, label, [
+        if (label != genderLabel)
+          for (final r in await s.q('SELECT value FROM person_fields WHERE person_id=? AND label=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms, id', [personId, label])) r['value'] as String,
+        value,
+      ]);
+
+  /// 一个标签现在就是这几个值（docs/control-plan.md §1："对象、同门"；自己添加的资料也一样）：少了的作废、多了的加上，一个命令，能撤销。空的 = 去掉这一条。没有变化返回 null。
+  /// [rename]：连标签一起改名。
+  Future<String?> setFieldValues(String personId, String label, List<String> values, {String? rename}) => s.tx(() async {
     await _profilePerson(personId);
-    if (!singleValueLabels.contains(label)) throw ArgumentError.value(label, 'label');
-    final v = value.trim();
-    if (label == genderLabel && v.isNotEmpty && !const {'男', '女'}.contains(v)) throw CommandRejected('bad_value');
-    final old = await s.q('SELECT id, value FROM person_fields WHERE person_id=? AND label=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms', [personId, label]);
-    if (old.length == (v.isEmpty ? 0 : 1) && (v.isEmpty || old.single['value'] == v)) return null;
-    final journal = CommandJournal(s);
-    final command = await journal.record('setPersonField', args: {'personId': personId, 'label': label});
+    final name = _fieldLabel(label), to = rename == null ? name : _fieldLabel(rename), want = [for (final v in {for (final v in values) v.trim()}) if (v.isNotEmpty) v];
+    if (want.isEmpty && values.isNotEmpty && !defaultLabels.contains(to)) want.add(''); // 只有标签、没有内容（"爱打球"）
+    if (to == genderLabel && (want.length > 1 || want.any((v) => !const {'男', '女'}.contains(v)))) throw CommandRejected('bad_value');
+    final old = await s.q('SELECT id, value, position FROM person_fields WHERE person_id=? AND label=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms, id', [personId, name]);
+    if (to == name && old.map((r) => r['value']).join('\n') == want.join('\n') && old.length == want.length) return null;
+    final journal = CommandJournal(s), command = await journal.record('setPersonField', args: {'personId': personId, 'label': to});
     for (final r in old) {
       await journal.revoke('person_fields', r['id'] as String, command);
     }
-    if (v.isNotEmpty) {
-      await journal.insertOwned('person_fields', command, {
-        'id': s.newId(), 'person_id': personId, 'label': label, 'value': v,
-        'position': old.isEmpty ? await _nextPosition('person_fields', person: personId) : old.first['position'] ?? 0, 'created_utc_ms': s.now,
-      });
+    final at = old.isEmpty ? await _nextPosition('person_fields', person: personId) : old.first['position'] ?? 0;
+    for (final (i, v) in want.indexed) {
+      await journal.insertOwned('person_fields', command,
+          {'id': s.newId(), 'person_id': personId, 'label': to, 'value': v, 'position': at, 'created_utc_ms': s.now + i}); // 同一个位置，按先后排
     }
     return command;
   });

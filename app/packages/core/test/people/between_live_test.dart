@@ -51,8 +51,8 @@ void main() {
       for (final p in (diary['people'] as List).cast<Map>()) {
         final id = s.newId();
         await s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, p['name'], clock.ms++]);
-        await people.setSingleField(id, '性别', p['gender'] as String);
-        await people.setSingleField(id, '关系', p['relation'] as String);
+        await people.setFieldValues(id, '性别', [p['gender'] as String]);
+        await people.setFieldValues(id, '关系', [p['relation'] as String]);
         if ((p['group'] as String).isNotEmpty) (groups[p['group'] as String] ??= []).add(id);
       }
       for (final MapEntry(key: g, value: ids) in groups.entries) {

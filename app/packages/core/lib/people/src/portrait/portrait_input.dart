@@ -131,10 +131,11 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
   }
 
   final person = (await s.q('SELECT note, met_on FROM people WHERE id=?', [personId])).single;
-  final fields = {
-    for (final r in await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms', [personId]))
-      if ((r['value'] as String).trim().isNotEmpty) r['label'] as String: (r['value'] as String).trim(),
-  };
+  final fields = <String, String>{}; // 同一个标签有几个值的写在一起："对象、同门"
+  for (final r in await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms', [personId])) {
+    final label = r['label'] as String, value = (r['value'] as String).trim();
+    if (value.isNotEmpty) fields.update(label, (v) => '$v、$value', ifAbsent: () => value);
+  }
   final gender = fields.remove(genderLabel) ?? '', relation = [
     ?fields.remove(relationLabel),
     for (final r in userRel)

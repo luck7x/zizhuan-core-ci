@@ -1,17 +1,14 @@
 // 新人物确认（06 §6.1）：确认结果、人工状态、本卡与相关卡片投影同事务提交。
 import 'dart:convert';
 
-import 'package:characters/characters.dart';
-
 import '../domain/generic_terms.dart';
 import '../domain/identity.dart';
 import '../domain/sounds_like.dart';
 import '../../../base/src/text/spans.dart';
 import '../../../base/src/text/text_mapping.dart';
 import '../../../infra/src/db/store.dart';
-import '../knowledge/archive.dart' show ensureSelfPerson, pairKeyOf;
-import '../network/person_network.dart' show canonicalPeople;
-import '../network/story_input.dart' show maxPairLabel;
+import '../knowledge/archive.dart' show ensureSelfPerson;
+import '../network/pair_edit.dart' show PairCommands;
 import '../pipeline/person_resolver.dart';
 import '../pipeline/person_resolution_context.dart' show validPersonResolutionSuggestion;
 import 'person_calibration.dart';
@@ -27,7 +24,7 @@ import 'person_profiles.dart';
 
 export '../pipeline/person_resolver.dart' show readPersonResolutionHints, enqueuePeopleResolutions;
 
-export 'person_profiles.dart' show readPersonFields, readGroups, readGroupMembership, readFieldSuggestions, readGroupSuggestions, readPersonView, readPersonThoughts, PersonThought, genderLabel, relationLabel, singleValueLabels;
+export 'person_profiles.dart' show readPersonFields, readGroups, readGroupMembership, readFieldSuggestions, readGroupSuggestions, readPersonView, readPersonThoughts, PersonThought, genderLabel, relationLabel, defaultLabels;
 
 sealed class PersonChoice { const PersonChoice(); }
 
@@ -146,28 +143,8 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
     }
   }
 
-  /// 你自己说两个人（都不是"我"）是什么关系（docs/autobiography-plan.md §7.2 N6）：以后以它为准，来龙去脉照样更新；
-  /// [label] 空 = 去掉你标的。一对人只留一条。可撤销，返回命令 ID。
-  Future<String> setPairLabel(String x, String y, String label) => s.tx(() async {
-    final text = label.trim();
-    if (text.characters.length > maxPairLabel) throw CommandRejected('too_long');
-    final canon = await canonicalPeople(s), pair = pairKeyOf(canon[x] ?? x, canon[y] ?? y);
-    final [a, b] = pair.split('|');
-    final live = await s.q('SELECT id FROM people WHERE id IN (?, ?) AND is_self = 0 AND archived_utc_ms IS NULL', [a, b]);
-    if (live.length != 2) throw CommandRejected('no_person');
-    final log = CommandJournal(s);
-    final commandId = await log.record('setPairLabel', args: {'a': a, 'b': b, 'label': text});
-    for (final r in await s.q("SELECT relation_key, a_person_id, b_person_id FROM user_relations WHERE state = 'active'")) {
-      if (pairKeyOf(canon[r['a_person_id']]!, canon[r['b_person_id']]!) == pair) await log.revoke('user_relations', r['relation_key'] as String, commandId);
-    }
-    if (text.isNotEmpty) {
-      await log.insertOwned('user_relations', commandId, {
-        'relation_key': s.newId(), 'a_person_id': a, 'b_person_id': b, 'kind': 'other', 'directed': 0,
-        'period': 'current', 'label': text, 'state': 'active', 'created_utc_ms': s.now,
-      });
-    }
-    return commandId;
-  });
+  /// 你自己说两个人（都不是"我"）是什么关系，只有一个说法时用；几个说法、来龙去脉见 [PairCommands]。空 = 去掉你标的。
+  Future<String> setPairLabel(String x, String y, String label) => PairCommands(s).setLabels(x, y, [label]);
 
   /// 06 §6.1 确认事务。返回人物 id（NotAPerson → null）与供撤销使用的命令 ID。
   /// [fields]：新建人物时一起填上的默认资料（确认面板里点选的 AI 判断，docs/person-views-plan.md §2）；同一个命令，撤销时一起撤。
@@ -256,7 +233,7 @@ class PeopleCommands with PersonProfileCommands, PersonSuggestionCommands {
           await log.updateArgs(commandId, {...args.cast<String, Object?>(), 'newPersonId': personId});
           await s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, ?, ?)', [personId, name, count % 12, s.now]);
           for (final (i, MapEntry(:key, :value)) in fields.entries.indexed) {
-            if (!singleValueLabels.contains(key) || value.trim().isEmpty) continue;
+            if (!defaultLabels.contains(key) || value.trim().isEmpty) continue;
             await log.insertOwned('person_fields', commandId,
                 {'id': s.newId(), 'person_id': personId, 'label': key, 'value': value.trim(), 'position': i, 'created_utc_ms': s.now});
           }

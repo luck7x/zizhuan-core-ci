@@ -7,6 +7,7 @@ import 'dart:convert';
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
+import '../../../infra/src/jobs/redo.dart';
 import '../../../infra/src/jobs/request_quota.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/day_events_assets.dart';
@@ -70,9 +71,11 @@ class DayEventsRunner {
       if (input.events.isEmpty) return await _publish(job, input, const [], '', valid); // 没有进行中的大事：不调用模型
       final m = model;
       if (m == null || !m.hasCredentials) return await settle('waiting_dependency', JobRunResult.waiting, error: 'credentials');
+      // 用户要求重新整理的日子不受每天的额度限制
+      Future<bool> quota() async => await redoing(s, 'events', date) || await reserveRequest(s, dayEventsKind, limit: dayEventsDailyRequests);
       Future<void> before() async {
         if (!await valid()) throw _Lost();
-        if (!await s.tx(() async => await valid() && await reserveRequest(s, dayEventsKind, limit: dayEventsDailyRequests))) {
+        if (!await s.tx(() async => await valid() && await quota())) {
           if (!await valid()) throw _Lost();
           throw _Quota();
         }
@@ -103,7 +106,7 @@ class DayEventsRunner {
           if (!await valid()) throw _Lost();
           final ok = await s.tx(() async {
             if (!await valid()) throw _Lost();
-            if (!await reserveRequest(s, dayEventsKind, limit: dayEventsDailyRequests)) return false;
+            if (!await quota()) return false;
             if (!await queue.markRepairUsed(job)) throw _Lost();
             return true;
           });

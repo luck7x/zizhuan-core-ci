@@ -267,9 +267,9 @@ void main() {
 
   group('默认资料', () {
     test('性别、关系只有一个值：填新的换掉旧的、清空、性别只收男 / 女；接受 AI 建议也换掉旧值；都能撤销', () async {
-      final a = (await people.setSingleField('pa', '关系', '同学'))!;
-      expect(await people.setSingleField('pa', '关系', '同学'), isNull);
-      final b = (await people.setSingleField('pa', '关系', '表哥'))!;
+      final a = (await people.setFieldValues('pa', '关系', ['同学']))!;
+      expect(await people.setFieldValues('pa', '关系', ['同学']), isNull);
+      final b = (await people.setFieldValues('pa', '关系', ['表哥']))!;
       Future<List<String>> values(String label) async =>
           [for (final r in await s.q('SELECT value FROM person_fields WHERE person_id=? AND label=? AND revoked_utc_ms IS NULL', ['pa', label])) r['value'] as String];
       expect(await values('关系'), ['表哥']);
@@ -277,8 +277,8 @@ void main() {
       expect(await values('关系'), ['同学']);
       await undoCommands(s).undo(a);
       expect(await values('关系'), isEmpty);
-      await expectLater(people.setSingleField('pa', '性别', '不知道'), throwsA(isA<Exception>()));
-      await people.setSingleField('pa', '性别', '');
+      await expectLater(people.setFieldValues('pa', '性别', ['不知道']), throwsA(isA<Exception>()));
+      await people.setFieldValues('pa', '性别', ['']);
       expect(await values('性别'), isEmpty);
       await s.x("INSERT INTO cards (id, content, input_utc_ms, input_tz, input_offset_min, record_date, day_boundary_min, created_utc_ms, updated_utc_ms) "
           "VALUES ('cx','我哥林晓',1,'Asia/Shanghai',480,'2026-11-28',240,1,1)");

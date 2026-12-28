@@ -39,6 +39,7 @@ class _Route {
   bool skipped(ModelEndpoint e) => (_openUntil[e.id]?.isAfter(now())) ?? false;
   void trip(ModelEndpoint e) => _openUntil[e.id] = now().add(breakerWindow);
   void clear(ModelEndpoint e) => _openUntil.remove(e.id);
+  void reopen() => _openUntil.clear(); // 用户点"现在重试"：跳过中的都再试
 
   int _limit(String host) => (_throttledUntil[host]?.isAfter(now()) ?? false) ? 1 : concurrency;
   void throttled(String host) => _throttledUntil[host] = now().add(throttleWindow);

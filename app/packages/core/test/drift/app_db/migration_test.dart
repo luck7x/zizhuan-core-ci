@@ -32,6 +32,7 @@ import 'generated/schema_v24.dart' as v24;
 import 'generated/schema_v25.dart' as v25;
 import 'generated/schema_v26.dart' as v26;
 import 'generated/schema_v27.dart' as v27;
+import 'generated/schema_v28.dart' as v28;
 
 void main() {
   setUpAll(() {
@@ -901,6 +902,21 @@ void main() {
     try {
       await verifier.migrateAndValidate(db, 28);
       for (final (sql, n) in const [('SELECT 1 FROM self_portraits', 0), ('SELECT 1 FROM chapters', 0), ('SELECT 1 FROM people', 1)]) {
+        expect(await db.customSelect(sql).get(), hasLength(n), reason: sql);
+      }
+    } finally { await db.close(); }
+  });
+
+  test('v28 升级 v29：建出重新整理、两个人之间说的话、和 AI 聊同路人三张空表；你标过的关系、资料别的不动', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(28);
+    final old = v28.DatabaseAtV28(schema.newConnection());
+    await old.customStatement("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('pa','程野',1,0,1), ('pb','周航',2,0,1)");
+    await old.customStatement("INSERT INTO user_relations (relation_key, a_person_id, b_person_id, kind, directed, period, label, state, created_utc_ms) VALUES ('r1','pa','pb','other',0,'current','老朋友','active',1)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 29);
+      for (final (sql, n) in const [('SELECT 1 FROM redo_days', 0), ('SELECT 1 FROM pair_words', 0), ('SELECT 1 FROM people_chat_turns', 0), ('SELECT 1 FROM user_relations', 1)]) {
         expect(await db.customSelect(sql).get(), hasLength(n), reason: sql);
       }
     } finally { await db.close(); }

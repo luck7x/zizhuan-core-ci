@@ -14,9 +14,10 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
+import 'package:zizhuan_core/infra/src/ai/envelope.dart' show ProviderErrorKind;
 import 'package:zizhuan_core/infra/src/ai/model_call.dart' show ModelReply;
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
-import 'package:zizhuan_core/infra/src/ai/model_route.dart' show modelRoute;
+import 'package:zizhuan_core/infra/src/ai/model_route.dart' show modelAttemptListener, modelRoute;
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/ai/day_people_model.dart';
@@ -38,6 +39,10 @@ void main() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     modelRoute.concurrency = 5; // 几份同时写；App 里同一个服务最多同时 2 个
     addTearDown(modelRoute.reset);
+    // 每次实际请求的结果（哪个模型、错在哪、几秒、出了多少 token）：看失败率用
+    final attempts = <String>[];
+    modelAttemptListener = (a) => attempts.add('${a.model} ${a.error?.name ?? '好'} ${(a.ms / 1000).round()}秒 出${a.outputTokens}');
+    addTearDown(() => modelAttemptListener = null);
     final diary = jsonDecode(File('../../../lab/autobiography-exp/diary.json').readAsStringSync()) as Map, cards = (diary['cards'] as List).cast<Map>();
     ModelConfig config(String model) => ModelConfig(baseUrl: url, format: ApiFormat.values.byName(env['PROOF_FORMAT'] ?? 'messages'), model: model);
     void say(String text) => print('[proof] $text');
@@ -60,8 +65,8 @@ void main() {
         for (final p in (diary['people'] as List).cast<Map>()) {
           final id = s.newId();
           await s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, p['name'], clock.ms++]);
-          await edit.setSingleField(id, '性别', p['gender'] as String);
-          await edit.setSingleField(id, '关系', p['relation'] as String);
+          await edit.setFieldValues(id, '性别', [p['gender'] as String]);
+          await edit.setFieldValues(id, '关系', [p['relation'] as String]);
           if ((p['group'] as String).isNotEmpty) (groups[p['group'] as String] ??= []).add(id);
         }
         for (final MapEntry(key: g, value: ids) in groups.entries) {
@@ -85,7 +90,12 @@ void main() {
               }
             }(),
         ]);
-        say('$day $step ${watch.elapsed.inSeconds} 秒，没成 $bad');
+        final kinds = <String, int>{};
+        for (final a in attempts) {
+          kinds.update(a.split(' ')[1], (n) => n + 1, ifAbsent: () => 1);
+        }
+        say('$day $step ${watch.elapsed.inSeconds} 秒，没成 $bad；请求 ${attempts.length} 次 $kinds');
+        attempts.clear();
       }
       final n = await selfProgress(s);
       say('$day 关于我的条目 ${n.notes} 条、${n.days} 天，没读完 ${await noteDaysLeft(s)} 天');
@@ -136,7 +146,7 @@ void main() {
     /// 写自画像和三个人的画像，存成文件，返回写出来的行。
     Future<Map<String, List<Row>>> write(Store s, String model, String name) async {
       final http = ModelHttp(), cfg = config(model), bad = <String>[], times = <int>[], calls = <Map>[];
-      StructuredTaskModel tap(String step, StructuredTaskModel m) => _Tap(step, m, calls);
+      StructuredTaskModel tap(String step, ModelStructuredTask m) => _Tap(step, (env['PROOF_RELAY'] ?? '').isEmpty ? m : _Relay(env['PROOF_RELAY']!, m), calls);
       final runner = personPortraitRunner(s, tap('写', portraitModel(http, cfg, key: key, model: model)), selfModel: tap('写我', selfPortraitModel(http, cfg, key: key, model: model)),
           proof: tap('校对', portraitProofModel(http, cfg, key: key, model: model)), tzName: _tz);
       expect(await enqueueSelfPortrait(s, tzName: _tz, force: true), isTrue, reason: '$name 自画像没排上');
@@ -187,6 +197,32 @@ void main() {
       ],
     ]);
   }, timeout: const Timeout(Duration(minutes: 40)), skip: skip);
+}
+
+/// 不直接发请求：写成文件，等 VPS 上的 lab/autobiography-exp/relay.py 调 VPS 本机的模型服务、把回复写回来（网关不可用时用）。
+class _Relay implements StructuredTaskModel {
+  _Relay(this.dir, this.inner);
+  static var _n = 0;
+  final String dir;
+  final ModelStructuredTask inner;
+  @override
+  bool get hasCredentials => true;
+  @override
+  String get model => inner.model;
+  @override
+  Future<ModelReply> request(List<Map<String, Object?>> messages, {required Future<void> Function() beforeRequest}) async {
+    await beforeRequest();
+    final id = '${DateTime.now().millisecondsSinceEpoch}-${_n++}', reply = File('$dir/$id.reply.json');
+    File('$dir/$id.tmp').writeAsStringSync(jsonEncode({'model': model, 'system': inner.prompt, 'schema': inner.schema, 'messages': messages, 'max_tokens': inner.maxTokens}));
+    File('$dir/$id.tmp').renameSync('$dir/$id.request.json');
+    for (var i = 0; i < 1200; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (!reply.existsSync()) continue;
+      final raw = (jsonDecode(reply.readAsStringSync()) as Map)['raw'];
+      return raw is Map ? (error: null, raw: raw) : (error: ProviderErrorKind.unavailable, raw: null);
+    }
+    return (error: ProviderErrorKind.timeout, raw: null);
+  }
 }
 
 /// 记下每次请求的样子：哪一步、几秒、出错的种类或交回来的原样（对着看草稿和校对稿）。

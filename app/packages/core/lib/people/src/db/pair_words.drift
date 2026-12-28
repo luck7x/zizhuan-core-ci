@@ -1,0 +1,28 @@
+-- 用户关于两个人之间说的话（docs/control-plan.md §2）：say = 说过的，AI 写来龙去脉时当最可靠的依据；story = 自己写的来龙去脉，显示它，AI 不改。
+-- 和 AI 聊同路人的一轮轮对话也在这里（§3）。
+import '../../../infra/src/db/schema.drift';
+
+CREATE TABLE pair_words (
+  id TEXT PRIMARY KEY,
+  a_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  b_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('say', 'story')),
+  text TEXT NOT NULL CHECK (length(text) > 0),
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER,
+  CHECK (a_person_id <> b_person_id)
+) AS PairWordRow;
+CREATE INDEX pair_words_live ON pair_words(a_person_id, b_person_id) WHERE revoked_utc_ms IS NULL;
+
+CREATE TABLE people_chat_turns (
+  id TEXT PRIMARY KEY,
+  user_text TEXT NOT NULL CHECK (length(user_text) > 0),
+  ai_text TEXT NOT NULL,
+  got_json TEXT NOT NULL,                              -- 这一轮记下的：[{"command": 命令 id, "text": 给人看的一句}]
+  model TEXT NOT NULL DEFAULT '',
+  created_utc_ms INTEGER NOT NULL,
+  cleared_utc_ms INTEGER                               -- 清空对话：不再显示、不再发给 AI（记下的照样算）
+) AS PeopleChatTurnRow;
+CREATE INDEX people_chat_turns_time ON people_chat_turns(created_utc_ms);

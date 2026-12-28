@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
+import '../../../infra/src/jobs/redo.dart';
 import '../../../infra/src/jobs/request_quota.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/image_caption_model.dart';
@@ -56,6 +57,37 @@ Future<int> enqueueCaptions(Store s, String model) => s.tx(() async {
       }
       return n;
     });
+
+// —— 重新整理某一天的图（docs/control-plan.md §4）：旧说明先改成 [_old] 这个版本，照样显示；写好新的再删。都在调用方的事务里。
+const _old = 'redo';
+const _dayImages = '(SELECT ci.image_sha256 FROM cards c JOIN card_images ci ON ci.card_id=c.id AND ci.revision=c.revision WHERE c.record_date=? AND c.deleted_utc_ms IS NULL)';
+
+Future<List<String>> _dayCards(Store s, String date) async =>
+    [for (final r in await s.q('SELECT id FROM cards WHERE record_date=? AND deleted_utc_ms IS NULL', [date])) r['id'] as String];
+
+Future<void> recaptionDay(Store s, String date) async {
+  await s.x('DELETE FROM image_captions WHERE unsupported=1 AND image_sha256 IN $_dayImages', [date]); // 上次的模型看不了：换了模型再试
+  await s.x("UPDATE OR REPLACE image_captions SET prompt_version='$_old' WHERE image_sha256 IN $_dayImages", [date]);
+  await captionQueue(s).forget(await _dayCards(s, date), reason: 'redo');
+}
+
+/// 新说明都写好了没有（那天没有图也算）；写好了就删掉旧的，模型这次看不了的留着旧的。
+Future<bool> recaptionDone(Store s, String date) async {
+  const fresh = 'SELECT 1 FROM image_captions n WHERE n.image_sha256=o.image_sha256 AND n.prompt_version=?';
+  if ((await s.q("SELECT 1 FROM image_captions o WHERE o.prompt_version='$_old' AND o.image_sha256 IN $_dayImages AND NOT EXISTS ($fresh) LIMIT 1",
+      [date, imageCaptionPromptVersion])).isNotEmpty) {
+    return false;
+  }
+  await s.x("DELETE FROM image_captions AS o WHERE o.prompt_version='$_old' AND o.image_sha256 IN $_dayImages AND EXISTS ($fresh AND n.unsupported=0)", [date, imageCaptionPromptVersion]);
+  return true;
+}
+
+/// 停下：没重写的用回旧说明。
+Future<void> keepOldCaptions(Store s, String date) async {
+  await captionQueue(s).forget(await _dayCards(s, date), reason: 'stopped');
+  await s.x("UPDATE OR IGNORE image_captions SET prompt_version=? WHERE prompt_version='$_old' AND image_sha256 IN $_dayImages", [imageCaptionPromptVersion, date]);
+  await s.x("DELETE FROM image_captions WHERE prompt_version='$_old' AND image_sha256 IN $_dayImages", [date]);
+}
 
 /// 校验模型输出：每张图（1..n）恰好一条，说明非空。返回（按图顺序的说明，结构错误）。
 (List<(String, String)>, List<String>) checkCaptions(Object? raw, int n) {
@@ -135,14 +167,14 @@ class ImageCaptionRunner {
       if (m == null || !m.hasCredentials) return await settle('waiting_dependency', JobRunResult.waiting, error: 'credentials');
       final card = job['subject_id'] as String, pending = await _pending(s, card, m.model);
       if (pending.isEmpty) return await settle('done', JobRunResult.done); // 卡删了、图换了，或别的卡已经看过这些图
-      final tz = (await s.q('SELECT input_tz FROM cards WHERE id=?', [card])).single['input_tz'] as String;
+      final at = (await s.q('SELECT input_tz, record_date FROM cards WHERE id=?', [card])).single, tz = at['input_tz'] as String, date = at['record_date'] as String;
       final images = [for (final p in pending) p.img];
 
       Future<void> reserve({bool repair = false}) async {
         if (!await valid()) throw _Lost();
         final ok = await s.tx(() async {
           if (!await valid()) throw _Lost();
-          if (!await reserveRequest(s, captionImagesKind, limit: captionDailyRequests)) return false;
+          if (!await redoing(s, 'images', date) && !await reserveRequest(s, captionImagesKind, limit: captionDailyRequests)) return false;
           if (repair && !await queue.markRepairUsed(job)) throw _Lost(); // 返修预算与这次额度一起消费
           return true;
         });

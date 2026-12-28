@@ -17,6 +17,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
 @DriftDatabase(
   include: {
     'schema.drift',
+    'redo.drift',
     '../../../people/src/db/person_profiles.drift',
     '../../../people/src/db/person_suggestions.drift',
     '../../../search/src/db/search.drift',
@@ -31,6 +32,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/person_chat.drift',
     '../../../people/src/db/card_fixes.drift',
     '../../../people/src/db/self.drift',
+    '../../../people/src/db/pair_words.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -44,7 +46,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 28;
+  static const currentSchemaVersion = 29;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -336,6 +338,14 @@ class AppDb extends _$AppDb {
       await m.createTable(schema.selfPortraits);
       await m.createTable(schema.chapters);
       await m.createIndex(schema.chaptersFrom);
+    },
+    from28To29: (m, schema) async {
+      // 2026-12-28 由你说了算（docs/control-plan.md）：重新整理的日子；你关于两个人之间说的话；和 AI 聊同路人的对话。
+      await m.createTable(schema.redoDays);
+      await m.createTable(schema.pairWords);
+      await m.createIndex(schema.pairWordsLive);
+      await m.createTable(schema.peopleChatTurns);
+      await m.createIndex(schema.peopleChatTurnsTime);
     },
   );
 }

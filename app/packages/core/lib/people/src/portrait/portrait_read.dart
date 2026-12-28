@@ -16,6 +16,8 @@ class PortraitView {
   final ({String state, String? error, int? nextUtcMs})? job; // 正在排队 / 分析 / 等待；最近一次失败（dead）也给出
   bool get working => job != null && const {'queued', 'running', 'retry_wait', 'waiting_dependency'}.contains(job!.state);
 
+  bool get writing => job != null && const {'queued', 'running'}.contains(job!.state); // 真的在写；等着再试的不算，可以点"不等了"
+
   bool shown(Object? text) => text is String && text.isNotEmpty && !revoked.containsKey(text);
 
   /// 一眼（画像页开头、人物页入口）；没有或划掉了为空。

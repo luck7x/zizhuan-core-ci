@@ -10,6 +10,7 @@ import '../../../cards/src/day_cards.dart' show dayCards;
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
+import '../../../infra/src/jobs/redo.dart';
 import '../../../infra/src/jobs/request_quota.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/day_people_model.dart';
@@ -129,7 +130,7 @@ class DayPeopleRunner {
         if (!await valid()) throw _Lost();
         final ok = await s.tx(() async {
           if (!await valid()) throw _Lost();
-          if (!await reserveRequest(s, dayPeopleKind, limit: dayPeopleDailyRequests)) return false;
+          if (!await redoing(s, 'people', date) && !await reserveRequest(s, dayPeopleKind, limit: dayPeopleDailyRequests)) return false;
           if (repair && !await queue.markRepairUsed(job)) throw _Lost(); // 额度不够时两样都不动
           return true;
         });

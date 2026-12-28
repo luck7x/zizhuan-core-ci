@@ -42,7 +42,8 @@ String proofMessage(String material, Map<String, Object?> raw, List<String> hint
       out.write(x.now);
       last = x.to;
     }
-    return (out..write(text.substring(last))).toString();
+    // 删掉一句以后，它后面的逗号不留在开头、句号后面
+    return (out..write(text.substring(last))).toString().replaceFirst(RegExp('^[，、。；：]+'), '').replaceAllMapped(RegExp('([。！？；])[，、；：。]+'), (m) => m[1]!);
   }
 
   Object? walk(Object? v) => switch (v) {

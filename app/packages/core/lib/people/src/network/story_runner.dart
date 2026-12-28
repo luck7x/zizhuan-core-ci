@@ -8,6 +8,7 @@ import 'dart:convert';
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
+import '../../../infra/src/jobs/redo.dart';
 import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/person_network_assets.dart';
 import '../ai/person_network_model.dart';
@@ -25,12 +26,13 @@ Future<bool> _reading(Store s) async =>
 
 /// 排任务，返回新排的个数（见文件头）。
 Future<int> enqueuePairStories(Store s) => s.tx(() async {
-      if (await _reading(s)) return 0;
+      if (await _reading(s) || await redoReading(s)) return 0;
       final inputs = await readStoryInputs(s);
       final done = <String, String>{};
-      for (final r in await s.q('SELECT pair_key, source_hash FROM pair_stories')) {
-        final pair = r['pair_key'] as String;
-        if (inputs.containsKey(pair)) {
+      for (final r in await s.q('SELECT pair_key, label, source_hash FROM pair_stories')) {
+        final pair = r['pair_key'] as String, label = r['label'] as String;
+        if (inputs[pair] case final input?) {
+          if (input.names.any(label.contains)) continue; // 以前的说法里写着名字：重写一次
           done[pair] = r['source_hash'] as String;
         } else {
           await s.x('DELETE FROM pair_stories WHERE pair_key=?', [pair]);

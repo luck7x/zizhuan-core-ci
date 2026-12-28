@@ -104,8 +104,8 @@ void main() {
     String read(String f) => File('../../../lab/model-contract/$f').readAsStringSync();
     expect(dayNotesPrompt, read('day_notes_v1.prompt.md'));
     expect(dayNotesSchema, jsonDecode(read('day_notes_v1.schema.json')));
-    expect(pairStoryPrompt, read('pair_story_v1.prompt.md'));
-    expect(pairStorySchema, jsonDecode(read('pair_story_v1.schema.json')));
+    expect(pairStoryPrompt, read('pair_story_v2.prompt.md'));
+    expect(pairStorySchema, jsonDecode(read('pair_story_v2.schema.json')));
     expect(personPortraitPrompt, read('person_portrait_v3.prompt.md'));
     expect(personPortraitSchema, jsonDecode(read('person_portrait_v3.schema.json')));
     expect(selfPortraitPrompt, read('self_portrait_v1.prompt.md'));
@@ -279,7 +279,7 @@ void main() {
     test('读完一天按对写：输入有两人、圈子的叫法、你标的说法、全部条目；第二次带上次写的说法；指纹不变不重写，圈子变了只重写那一对', () async {
       await read();
       final ids = await noteIds();
-      storyFake.replies.addAll([story('球友，请过客', how: 'event', now: '走得近', tone: 'good', story: '老王请小张吃过火锅（b1）。'), story('老王介绍的', ids: ['b1（介绍）', 'b9'])]);
+      storyFake.replies.addAll([story('球友，请过客', how: 'event', now: '走得近', tone: 'good', story: '老王请小张吃过火锅（b1）。'), story('介绍人', ids: ['b1（介绍）', 'b9'])]);
       await drain();
       expect([for (final c in storyFake.calls) c.single['content']], [
         '两个人：\n- 小张｜和"我"：大学同学｜男｜圈子：球队\n- 老王｜圈子：球队\n已经知道的：\n- 两人同在圈子「球队」，那里的人互相是：球友\n条目：\n'
@@ -288,7 +288,7 @@ void main() {
       ]);
       final t = await told();
       expect([for (final c in const ['label', 'how', 'now', 'tone', 'story', 'note_ids_json', 'model', 'prompt_version']) t['pa|pb']![c]],
-          ['球友，请过客', 'event', '走得近', 'good', '老王请小张吃过火锅。', jsonEncode([ids['老王请小张吃火锅']]), 'story-model', 'pair_story_v1']);
+          ['球友，请过客', 'event', '走得近', 'good', '老王请小张吃过火锅。', jsonEncode([ids['老王请小张吃火锅']]), 'story-model', 'pair_story_v2']);
       expect(jsonDecode(t['pb|pd']!['note_ids_json'] as String), [ids['老王介绍小李给你认识']]);
       expect(await stories.runNext(), isNull);
       storyFake.always = story('球友');
@@ -369,7 +369,7 @@ void main() {
       var x = await net();
       expect(x.names.keys, unorderedEquals(['pa', 'pb', 'pc', 'pd']));
       expect([for (final l in x.links) '${l.id}:${l.label}:${l.line.name}'],
-          ['pa|pb:欠着饭:solid', 'pa|pd:家人:solid', 'pb|pd:老王介绍的:dashed', 'pc|pd:常一起:faint']);
+          ['pa|pb:欠着饭:solid', 'pa|pd:家人:solid', 'pb|pd:介绍的:dashed', 'pc|pd:常一起:faint']);
       final l = x.between('pb', 'pa')!;
       expect([l.told, l.now, l.tone, l.story, l.bond, l.circle, l.cards, l.last, l.together], ['欠着饭', '还没请', 'mixed', '来龙去脉', '家人', '家', [c1], '2026-11-20', 1]);
       expect([for (final l in x.linksOf('pd')) l.other('pd')], ['pa', 'pb', 'pc']);

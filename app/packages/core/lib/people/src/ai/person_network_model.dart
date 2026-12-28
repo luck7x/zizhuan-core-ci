@@ -97,6 +97,11 @@ ModelStructuredTask selfChatModel(ModelHttp http, ModelConfig cfg, {required Str
         key: key, model: model, prompt: selfChatPrompt, schema: selfChatSchema, schemaName: selfChatPromptVersion, maxTokens: 16000,
         timeout: const Duration(seconds: 300), fallbacks: fallbacks);
 
+/// 和 AI 聊同路人（docs/control-plan.md §3）：一个对话聊所有人。
+ModelStructuredTask peopleChatModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: peopleChatPrompt, schema: peopleChatSchema, schemaName: peopleChatPromptVersion, maxTokens: 8192, fallbacks: fallbacks);
+
 /// 把较早的几轮对话压成摘要（同一个模型）。
 ModelStructuredTask personChatCompactModel(ModelHttp http, ModelConfig cfg,
         {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>

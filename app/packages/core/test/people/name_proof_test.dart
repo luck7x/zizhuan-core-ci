@@ -264,9 +264,9 @@ void main() {
       }
       final [wrong, right] = ids;
       await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('z', '唐梨', 0, 1)");
-      await people.setSingleField(wrong, '性别', '男');
-      await people.setSingleField(right, '关系', '高中同学');
-      await people.setSingleField(wrong, '关系', '同学');
+      await people.setFieldValues(wrong, '性别', ['男']);
+      await people.setFieldValues(right, '关系', ['高中同学']);
+      await people.setFieldValues(wrong, '关系', ['同学']);
       for (final (i, id) in ids.indexed) {
         await s.x("INSERT INTO user_relations (relation_key, a_person_id, b_person_id, kind, directed, period, state, created_utc_ms) VALUES (?, ?, ?, 'friend', 0, 'current', 'active', 1)",
             ['r$i', id.compareTo('z') < 0 ? id : 'z', id.compareTo('z') < 0 ? 'z' : id]);

@@ -158,6 +158,11 @@ void main() {
           'table:self_portraits', // v28：自画像、一路走来（docs/autobiography-plan.md §7.3）
           'table:chapters',
           'index:chapters_from',
+          'table:redo_days', // v29：由你说了算（docs/control-plan.md）
+          'table:pair_words',
+          'index:pair_words_live',
+          'table:people_chat_turns',
+          'index:people_chat_turns_time',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

@@ -40,16 +40,11 @@ const circleDraftsOffSetting = 'circle_drafts_off';
 Future<List<CircleDraft>> suggestCircles(Store s) async {
   if (await readSetting(s, circleDraftsOffSetting) == '1') return const [];
   final circles = await readCircles(s), placed = {for (final c in circles) ...c.members}, names = {for (final c in circles) c.name};
-  final toMe = {
-    for (final r in await s.q('SELECT f.person_id, f.value FROM person_fields f JOIN people p ON p.id = f.person_id AND p.archived_utc_ms IS NULL '
-        'AND p.merged_into IS NULL AND p.is_self = 0 WHERE f.label = ? AND f.revoked_utc_ms IS NULL ORDER BY p.confirmed_utc_ms, p.id', [relationLabel]))
-      r['person_id'] as String: (r['value'] as String).trim(),
-  };
   final found = <String, List<String>>{};
-  for (final MapEntry(key: id, value: v) in toMe.entries) {
-    if (placed.contains(id)) continue;
-    final k = _kinds.where((k) => k.words.hasMatch(v)).firstOrNull;
-    if (k != null) (found[k.name] ??= []).add(id);
+  for (final r in await s.q('SELECT f.person_id, f.value FROM person_fields f JOIN people p ON p.id = f.person_id AND p.archived_utc_ms IS NULL '
+      'AND p.merged_into IS NULL AND p.is_self = 0 WHERE f.label = ? AND f.revoked_utc_ms IS NULL ORDER BY p.confirmed_utc_ms, p.id, f.position, f.created_utc_ms', [relationLabel])) {
+    final id = r['person_id'] as String, k = placed.contains(id) ? null : _kinds.where((k) => k.words.hasMatch((r['value'] as String).trim())).firstOrNull;
+    if (k != null && !(found[k.name] ??= []).contains(id)) found[k.name]!.add(id); // 又是同门又是对象：两边都算
   }
   return [
     for (final k in _kinds)

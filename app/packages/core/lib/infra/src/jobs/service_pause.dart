@@ -39,5 +39,13 @@ Future<void> reviveServiceJobs(Store s, List<String> kinds) async {
   );
 }
 
+/// 用户点"现在重试"：[kinds] 里退避中的马上再试（在等 [except] 这些的不动），放弃了的改成取消，按各自的规则重新排。在调用方的事务里。
+Future<void> retryJobsNow(Store s, List<String> kinds, {required List<String> except}) async {
+  final ks = List.filled(kinds.length, '?').join(','), xs = List.filled(except.length, '?').join(',');
+  await s.x("UPDATE processing_jobs SET next_attempt_utc_ms=? WHERE kind IN ($ks) AND state='retry_wait' AND COALESCE(last_error_class,'') NOT IN ($xs)",
+      [s.now, ...kinds, ...except]);
+  await s.x("UPDATE processing_jobs SET state='cancelled', last_error_class='user_retry' WHERE kind IN ($ks) AND state='dead'", kinds);
+}
+
 /// 去掉暂停标记。在调用方的事务里。
 Future<void> clearServicePause(Store s) => s.x('DELETE FROM settings WHERE name=?', [pausedSetting]);

@@ -12,7 +12,7 @@ import '../knowledge/archive.dart' show pairKeyOf;
 import '../projection/card_people_rebuild.dart';
 import '../proof/proof_commands.dart' show fixWritten;
 import '../proof/respell.dart' show ProofText;
-import 'person_profiles.dart' show singleValueLabels;
+import 'person_profiles.dart' show genderLabel, relationLabel;
 
 const mergeCommandKind = 'mergePeople';
 
@@ -54,11 +54,16 @@ class PersonMergeCommands {
           await _own(table, ids, into);
           if (ids.isNotEmpty) moved[table] = ids;
         }
-        // 资料：只有一个值的（性别、关系）留下的人已经填了就不搬；别的同一项同一个值不重复
+        // 资料：性别留下的人已经填了就不搬；关系里已经有更细的（高中同学）就不搬粗的（同学）；别的同一项同一个值不重复
         final has = {for (final r in await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL', [into])) (r['label'] as String, r['value'] as String)};
         final fields = [
           for (final r in await s.q('SELECT id, label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL', [from]))
-            if (singleValueLabels.contains(r['label']) ? !has.any((h) => h.$1 == r['label'] && h.$2.isNotEmpty) : !has.contains((r['label'], r['value']))) r['id'] as String,
+            if (switch (r['label']) {
+              genderLabel => !has.any((h) => h.$1 == genderLabel && h.$2.isNotEmpty),
+              relationLabel => !has.any((h) => h.$1 == relationLabel && h.$2.contains(r['value'] as String)),
+              _ => !has.contains((r['label'], r['value'])),
+            })
+              r['id'] as String,
         ];
         await _own('person_fields', fields, into);
         if (fields.isNotEmpty) moved['person_fields'] = fields;
@@ -104,11 +109,12 @@ class PersonMergeCommands {
   /// 用户标的关系：换成留下的人（没有方向的要求 a < b，必要时对调）；两个人之间的、和留下的人已有的重复的作废。返回改动前的样子。
   Future<List<Map<String, Object?>>> _moveRelations(String from, String into, String command, CommandJournal log) async {
     final before = <Map<String, Object?>>[], active = await s.q("SELECT * FROM user_relations WHERE state='active'");
-    final taken = {for (final r in active) if (r['a_person_id'] == into || r['b_person_id'] == into) pairKeyOf(r['a_person_id'] as String, r['b_person_id'] as String)};
+    String key(String a, String b, Row r) => '${pairKeyOf(a, b)}|${r['kind']}|${r['label'] ?? ''}'; // 一对人可以有几个说法：说法也一样才算重复
+    final taken = {for (final r in active) if (r['a_person_id'] == into || r['b_person_id'] == into) key(r['a_person_id'] as String, r['b_person_id'] as String, r)};
     for (final r in active) {
       if (r['a_person_id'] != from && r['b_person_id'] != from) continue;
       var a = r['a_person_id'] == from ? into : r['a_person_id'] as String, b = r['b_person_id'] == from ? into : r['b_person_id'] as String;
-      if (a == b || !taken.add(pairKeyOf(a, b))) {
+      if (a == b || !taken.add(key(a, b, r))) {
         await log.revoke('user_relations', r['relation_key'] as String, command);
         continue;
       }

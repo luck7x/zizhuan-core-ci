@@ -40,8 +40,8 @@ void main() {
         for (final p in (diary['people'] as List).cast<Map>()) {
           final id = s.newId();
           await s.x('INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES (?, ?, 0, ?)', [id, p['name'], clock.ms++]);
-          await people.setSingleField(id, '性别', p['gender'] as String);
-          await people.setSingleField(id, '关系', p['relation'] as String);
+          await people.setFieldValues(id, '性别', [p['gender'] as String]);
+          await people.setFieldValues(id, '关系', [p['relation'] as String]);
         }
         for (final c in cards) {
           clock.ms = DateTime.parse('${date}T${c['time']}:00Z').millisecondsSinceEpoch - 8 * 3600000;

@@ -77,8 +77,8 @@ mixin PersonSuggestionCommands on PersonProfileCommands {
       row,
       'accepted',
     );
-    // 性别、关系只有一个值：加上新的就换掉旧的（同一个命令，撤销时一起还原）
-    if (singleValueLabels.contains(row['label'])) {
+    // 性别只有一个值：加上新的就换掉旧的（同一个命令，撤销时一起还原）；关系可以有几个，加在后面
+    if (row['label'] == genderLabel) {
       for (final old in await s.q(
         'SELECT id FROM person_fields WHERE person_id=? AND label=? AND value<>? AND revoked_utc_ms IS NULL',
         [person, row['label'], row['value']],

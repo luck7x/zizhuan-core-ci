@@ -84,6 +84,15 @@ class KindJobQueue {
     [reason, s.now, jobId],
   );
 
+  /// 这些对象等着的、放弃了的任务都不要了，之后按新的来（在跑的让它跑完）。
+  Future<int> forget(List<String> subjects, {required String reason}) async => subjects.isEmpty
+      ? 0
+      : s.x(
+          "UPDATE processing_jobs SET state='cancelled',lease_token=NULL,lease_until_utc_ms=NULL,last_error_class=?,finished_utc_ms=? "
+          "WHERE kind=? AND subject_id IN (${List.filled(subjects.length, '?').join(',')}) AND state IN ('queued','retry_wait','waiting_dependency','dead')",
+          [reason, s.now, kind, ...subjects],
+        );
+
   /// 退避中的任务提前到现在（用户点了"重试"）。
   Future<int> retryNow(String jobId) =>
       s.x("UPDATE processing_jobs SET next_attempt_utc_ms=? WHERE id=? AND state='retry_wait'", [s.now, jobId]);

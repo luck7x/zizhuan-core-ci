@@ -80,11 +80,13 @@ Future<bool> enqueueSelfPortrait(Store s, {required String tzName, required bool
   return s.tx(() => _enqueue(s, selfId, force));
 }
 
-/// 同一个人同时只排一个：正在跑的会用最新的内容出结果；排着的自动任务遇到用户点的就换成强制的。
+/// 同一个人同时只排一个：正在跑的会用最新的内容出结果；排着的自动任务、等着再试的遇到用户点的就换成马上写。
 Future<bool> _enqueue(Store s, String id, bool force) async {
   final q = personPortraitQueue(s);
   for (final j in (await q.jobsFor(id)).where((j) => _active.contains(j['state']))) {
-    if (j['state'] == 'running' || !force || j['stage'] == portraitForce) return false;
+    if (j['state'] == 'running' || !force) return false;
+    if (j['stage'] == portraitForce && j['state'] != 'retry_wait') return false;
+    // 用户又点了一次、上次没写成还在等着：不等了，重新排
     await q.cancelWaiting(j['id'] as String, reason: 'replaced');
   }
   await q.enqueue(id, idempotencyKey: '$personPortraitKind:$id', stage: force ? portraitForce : portraitAuto);
@@ -137,6 +139,13 @@ Future<int> requestAllPortraits(Store s, {required String tzName}) async {
   await _relationsFirst(s);
   await enqueueSelfPortrait(s, tzName: tzName, force: true);
   return enqueuePortraits(s, tzName: tzName, force: true);
+}
+
+/// 用户停下重新整理：[sinceMs] 以后要求写、还没开始的都不写了。在调用方的事务里。
+Future<void> cancelPortraits(Store s, {required int sinceMs}) async {
+  for (final j in await s.q("SELECT id FROM processing_jobs WHERE kind='$personPortraitKind' AND stage='$portraitForce' AND created_utc_ms>=?", [sinceMs])) {
+    await personPortraitQueue(s).cancelWaiting(j['id'] as String, reason: 'stopped');
+  }
 }
 
 /// 先把"他 / 她"和每天读一遍该补的日期排上任务，画像执行者就会等它们做完。

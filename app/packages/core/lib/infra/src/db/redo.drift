@@ -1,0 +1,11 @@
+-- 用户要求重新整理的日子（docs/control-plan.md §4）：一行 = 某天的某个部分。推进它的是 assembly/redo.dart。
+CREATE TABLE redo_days (
+  part TEXT NOT NULL CHECK (part IN ('people', 'pronouns', 'notes', 'day', 'events', 'images', 'portraits', 'self')),
+  logical_date TEXT NOT NULL,
+  asked_utc_ms INTEGER NOT NULL,
+  started_utc_ms INTEGER,          -- 轮到它、已经交给那个部分自己的队列
+  old_hash TEXT,                   -- 开始时清掉的"上次成功的指纹"；没做就停下时放回去
+  done_utc_ms INTEGER,
+  error TEXT,                      -- 做完了但没成功：最后一次的错误
+  PRIMARY KEY (part, logical_date)
+);

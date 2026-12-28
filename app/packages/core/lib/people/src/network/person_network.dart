@@ -10,6 +10,7 @@ import '../../../infra/src/db/store.dart';
 import '../knowledge/archive.dart' show UserPairRelation, UserPairText, pairKeyOf, userRelationName;
 import '../read/current_people.dart';
 import 'circles.dart';
+import 'pair_edit.dart' show readPairWords;
 
 /// 两人都在场的卡片到这么多张，才画"常一起"的淡线。
 const oftenTogether = 3;
@@ -19,11 +20,14 @@ enum PairLine { solid, dashed, faint }
 
 /// 一对人之间现在的说法（[a] < [b]，合并后的人物 id）。
 class PairLink {
-  const PairLink({required this.a, required this.b, required this.label, required this.line, this.mine = '', this.bond = '', this.circle = '',
+  const PairLink({required this.a, required this.b, required this.label, required this.line, this.mine = '', this.labels = const [], this.own = false, this.said = 0, this.bond = '', this.circle = '',
       this.told = '', this.how = '', this.now = '', this.tone = 'plain', this.story = '', this.cards = const [], this.last, this.together = 0});
   final String a, b, label; // label：写在线上的字
   final PairLine line;
-  final String mine; // 你标的（"老王 是 小张 的老师"），没标为空
+  final String mine; // 你标的（"老王 是 小张 的老师"；几个的用顿号并在一起），没标为空
+  final List<String> labels; // 你标的，一个个的
+  final bool own; // 来龙去脉是你自己写的（AI 不改）
+  final int said; // 你说过几句关于他们俩的
   final String bond, circle; // 同在哪个圈子、那里的人互相叫什么
   final String told, how, now, tone, story; // 日记里写出来的：叫什么、怎么看出来的（said / event / sense）、现在怎么样、好坏（good / mixed / bad / plain）、来龙去脉
   final List<String> cards; // 依据的卡片（去重，按时间）
@@ -183,36 +187,47 @@ Future<List<PairLink>> _readLinks(Store s, Map<String, String> canon, Map<String
       }
     }
   }
+  final words = {for (final MapEntry(:key, :value) in (await readPairWords(s, canon: canon)).entries) if (key.split('|').every(names.containsKey)) key: value};
   final often = {for (final MapEntry(:key, :value) in together.entries) if (value >= oftenTogether) pairKeyOf(key.$1, key.$2)};
   return [
-    for (final pair in ({...mine.keys, ...told.keys, ...bonds.keys, ...often}.toList()..sort()))
+    for (final pair in ({...mine.keys, ...words.keys, ...told.keys, ...bonds.keys, ...often}.toList()..sort()))
       () {
         final [a, b] = pair.split('|');
-        final u = mine[pair], t = told[pair], c = bonds[pair], row = t?.row;
+        final u = mine[pair], t = told[pair], c = bonds[pair], row = t?.row, w = words[pair];
         final dates = [...?t?.at.map((x) => x.date)]..sort();
         return PairLink(
           a: a,
           b: b,
-          label: u != null ? {for (final x in u) x.name}.join('、') : row?['label'] as String? ?? c?.bond ?? '常一起',
+          label: u != null ? {for (final x in u) x.name}.join('、') : _short(row?['label'] as String?, names[a]!, names[b]!) ?? c?.bond ?? (w != null ? '认识' : '常一起'),
           line: u == null && row != null && row['how'] == 'sense'
               ? PairLine.dashed
-              : u == null && row == null && c == null
+              : u == null && row == null && c == null && w == null
                   ? PairLine.faint
                   : PairLine.solid,
           mine: u == null ? '' : {for (final x in u) x.text}.join('、'),
+          labels: [for (final x in {for (final x in u ?? const <({String name, String text})>[]) x.name}) x],
+          own: (w?.story ?? '').isNotEmpty,
+          said: w?.says.length ?? 0,
           bond: c?.bond ?? '',
           circle: c?.name ?? '',
           told: row?['label'] as String? ?? '',
           how: row?['how'] as String? ?? '',
           now: row?['now'] as String? ?? '',
           tone: row?['tone'] as String? ?? 'plain',
-          story: row?['story'] as String? ?? '',
+          story: (w?.story ?? '').isNotEmpty ? w!.story : row?['story'] as String? ?? '',
           cards: {...?t?.at.map((x) => x.card)}.toList(),
           last: dates.lastOrNull,
           together: together[pairOf(a, b)] ?? 0,
         );
       }(),
   ];
+}
+
+/// 0.9 以前写的说法里可能带着两个人的名字（"某某追某某"）：线两头已经写着是谁了，去掉；去得只剩一个字的先照原样，等重写。
+String? _short(String? label, String a, String b) {
+  if (label == null) return null;
+  final t = label.replaceAll(a, '').replaceAll(b, '').trim();
+  return t.length < 2 ? label : t;
 }
 
 /// 一对人之间记下的每一件事（按时间，点一条线时给用户看原话）。

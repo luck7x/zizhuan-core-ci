@@ -164,3 +164,14 @@ Future<void> failCardPeopleService(Store s, String cardId, {required int generat
 
 /// 服务恢复（保存密钥、充值后继续）：清掉服务失败标记，失败次数不动。
 Future<int> clearServiceFailures(Store s) => s.x('UPDATE card_people_state SET service_failed=0 WHERE service_failed=1');
+
+/// 用户停下重新认人：[date] 那天要求了、还没轮到的卡不重新认了，原来认出来的照旧有效（正在认的那一批让它认完；改过正文、从没认过的照常要认）。
+/// 返回改回去的卡（调用方重建一次，打开的待确认才对得上）。在调用方的事务里。
+Future<List<String>> keepObservedPeople(Store s, String date) async => [
+      for (final r in await s.xr(
+          'UPDATE card_people_state SET generation=observed_generation WHERE observed_generation=generation-1 AND card_id IN '
+          '(SELECT c.id FROM cards c WHERE c.record_date=? AND c.deleted_utc_ms IS NULL AND c.revision=card_people_state.card_revision) AND card_id NOT IN '
+          "(SELECT b.card_id FROM day_people_batch b JOIN processing_jobs j ON j.id=b.job_id WHERE j.state='running') RETURNING card_id",
+          [date]))
+        r['card_id'] as String,
+    ];

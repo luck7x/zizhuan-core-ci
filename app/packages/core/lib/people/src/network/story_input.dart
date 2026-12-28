@@ -9,13 +9,15 @@ import '../ai/person_network_assets.dart';
 import '../domain/model_refs.dart';
 import '../knowledge/archive.dart';
 import 'circles.dart';
+import 'pair_edit.dart' show readPairWords;
 import 'person_network.dart' show canonicalPeople;
 
 class StoryInput {
-  StoryInput(this.pairKey, this.people, this.known, this.items, this.notes)
-      : hash = contentHash(jsonEncode([pairStoryPromptVersion, ...people, ...known, ...items, ...notes.values]));
+  StoryInput(this.pairKey, this.names, this.people, this.known, this.items, this.says, this.notes)
+      // 你没说过什么的一对，指纹和 v1 时一样：不会因为加了"你说过的"把所有人都重写一遍
+      : hash = contentHash(jsonEncode([says.isEmpty ? 'pair_story_v1' : pairStoryPromptVersion, ...people, ...known, ...items, ...notes.values, ...says]));
   final String pairKey, hash;
-  final List<String> people, known, items; // 两个人；已经知道的；条目
+  final List<String> names, people, known, items, says; // 两个人的名字；两个人；已经知道的；条目；你说过的
   final Map<String, String> notes; // 编号 b1、b2…… → notes.id
   String get a => pairKey.split('|').first;
   String get b => pairKey.split('|').last;
@@ -23,11 +25,11 @@ class StoryInput {
   /// 给模型的输入。[last]：上一次写的说法（没写过为空）。
   String message({String last = ''}) {
     final k = [...known, if (last.isNotEmpty) '- 上一次写的说法：$last'];
-    return ['两个人：', ...people, '已经知道的：${k.isEmpty ? '无' : ''}', ...k, '条目：', ...items].join('\n');
+    return ['两个人：', ...people, '已经知道的：${k.isEmpty ? '无' : ''}', ...k, '条目：${items.isEmpty ? '日记里还没写到' : ''}', ...items, if (says.isNotEmpty) ...['"我"说过的（最可靠）：', ...says]].join('\n');
   }
 }
 
-/// 现在所有有记录的一对人的输入（[only]：只要这一对）。
+/// 现在所有有记录、或你说过的一对人的输入（[only]：只要这一对）。
 Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
   final canon = await canonicalPeople(s);
   final live = {for (final r in await s.q('SELECT id FROM people WHERE merged_into IS NULL AND is_self = 0 AND archived_utc_ms IS NULL')) r['id'] as String};
@@ -38,6 +40,13 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
     if (a == b || !live.contains(a) || !live.contains(b)) continue;
     final key = pairKeyOf(a, b);
     if (only == null || key == only) pairs.putIfAbsent(key, () => []).add(r);
+  }
+  final words = {
+    for (final MapEntry(:key, :value) in (await readPairWords(s, canon: canon)).entries)
+      if (value.says.isNotEmpty && (only == null || key == only) && key.split('|').every(live.contains)) key: value,
+  };
+  for (final k in words.keys) {
+    pairs.putIfAbsent(k, () => []);
   }
   if (pairs.isEmpty) return const {};
   final archive = await readArchive(s, include: {for (final k in pairs.keys) ...k.split('|')});
@@ -53,6 +62,7 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
     for (final MapEntry(key: pair, value: rows) in pairs.entries)
       pair: StoryInput(
         pair,
+        [for (final id in pair.split('|')) archive.byId[id]!.name],
         [for (final id in pair.split('|')) person(archive.byId[id]!)],
         [
           for (final c in circles)
@@ -63,6 +73,7 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
           for (final (i, r) in rows.indexed)
             '[b${i + 1}] ${r['record_date']} ${r['text']}${(r['label'] as String).isEmpty ? '' : '（关系：${r['label']}）'}｜原文：「${_pointed(_around(r['content'] as String, r['quote'] as String), r['with_json'] as String, (id) => archive.byId[canon[id] ?? id]?.name)}」',
         ],
+        [for (final x in words[pair]?.says ?? const []) '- ${x.date} ${x.text}'],
         {for (final (i, r) in rows.indexed) 'b${i + 1}': r['id'] as String},
       ),
   };
@@ -109,7 +120,8 @@ final _codes = RegExp(r'\s*[（(\[【]?\s*(?<![A-Za-z0-9])b\d{1,3}(?:\s*[、,，
     if (!_how.contains(raw['how'])) 'how 不是 said / event / sense',
     if (!_tones.contains(raw['tone'])) 'tone 不是 good / mixed / bad / plain',
     if (label.isNotEmpty && story.isEmpty) 'story 不能为空',
-    if (label.isNotEmpty && ids.isEmpty) 'ids 里没有一个是输入里的条目编号',
+    if (label.isNotEmpty && ids.isEmpty && input.says.isEmpty) 'ids 里没有一个是输入里的条目编号',
+    if (input.names.any(label.contains)) 'label 里不要写这两个人的名字，只写是什么关系',
   ];
   if (errors.isNotEmpty) return (story: null, structural: errors);
   final now = text(raw['now']);
