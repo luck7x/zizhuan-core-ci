@@ -74,7 +74,7 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
   final message = [
     '认识的人：',
     if (archive.people.isEmpty) '（还没有）',
-    for (final p in archive.people) '- ${[p.name, if (p.toMe.isNotEmpty) p.toMe.join('、')].join('：')}',
+    for (final p in archive.people) '- ${p.name}${p.gender.isEmpty ? '' : '（${p.gender}）'}${p.toMe.isEmpty ? '' : '：${p.toMe.join('、')}'}',
     '\n大事：${events.isEmpty ? '没有' : events.join('、')}',
     '\n逐日记下的条目（记了 $days 天、${rows.length} 条，$first 到 $last${used.length < rows.length ? '；更早的 ${rows.length - used.length} 条没有放进来' : ''}）：',
     ...diary,

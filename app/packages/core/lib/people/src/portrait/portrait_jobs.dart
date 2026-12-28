@@ -1,6 +1,6 @@
 // AI 人物画像的调度（2026-12-14，用户定）：不设每日上限，排队分批做。三种触发：
 // 1. 每晚 23 点的批次：先全面核对每天读一遍（catchUpNoteDays），再把该更新的人排上（[portraitDue]）；23 点 App 没开着，下次打开时补做；
-// 2. 用户在某个人的画像里点"现在分析"：不管指纹变没变都重做；
+// 2. 用户在某个人的画像里点"现在写"：不管指纹变没变都重做；
 // 3. 用户在设置里点"全部分析"：所有人都重做。
 // 每人同时最多一个活动任务；执行者在每天读一遍还有任务排着或在跑时先等（画像要用最新的关系网）。
 import 'dart:convert';
@@ -120,7 +120,7 @@ Future<int?> runPortraitBatchIfDue(Store s, {required String tzName}) async {
   return n;
 }
 
-/// 用户点"现在分析"：这个人马上重做（还有没读完的日子时，先读完再做画像）。返回是否排上（已经在做就是 false）。
+/// 用户点"现在写"：这个人马上重做（还有没读完的日子时，先读完再做画像）。返回是否排上（已经在做就是 false）。
 Future<bool> requestPortrait(Store s, String personId, {required String tzName}) async {
   await _relationsFirst(s);
   return await enqueuePortraits(s, tzName: tzName, force: true, people: [personId]) > 0;

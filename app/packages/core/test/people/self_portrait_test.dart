@@ -130,6 +130,18 @@ void main() {
     expect(checkSelf(self(traits: [trait('只有一天', '就一次。', ['m1'])], now: '').raw, x).structural, hasLength(2));
   });
 
+  test('一路走来写了别的日子的事：程序认得出来，校对时告诉它；认识的人带上性别', () async {
+    await days('2026-11-01', 12);
+    await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('f1','pa','性别','女',0,1)");
+    final input = (await readSelfInput(s, tzName: tz))!, c = checkSelf(self(chapters: [
+      chapter('搬进来', '2026-11-01', '2026-11-05', ids: ['m1', 'm9']),
+      chapter('开始开店', '2026-11-06', '2026-11-12', ids: ['m6']),
+    ]).raw, input);
+    expect(c.dropped, contains('一路走来「搬进来」是 2026-11-01 到 2026-11-05，却写了 2026-11-09 的事：挪到对的那一段，或者改起止'));
+    expect(c.dropped.where((d) => d.contains('开始开店')), isEmpty);
+    expect(input.message, contains('- 程野（女）'));
+  });
+
   test('写一版：存成当月的；定稿的阶段再写一次一字不变，最后一段续写、转进新的一段时定稿；你起的名字不动；下个月另起一版', () async {
     await days('2026-11-01', 12);
     expect(await write(self(chapters: [chapter('没说出口的想', '2026-11-01', '2026-11-05'), chapter('三万块', '2026-11-06', '2026-11-12')])), JobRunResult.done);

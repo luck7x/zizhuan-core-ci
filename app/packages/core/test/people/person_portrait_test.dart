@@ -10,6 +10,7 @@ import 'package:zizhuan_core/assembly/assembly.dart';
 import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/base/src/ids.dart';
 import 'package:zizhuan_core/cards/src/cards.dart';
+import 'package:zizhuan_core/infra/src/ai/envelope.dart' show ProviderErrorKind;
 import 'package:zizhuan_core/infra/src/ai/model_call.dart';
 import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
@@ -247,6 +248,33 @@ void main() {
     expect(await runner.runNext(), JobRunResult.retry);
     expect(fake.calls, hasLength(2));
     expect(fake.calls.last.last['content'], contains('first.text 不能为空'));
+  });
+
+  test('写完逐句校对：带着材料、草稿以外的整份和程序丢掉的那几条去；发布校对过的；校对没成、交回来的不合格就用校对前的', () async {
+    final c = await card('小张帮我搬家。', {'pa': p});
+    final proof = FakeTaskModel('fable');
+    runner = PersonPortraitRunner(s, fake, proof: proof, tzName: tz);
+    Future<Map> once(ModelReply fixed) async {
+      fake.replies.add(portrait(person: [part('你一开口，他就来了。', ['c01'], title: '叫一声就到'), part('他很孤独。', [], title: '没依据的')], did: [{'what': '帮你搬家', 'from': ['c01']}]));
+      proof.replies.add(fixed);
+      await requestPortrait(s, 'pa', tzName: tz);
+      await drainNotes();
+      expect(await runner.runNext(), JobRunResult.done);
+      return jsonDecode((await s.q("SELECT portrait_json FROM person_portraits WHERE person_id='pa'")).single['portrait_json'] as String) as Map;
+    }
+
+    final good = (portrait(first: '他拎着两袋橘子上楼。', person: [part('你叫他搬家，他就来了。', ['c01'], title: '叫一声就到')]).raw as Map).cast<String, Object?>()
+      ..removeWhere((k, _) => k == 'sorted' || k == 'thinking');
+    var saved = await once((error: null, raw: {'issues': [{'sentence': '你一开口，他就来了。', 'problem': '是你叫他来的'}], ...good}));
+    expect([saved['first']['text'], (saved['person'] as List).single['text'], (saved['person'] as List).single['cards']], ['他拎着两袋橘子上楼。', '你叫他搬家，他就来了。', [c]]);
+    expect(saved.containsKey('issues'), isFalse);
+    final sent = proof.calls.single.single['content'] as String;
+    expect(sent, allOf(startsWith('材料：\n画像对象：小张'), contains('\n\n要校对的画像：\n{"words"'), endsWith('\n\n程序查出来的：\n- "他这个人"这段只有你的感受撑着：没依据的')));
+    expect(sent, isNot(contains('"sorted"')));
+    for (final bad in <ModelReply>[(error: ProviderErrorKind.unavailable, raw: null), (error: null, raw: {...good, 'first': {'text': '', 'from': []}})]) {
+      saved = await once(bad);
+      expect((saved['person'] as List).single['text'], '你一开口，他就来了。');
+    }
   });
 
   group('每晚 23 点的批次', () {

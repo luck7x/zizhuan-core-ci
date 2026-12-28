@@ -1,6 +1,6 @@
 // 画像的执行者（2026-12-14；v3 与自画像见 docs/autobiography-plan.md §7.3）：每天读一遍、每一对的来龙去脉还有任务时先不领 → 领取 →
 // 任务的人物是"我"就写自画像和一路走来，别的人写人物画像 → 读材料 → 自动任务且不该更新的直接收场 → 请求（每次实际请求前核对租约）→
-// 校验 → 不对时返修一次（预算持久化）→ 发布事务：重核租约、人还在，整份替换、任务完成。请求期间内容又变了照样发布（存的是请求时的指纹，
+// 校验 → 不对时返修一次（预算持久化）→ 逐句校对一遍（[proof]；校对没成就用校对前的）→ 发布事务：重核租约、人还在，整份替换、任务完成。请求期间内容又变了照样发布（存的是请求时的指纹，
 // 下次批次会再判断）；一路走来在请求期间被用户改过的，这次不发布、重新排。
 import 'dart:async';
 import 'dart:convert';
@@ -22,10 +22,11 @@ import '../self/self_input.dart';
 class _Lost implements Exception {}
 
 class PersonPortraitRunner {
-  PersonPortraitRunner(this.s, this.model, {this.selfModel, required this.tzName, this.renewEvery = const Duration(seconds: 20)})
+  PersonPortraitRunner(this.s, this.model, {this.selfModel, this.proof, this.selfProof, required this.tzName, this.renewEvery = const Duration(seconds: 20)})
       : queue = personPortraitQueue(s);
   final Store s;
   final StructuredTaskModel? model, selfModel; // 人物画像、自画像（同一个"画像模型"，提示词不同）
+  final StructuredTaskModel? proof, selfProof; // 写完再逐句校对；没给就不校对
   final String tzName;
   final KindJobQueue queue;
   final Duration renewEvery;
@@ -92,6 +93,19 @@ class PersonPortraitRunner {
         errors = task.check(reply.raw);
         if (errors.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
+      if (me ? selfProof : proof case final p? when p.hasCredentials) {
+        final draft = (reply.raw as Map).cast<String, Object?>(), hints = task.hints();
+        final fixed = await p.request([
+          {
+            'role': 'user',
+            'content': '材料：\n${task.message}\n\n要校对的画像：\n${jsonEncode({for (final MapEntry(:key, :value) in draft.entries) if (!portraitDrafts.contains(key)) key: value})}'
+                '${hints.isEmpty ? '' : '\n\n程序查出来的：\n${hints.map((h) => '- $h').join('\n')}'}',
+          },
+        ], beforeRequest: before);
+        // 校对没成（服务出错、交回来的不合格）不算失败：用校对前那份（核对一遍，把它换回来）
+        final raw = fixed.raw;
+        if (raw is! Map || task.check({...draft, ...raw.cast<String, Object?>()}).isNotEmpty) task.check(draft);
+      }
       return await s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
         if (await task.publish(m.model) case final why?) {
@@ -119,11 +133,13 @@ class PersonPortraitRunner {
     if (!force && !portraitDue((await s.q('SELECT * FROM person_portraits WHERE person_id=?', [personId])).firstOrNull, input, s.now)) return _Task.over('same');
     final revoked = await _struck(personId);
     Map<String, Object?>? portrait;
+    var hints = const <String>[];
     return _Task(input.message, (raw) {
       final c = checkPortrait(raw, input, revoked: revoked);
       portrait = c.portrait;
+      hints = c.dropped;
       return c.structural;
-    }, (model) async {
+    }, () => hints, (model) async {
       if (!await portraitEligible(s, personId)) return 'not_eligible';
       await s.x(
         'INSERT INTO person_portraits (person_id, portrait_json, source_hash, card_ids_json, generated_utc_ms, model, prompt_version) VALUES (?,?,?,?,?,?,?) '
@@ -141,11 +157,13 @@ class PersonPortraitRunner {
     if (!force && (await s.q('SELECT source_hash FROM self_portraits ORDER BY month DESC LIMIT 1')).firstOrNull?['source_hash'] == input.hash) return _Task.over('same');
     final struck = await _struck(selfId);
     SelfDraft? draft;
+    var hints = const <String>[];
     return _Task(input.message, (raw) {
       final c = checkSelf(raw, input, struck: struck);
       draft = c.draft;
+      hints = c.dropped;
       return c.structural;
-    }, (model) async {
+    }, () => hints, (model) async {
       if (chaptersSignature(await readChapters(s)) != input.chapters) return 'content_changed';
       await writeChapters(s, draft!.chapters, input.open);
       await s.x(
@@ -162,13 +180,14 @@ class PersonPortraitRunner {
       {for (final r in await s.q('SELECT text FROM portrait_revocations WHERE person_id=?', [personId])) r['text'] as String};
 }
 
-/// 一次画像要做的事。[done] 非空 = 不用请求（'same' 没变化，别的是取消的原因）；[check] 返回要返修的错误；
+/// 一次画像要做的事。[done] 非空 = 不用请求（'same' 没变化，别的是取消的原因）；[check] 返回要返修的错误，[hints] 是最近一次核对时丢掉的、可疑的（校对时一起给）；
 /// [publish] 在发布的事务里写结果，返回非空 = 不发布（原因）。
 class _Task {
-  _Task(this.message, this.check, this.publish) : done = null;
-  _Task.over(String this.done) : message = '', check = ((_) => const []), publish = ((_) async => null);
+  _Task(this.message, this.check, this.hints, this.publish) : done = null;
+  _Task.over(String this.done) : message = '', check = ((_) => const []), hints = (() => const []), publish = ((_) async => null);
   final String? done;
   final String message;
   final List<String> Function(Object? raw) check;
+  final List<String> Function() hints;
   final Future<String?> Function(String model) publish;
 }

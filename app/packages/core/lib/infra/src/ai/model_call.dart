@@ -42,6 +42,9 @@ Object? decodeStringified(Object? x) {
   return x;
 }
 
+/// 有的模型把整份结果又包了一层工具名（{"submit_extraction": {…}}，2026-12-27 实测 haiku 经网关偶尔这样）：剥掉。
+Object? _unwrapped(Object? x) => x is Map && x.length == 1 && x[_tool] is Map ? x[_tool] : x;
+
 /// strict 工具不支持的约束（数值、字符串长度、数组个数等）：发送前去掉，由调用方的校验兜住。
 const _unsupportedSchemaKeys = {'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern',
   'minItems', 'maxItems', 'uniqueItems'};
@@ -137,6 +140,8 @@ class ModelCall {
     for (final wait in noToolUseWaits) {
       if (!again(r)) break;
       await Future<void>.delayed(wait);
+      // 工具被渠道丢了（2026-12-27 实测：经一家网关的 opus 每次都这样）：重发改成直接写 JSON，不再要工具
+      if (identical(r.raw, _noToolUse)) body = {...body, 'system': _plainPrompt}..remove('tools')..remove('tool_choice');
       r = await _send(path, body, ep);
     }
     if (r.error == ProviderErrorKind.rateLimited) {
@@ -153,6 +158,9 @@ class ModelCall {
     return identical(r.raw, _noToolUse) || identical(r.raw, _truncated) ? (error: ProviderErrorKind.badResponse, raw: null) : r;
   }
 
+  /// 不用工具、不用 response_format 时：把结构写进提示词，让它直接写 JSON。
+  String get _plainPrompt => '$systemPrompt\n\nJSON Schema:\n${jsonEncode(jsonSchema)}\n只输出一个符合该 schema 的 JSON 对象，不要其它文字。';
+
   int? _retryAfter;
 
   /// 结构化参数被拒（unavailable / badRequest）时，去掉结构化参数、把 schema 写进提示词再发一次；不递归。
@@ -163,13 +171,12 @@ class ModelCall {
     final reply = await _sendStructured(path, body, ep);
     if (ep.cfg.format == ApiFormat.messages || !const {ProviderErrorKind.unavailable, ProviderErrorKind.badRequest}.contains(reply.error)) return reply;
     final fallback = Map<String, Object?>.from(body);
-    final fallbackPrompt = '$systemPrompt\n\nJSON Schema:\n${jsonEncode(jsonSchema)}\n只输出一个符合该 schema 的 JSON 对象，不要其它文字。';
     if (ep.cfg.format == ApiFormat.chat) {
       fallback.remove('response_format');
-      fallback['messages'] = [{'role': 'system', 'content': fallbackPrompt}, ...messages];
+      fallback['messages'] = [{'role': 'system', 'content': _plainPrompt}, ...messages];
     } else {
       fallback.remove('text');
-      fallback['instructions'] = fallbackPrompt;
+      fallback['instructions'] = _plainPrompt;
     }
     return _send(path, fallback, ep); // 不递归；第二次的错误直接交给队列。
   }
@@ -234,7 +241,7 @@ class ModelCall {
           if (data['stop_reason'] == 'max_tokens') return (error: ProviderErrorKind.badResponse, raw: _truncated);
           final text = StringBuffer();
           for (final part in data['content'] as List) {
-            if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: decodeStringified(part['input']));
+            if ((part as Map)['type'] == 'tool_use' && part['input'] is Map) return (error: null, raw: _unwrapped(decodeStringified(part['input'])));
             if (part['type'] == 'text' && part['text'] is String) text.write(part['text']);
           }
           // 没遵守强制工具调用：文字里有 JSON 对象就用它（照样经调用方的 schema 与业务校验），没有就让 [_sendStructured] 重发

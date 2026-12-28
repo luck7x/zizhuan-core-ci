@@ -85,7 +85,7 @@ void main() {
 
     Future<Map<String, String>> round(int n) async {
       final mine = sqlite3.openInMemory();
-      await base.backup(mine).drain<void>();
+      await base.backup(mine, nPage: -1).drain<void>();
       final db = assembledDb(NativeDatabase.opened(mine)), s = assembledStore(db, FakeClock(DateTime.utc(2026, 12, 21).millisecondsSinceEpoch));
       final notes = dayNotesModel(http, cfg, key: key, model: name), story = pairStoryModel(http, cfg, key: key, model: name);
       await all('读一遍', () => dayNotesRunner(s, notes).runNext());

@@ -105,19 +105,20 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
   }
   // TA 和别人的关系
   final m = net.metrics(personId)!;
-  body.add('\n$name 和别人的关系：');
+  final genders = {for (final r in await s.q("SELECT person_id, value FROM person_fields WHERE label = '性别'")) r['person_id'] as String: (r['value'] as String).trim()};
+  body.add('\n$name 和别人的关系（另一个模型从日记里归纳的，可能有错；和卡片对不上，以卡片为准）：');
   final neighbors = m.neighbors.toList()..sort((x, y) => net.names[x]!.compareTo(net.names[y]!));
   for (final q in neighbors) {
     final l = net.between(personId, q);
     if (l == null || l.line == PairLine.faint) continue;
     final cards = [for (final c in l.cards) ?keyOf[c]];
-    body.add('- 和${net.names[q]}：${[
+    body.add('- 和${net.names[q]}${(genders[q] ?? '').isEmpty ? '' : '（${genders[q]}）'}：${[
       if (l.mine.isNotEmpty) '用户标的：${l.mine}',
       if (l.told.isNotEmpty) '${l.told}${l.now.isEmpty ? '' : '（现在${l.now}）'}${cards.isEmpty ? '' : '（见 ${cards.join('、')}）'}。${l.story}',
       if (l.told.isEmpty && l.circle.isNotEmpty) '同在圈子「${l.circle}」，互相是${l.bond}',
     ].join('；')}');
   }
-  if (body.last.endsWith('的关系：')) body.add('- 还没写到');
+  if (body.last.endsWith('以卡片为准）：')) body.add('- 还没写到');
   // 用户自己写的
   final userRel = await s.q("SELECT a_person_id, b_person_id, kind, directed, period, label FROM user_relations WHERE state='active' "
       'AND (a_person_id IN (${ph(mine.length)}) OR b_person_id IN (${ph(mine.length)}))', [...mine, ...mine]);

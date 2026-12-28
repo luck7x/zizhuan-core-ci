@@ -1,7 +1,7 @@
 // 自画像的输出校验（docs/autobiography-plan.md §7.3 B）："此刻的你"没有、一条合格的 trait 都没有 → 要返修；单条不合格的丢掉。
 // 每条 trait 至少两条依据、来自不同的日子（一件事看不出一个人是什么样）；别人说过的话要在那一条的原话里一字不差；人名要是认识的人。
 // 依据换成快照（卡片 id、日期、原话）；正文里漏出来的编号去掉；划掉过的不再要。
-// 一路走来：从接着写的起点开始，按开头的日子排好、首尾相接（结束的日子由下一段的开头定，不用模型写的），起点之前、最近一条之后的不要。
+// 一路走来：从接着写的起点开始，按开头的日子排好、首尾相接（结束的日子由下一段的开头定，不用模型写的），起点之前、最近一条之后的不要；写了别的日子的事，记下来让校对去改。
 import '../portrait/portrait_check.dart' show withoutKeys;
 import 'chapters.dart';
 import 'self_input.dart';
@@ -61,6 +61,13 @@ String _bare(String s) => s.replaceAll(RegExp(r'[\s「」“”"，。！？,.!?
     if (before.isEmpty || gone(after) || ks.isEmpty || changes.length >= 2) continue;
     changes.add(SelfChange(before: before, now: after, turn: text(c['turn']), basis: basis(ks)));
   }
+  final chapters = _chapters(maps(raw['chapters']), input, text, (v) => basis(ids(v)));
+  for (final (i, c) in chapters.indexed) {
+    // 这一段的起止由下一段的开头定：依据落在外面，说明把别的日子的事写进来了
+    final to = i + 1 < chapters.length ? dayAfter(chapters[i + 1].from, -1) : input.last;
+    final out = {for (final b in c.basis) if (b.date.compareTo(c.from) < 0 || b.date.compareTo(to) > 0) b.date}.toList()..sort();
+    if (out.isNotEmpty) dropped.add('一路走来「${c.title}」是 ${c.from} 到 $to，却写了 ${out.join('、')} 的事：挪到对的那一段，或者改起止');
+  }
   return (
     draft: (
       portrait: {
@@ -73,7 +80,7 @@ String _bare(String s) => s.replaceAll(RegExp(r'[\s「」“”"，。！？,.!?
         'changes': [for (final c in changes) {'before': c.before, 'now': c.now, 'turn': c.turn, 'basis': basisJson(c.basis)}],
         'unsure': {for (final u in raw['unsure'] is List ? raw['unsure'] as List : const []) if (text(u) case final x when !gone(x)) x}.take(3).toList(),
       },
-      chapters: _chapters(maps(raw['chapters']), input, text, (v) => basis(ids(v))),
+      chapters: chapters,
     ),
     structural: const [],
     dropped: dropped,

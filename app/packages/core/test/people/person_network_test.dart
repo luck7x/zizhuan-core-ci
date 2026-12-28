@@ -16,6 +16,7 @@ import 'package:zizhuan_core/infra/src/db/database.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/commands/command_log.dart';
+import 'package:zizhuan_core/people/src/ai/person_network_model.dart' show portraitProofSchema;
 import 'package:zizhuan_core/people/src/ai/person_network_assets.dart';
 import 'package:zizhuan_core/people/src/commands/person_profiles.dart' show readGroups;
 import 'package:zizhuan_core/people/src/knowledge/archive.dart';
@@ -110,6 +111,10 @@ void main() {
     expect(personPortraitSchema, jsonDecode(read('person_portrait_v3.schema.json')));
     expect(selfPortraitPrompt, read('self_portrait_v1.prompt.md'));
     expect(selfPortraitSchema, jsonDecode(read('self_portrait_v1.schema.json')));
+    expect(portraitProofPrompt, read('portrait_proof_v1.prompt.md'));
+    // 校对的结构：前面加 issues，去掉写的时候的草稿，别的照原样
+    expect(portraitProofSchema(personPortraitSchema)['required'], ['issues', ...(personPortraitSchema['required'] as List).skip(2)]);
+    expect((portraitProofSchema(selfPortraitSchema)['properties'] as Map).keys, ['issues', ...(selfPortraitSchema['properties'] as Map).keys]);
     expect(selfChatPrompt, read('self_chat_v1.prompt.md'));
     expect(selfChatSchema, jsonDecode(read('self_chat_v1.schema.json')));
   });

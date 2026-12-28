@@ -1,7 +1,8 @@
 // 画像新写法和"我"的真实模型端到端（docs/autobiography-plan.md §7.3 验收）：App 真正的请求代码和提示词，用整本虚构日记（名字写对的）。
 // 先把日记读完（认人 → 他 / 她 → 每天读一遍 → 每一对的来龙去脉），分两份存到 PROOF_DUMP 目录：half.db 读到 12 月 6 日，whole.db 读完；有了就直接用。
 // 再每个画像模型（PROOF_PORTRAIT，逗号分开）各跑两遍：在读完的上面直接写；先在读到一半的上面写、剩下的日记补进来再更新一次，看没变的段落有没有原样留着。
-// 写出来的存成 <模型>-whole.json / <模型>-half.json / <模型>-update.json。用 tools/windows/proof_live.ps1 -Test portrait_live_test.dart。
+// 写出来的存成 <模型>-whole.json / <模型>-half.json / <模型>-update.json。没给 PROOF_PORTRAIT 就只把材料存成 inputs.json。
+// 用 tools/windows/proof_live.ps1 -Test portrait_live_test.dart。
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,8 @@ import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/ai/day_people_model.dart';
 import 'package:zizhuan_core/people/src/ai/person_network_model.dart';
 import 'package:zizhuan_core/people/src/network/notes_jobs.dart' show noteDaysLeft;
+import 'package:zizhuan_core/people/src/network/person_network.dart' show readNetwork;
+import 'package:zizhuan_core/people/src/portrait/portrait_input.dart' show readPortraitInput;
 import 'package:zizhuan_core/people/src/portrait/portrait_jobs.dart';
 import 'package:zizhuan_core/people/src/self/chapters.dart';
 import 'package:zizhuan_core/people/src/self/self_input.dart';
@@ -39,7 +42,7 @@ void main() {
     /// 内存里的一份库（Windows 上直接用文件库，测试进程会中途停掉）。
     Future<Database> copy(Database from) async {
       final mine = sqlite3.openInMemory();
-      await from.backup(mine).drain<void>();
+      await from.backup(mine, nPage: -1).drain<void>();
       return mine;
     }
 
@@ -91,7 +94,7 @@ void main() {
       if (!file.existsSync()) {
         final d = await make();
         final out = sqlite3.open('${file.path}.tmp');
-        await d.backup(out).drain<void>();
+        await d.backup(out, nPage: -1).drain<void>();
         out.close();
         File('${file.path}.tmp').renameSync(file.path);
         return d;
@@ -112,10 +115,25 @@ void main() {
       return d;
     });
 
+    // 没给画像模型：只把真正发出去的材料存下来（对照实验用），不请求
+    if ((env['PROOF_PORTRAIT'] ?? '').isEmpty) {
+      final s = open(await copy(whole), '2026-12-21'), net = await readNetwork(s, today: '2026-12-21'), out = <String, Object>{};
+      for (final r in await s.q('SELECT id, display_name FROM people WHERE is_self = 0')) {
+        if (_people.contains(r['display_name'])) out[r['display_name'] as String] = (await readPortraitInput(s, r['id'] as String, net))!.message;
+      }
+      await enqueueSelfPortrait(s, tzName: _tz, force: true); // 顺带建好"我"这个人物
+      out['我'] = (await readSelfInput(s, tzName: _tz))!.message;
+      File('$dir/inputs.json').writeAsStringSync(const JsonEncoder.withIndent(' ').convert(out));
+      say('材料存到 inputs.json');
+      await s.db.close();
+      return;
+    }
+
     /// 写自画像和三个人的画像，存成文件，返回写出来的行。
     Future<Map<String, List<Row>>> write(Store s, String model, String name) async {
       final http = ModelHttp(), cfg = config(model), bad = <String>[], times = <int>[];
-      final runner = personPortraitRunner(s, portraitModel(http, cfg, key: key, model: model), selfModel: selfPortraitModel(http, cfg, key: key, model: model), tzName: _tz);
+      final runner = personPortraitRunner(s, portraitModel(http, cfg, key: key, model: model), selfModel: selfPortraitModel(http, cfg, key: key, model: model),
+          proof: portraitProofModel(http, cfg, key: key, model: model, self: false), selfProof: portraitProofModel(http, cfg, key: key, model: model, self: true), tzName: _tz);
       expect(await enqueueSelfPortrait(s, tzName: _tz, force: true), isTrue, reason: '$name 自画像没排上');
       final ids = {for (final r in await s.q('SELECT id, display_name FROM people WHERE is_self = 0')) if (_people.contains(r['display_name'])) r['id'] as String: r['display_name'] as String};
       await enqueuePortraits(s, tzName: _tz, force: true, people: ids.keys.toList());
@@ -140,7 +158,7 @@ void main() {
     }
 
     await Future.wait([
-      for (final model in (env['PROOF_PORTRAIT'] ?? small).split(',')) ...[
+      for (final model in env['PROOF_PORTRAIT']!.split(',')) ...[
         () async {
           final s = open(await copy(whole), '2026-12-21');
           await write(s, model, 'whole');
@@ -163,9 +181,9 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 40)), skip: skip);
 }
 
-/// 画像里给人看的字（不含依据）。
+/// 画像里给人看的字（不含依据和人物 id）。
 List<String> _texts(Object? v) => switch (v) {
-      final Map m => [for (final MapEntry(:key, :value) in m.entries) if (!const {'cards', 'said', 'basis', 'seen', 'own', 'id', 'person_id', 'kind'}.contains(key)) ..._texts(value)],
+      final Map m => [for (final MapEntry(:key, :value) in m.entries) if (!const {'cards', 'said', 'basis', 'seen', 'own', 'id', 'kind'}.contains(key) && !(key == 'person' && value is String)) ..._texts(value)],
       final List l => [for (final x in l) ..._texts(x)],
       final String s => [s],
       _ => const [],

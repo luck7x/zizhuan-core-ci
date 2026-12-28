@@ -214,6 +214,13 @@ void main() {
     r = await model.request(messages());
     expect([r.error, r.raw], [ProviderErrorKind.badResponse, isNull]);
     expect(http.calls, hasLength(11), reason: '最多重发三次');
+    // 工具被渠道丢了：重发改成直接写 JSON，不再要工具（2026-12-27：经一家网关的 opus 每次都这样）
+    final [first, second, ...] = [for (final c in http.calls.skip(7)) c.body as Map];
+    expect([first.containsKey('tools'), second.containsKey('tools'), second.containsKey('tool_choice')], [true, false, false]);
+    expect(second['system'], allOf(startsWith(prompt), contains(jsonEncode(schema)), endsWith('不要其它文字。')));
+    // 整份结果外面又包了一层工具名：剥掉
+    http.script.add(reply([{'type': 'tool_use', 'name': 'submit_extraction', 'input': {'submit_extraction': '{"ok": true}'}}]));
+    expect((await model.request(messages())).raw, {'ok': true});
   });
 
   test('Messages 遇到 5xx（上游 502）当场稍等重发；chat 格式不重发（走降级）；strict 工具去掉不支持的约束（2026-12-14）', () async {
