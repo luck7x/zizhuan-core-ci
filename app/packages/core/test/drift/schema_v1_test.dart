@@ -155,6 +155,9 @@ void main() {
           'index:card_fixes_card',
           'index:card_fixes_person',
           'table:heard_forms',
+          'table:self_portraits', // v28：自画像、一路走来（docs/autobiography-plan.md §7.3）
+          'table:chapters',
+          'index:chapters_from',
         ]) {
           expect(current.remove(name), isNotNull, reason: name);
         }

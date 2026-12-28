@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reply",
+    "remember"
+  ],
+  "properties": {
+    "reply": {
+      "type": "string"
+    },
+    "remember": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

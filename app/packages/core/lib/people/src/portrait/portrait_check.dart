@@ -1,104 +1,94 @@
-// AI 人物画像的输出校验（2026-12-14，照实验的 check_portrait）：缺顶层字段、类型不对、或没有一条带合法卡片编号的分析 → 要返修；
-// 单条分析或标签的编号都不在输入里、枚举不对 → 丢掉这一条。卡片编号换成卡片 id 存。
-// 把握度在本地按依据卡片的张数与时间跨度算，不用模型自报的（报告 023 §4）：1 张低，2–3 张中，4 张以上或 3 张跨 30 天以上高；
-// 情绪稳定这类旁观者难看准的最多给"中"。
-// 2026-12-19（docs/person-views-plan.md §4）：也可以用你在聊天里说的（u1、u2……）当依据，存成 said（原话与日期）；只有你说的、没有卡片时把握"中"，
-// 有卡片也有你说的至少"中"。
-import '../ai/person_network_assets.dart';
+// AI 人物画像的输出校验（v3，docs/autobiography-plan.md §5、§7.3 A）：没有"一眼"（first）→ 要返修；单段没有一条合法依据的丢掉。
+// "他这个人"每段的依据里至少有一条来自"他做过的、自己说的"（sorted 的 did / said）：只有用户的感受撑着的，不能写成他这个人。
+// sorted、thinking 是模型的草稿，不存。卡片编号换成卡片 id，用户自己的话（u1、n1）存成原话和日期；正文里漏出来的编号去掉。
 import 'portrait_input.dart';
 
 const _code = r'(?<![A-Za-z0-9])(?:[cC](?:\d{2}|[01]\d{2})|[uU]\d{1,2})(?![A-Za-z0-9])', _more = '(?:\\s*(?:[、,，;；/和与及到至~-]|\\s)\\s*$_code)*';
 final _bracketed = RegExp('\\s*[（(\\[【]\\s*(?:依据|参见|见|如|来自)?\\s*[:：]?\\s*$_code$_more\\s*(?:等)?\\s*[）)\\]】]');
 final _bare = RegExp('\\s*$_code($_more)\\s*');
 
-/// 去掉正文里的依据编号（c01、u2……）：那是给模型标依据用的，用户看不懂（2026-12-27 用户报的）。依据另存在 cards / said 里，界面上能点开看。
+/// 去掉正文里的依据编号（c01、u2……）：那是给模型标依据用的，用户看不懂（2026-12-27 用户报的）。依据另存，界面上能点开看。
 /// 括号里的整个去掉；写进句子的换成"那条记录""那几条记录"。
 String withoutCodes(String text) => text.replaceAll(_bracketed, '').replaceAllMapped(_bare, (m) => m[1]!.isEmpty ? '那条记录' : '那几条记录').trim();
 
-Set<String> _enum(String list, String field) =>
-    {for (final v in (((personPortraitSchema['properties'] as Map)[list] as Map)['items'] as Map)['properties'][field]['enum'] as List) v as String};
+final _group = RegExp(r'\s*[（(\[【]\s*([cnumCNUM]\d{1,3}(?:\s*[、,，;；/]\s*[cnumCNUM]\d{1,3})*)\s*[）)\]】]');
+final _ownKey = RegExp(r'\s*(?<![A-Za-z0-9])([nmNM]\d{1,3})(?![A-Za-z0-9])\s*');
 
-final _layers = _enum('findings', 'layer'), _dimensions = _enum('findings', 'dimension'), _frameworks = _enum('findings', 'framework');
+/// 再去掉看法和条目的编号（n1、m12）：别处也可能是正经字（N95、M4），所以只去这次输入里真有的（[keys]）。
+String withoutKeys(String text, Set<String> keys) => withoutCodes(text.replaceAllMapped(_group,
+        (m) => RegExp(r'[a-zA-Z]\d+').allMatches(m[1]!).every((k) => keys.contains(k[0]!.toLowerCase())) ? '' : m[0]!))
+    .replaceAllMapped(_ownKey, (m) => keys.contains(m[1]!.toLowerCase()) ? '' : m[0]!)
+    .trim();
 
-/// high / medium / low。[dates]：依据卡片的日期。
-String portraitConfidence(List<String> dates, {String? dimension}) {
-  final ds = dates.toSet().toList()..sort();
-  final span = ds.isEmpty ? 0 : DateTime.parse(ds.last).difference(DateTime.parse(ds.first)).inDays;
-  final level = dates.length >= 4 || (dates.length >= 3 && span >= 30) ? 'high' : dates.length >= 2 ? 'medium' : 'low';
-  return dimension == 'emotional_stability' && level == 'high' ? 'medium' : level;
-}
-
-({Map<String, Object?>? portrait, List<String> structural, List<String> dropped}) checkPortrait(Object? raw, PortraitInput input) {
+({Map<String, Object?>? portrait, List<String> structural, List<String> dropped}) checkPortrait(Object? raw, PortraitInput input, {Set<String> revoked = const {}}) {
   if (raw is! Map) return (portrait: null, structural: const ['顶层应是一个 JSON 对象'], dropped: const []);
-  final structural = <String>[];
-  for (final k in const ['summary', 'network']) {
-    if (raw[k] is! String) structural.add('缺少 $k 或不是字符串');
-  }
-  for (final k in const ['tags', 'findings', 'gaps', 'questions']) {
-    if (raw[k] is! List) structural.add('缺少 $k 或不是数组');
-  }
-  if (structural.isNotEmpty) return (portrait: null, structural: structural, dropped: const []);
-  if ((raw['summary'] as String).trim().isEmpty) structural.add('summary 为空');
-  final dropped = <String>[];
-  List<String> keysOf(Object? v, Map<String, Object?> valid) =>
-      v is! List ? const [] : ({for (final c in v) if (c is String && valid.containsKey(c.trim())) c.trim()}.toList()..sort());
-  // 依据：卡片编号和"你说的"编号；两样都没有 = 不合格（null）
-  ({List<String> cards, List<String> said})? cardsOf(Object? v) {
-    if (v is! List) return null;
-    final cards = keysOf(v, input.cardIds), said = keysOf(v, input.said);
-    return cards.isEmpty && said.isEmpty ? null : (cards: cards, said: said);
-  }
-
-  String level(({List<String> cards, List<String> said}) k, {String? dimension}) {
-    final l = portraitConfidence([for (final c in k.cards) input.cardDates[c]!], dimension: dimension);
-    return k.said.isNotEmpty && l == 'low' ? 'medium' : l;
+  final dropped = <String>[], keys = input.keys;
+  String text(Object? v) => v is String ? withoutKeys(v, keys) : '';
+  List<String> from(Object? v) => {for (final k in v is List ? v : const []) if (k is String && keys.contains(k.trim())) k.trim()}.toList()..sort();
+  Map<String, Object?> basis(List<String> ks) => {
+        'cards': [for (final k in ks) ?input.cardIds[k]],
+        if ([for (final k in ks) ?input.words[k]] case final said when said.isNotEmpty) 'said': [for (final w in said) {'text': w.text, 'date': w.date, 'mine': w.mine}],
+      };
+  bool struck(String t) => t.isEmpty || revoked.contains(t);
+  /// 一段：正文 + 依据；没有正文、划掉过、（要求依据时）一条依据都没有的返回 null。
+  Map<String, Object?>? part(Object? v, String where, {bool needs = true, Map<String, Object?> more = const {}}) {
+    if (v is! Map) return null;
+    final t = text(v['text']), ks = from(v['from']);
+    if (struck(t)) return null;
+    if (needs && ks.isEmpty) {
+      dropped.add('$where 没有依据：$t');
+      return null;
+    }
+    return {...more, 'text': t, ...basis(ks)};
   }
 
-  List<Map<String, String>> saidOf(List<String> keys) => [for (final k in keys) {'text': input.said[k]!.text, 'date': input.said[k]!.date}];
-
-  final findings = <Map<String, Object?>>[];
-  for (final f in raw['findings'] as List) {
-    final keys = f is Map ? cardsOf(f['cards']) : null, statement = f is Map ? f['statement'] : null;
-    if (f is! Map || keys == null || statement is! String || statement.trim().isEmpty || !_layers.contains(f['layer']) ||
-        !_dimensions.contains(f['dimension']) || !_frameworks.contains(f['framework'])) {
-      dropped.add('分析不合格：${f is Map ? '${f['statement']}'.characters24 : f}');
+  List<Map> maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x];
+  final sorted = raw['sorted'], deeds = {if (sorted is Map) for (final k in const ['did', 'said']) for (final e in maps(sorted[k])) ...from(e['from'])};
+  final first = part(raw['first'], '一眼', needs: false);
+  final person = <Map<String, Object?>>[];
+  for (final e in maps(raw['person'])) {
+    final title = text(e['title']), ks = from(e['from']);
+    if (deeds.isNotEmpty && !ks.any(deeds.contains)) {
+      dropped.add('"他这个人"这段只有你的感受撑着：$title');
       continue;
     }
-    findings.add({
-      'layer': f['layer'], 'dimension': f['dimension'], 'framework': f['framework'], 'statement': withoutCodes(statement),
-      'cards': [for (final k in keys.cards) input.cardIds[k]],
-      if (keys.said.isNotEmpty) 'said': saidOf(keys.said),
-      'confidence': level(keys, dimension: f['dimension'] as String),
-    });
+    if (part(e, '他这个人', more: {'title': title}) case final x? when title.isNotEmpty) person.add(x);
   }
-  final tags = <Map<String, Object?>>[], seen = <String>{};
-  for (final t in raw['tags'] as List) {
-    final keys = t is Map ? cardsOf(t['cards']) : null, text = t is Map && t['text'] is String ? withoutCodes(t['text'] as String) : '';
-    if (t is! Map || keys == null || text.isEmpty || text.length > 10 || !_layers.contains(t['layer'])) {
-      dropped.add('标签不合格：${t is Map ? t['text'] : t}');
-      continue;
-    }
-    if (!seen.add(text)) continue;
-    tags.add({'text': text, 'layer': t['layer'], 'cards': [for (final k in keys.cards) input.cardIds[k]],
-      if (keys.said.isNotEmpty) 'said': saidOf(keys.said), 'confidence': level(keys)});
-  }
-  if (findings.isEmpty) structural.add('没有一条 finding 带上合法的依据编号（只能用输入里出现过的卡片编号或 u 编号）');
+  final us = raw['us'], eyes = raw['eyes'];
+  final usText = part(us, '你和他', needs: false);
+  final eye = {
+    if (eyes is Map)
+      for (final k in const ['yours', 'others', 'facts', 'why']) k: ?part(eyes[k], k, needs: false),
+  };
+  final structural = [
+    if (first == null) 'first.text 不能为空（一眼认出 TA 的一个画面）',
+    if (raw['words'] is! List) '缺少 words 或不是数组',
+  ];
   if (structural.isNotEmpty) return (portrait: null, structural: structural, dropped: dropped);
-  List<String> strings(Object? v) => [for (final x in v as List) if (x is String && x.trim().isNotEmpty) withoutCodes(x)];
+  List<String> lines(Object? v, {int max = 9}) => {for (final x in v is List ? v : const []) if (text(x) case final t when !struck(t)) t}.take(max).toList();
+  final his = text(raw['his_side']);
   return (
     portrait: {
-      'summary': withoutCodes(raw['summary'] as String),
-      'tags': tags,
-      'findings': findings,
-      'network': withoutCodes(raw['network'] as String),
-      'gaps': strings(raw['gaps']),
-      'questions': strings(raw['questions']),
+      'v': 3,
+      'own': input.own,
+      'seen': input.revisions,
+      'words': [for (final w in lines(raw['words'])) if (w.length <= 8) w].take(5).toList(),
+      'first': first,
+      'person': person,
+      'faces': [
+        for (final e in maps(raw['faces']))
+          if (input.names[text(e['who'])] case final id?) ?part(e, '在别人面前', more: {'who': text(e['who']), 'id': id}),
+      ],
+      'us': {
+        'path': [for (final e in maps(us is Map ? us['path'] : null)) ?part(e, '走到今天')],
+        ...?usText,
+      },
+      'eyes': eye,
+      'his_side': struck(his) ? '' : his,
+      'unseen': lines(raw['unseen'], max: 3),
+      'changed': lines(raw['changed'], max: 3),
     },
     structural: const [],
     dropped: dropped,
   );
-}
-
-extension on String {
-  String get characters24 => length > 24 ? substring(0, 24) : this;
 }

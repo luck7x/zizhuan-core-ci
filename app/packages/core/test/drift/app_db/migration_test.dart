@@ -31,6 +31,7 @@ import 'generated/schema_v23.dart' as v23;
 import 'generated/schema_v24.dart' as v24;
 import 'generated/schema_v25.dart' as v25;
 import 'generated/schema_v26.dart' as v26;
+import 'generated/schema_v27.dart' as v27;
 
 void main() {
   setUpAll(() {
@@ -888,6 +889,20 @@ void main() {
       expect([await all('SELECT * FROM pair_stories'), await all('SELECT name, bond FROM person_groups'), await all('SELECT logical_date FROM relation_days'), await all('SELECT id FROM processing_jobs')],
           [isEmpty, [{'name': '书店', 'bond': ''}], [{'logical_date': '2026-12-20'}], [{'id': 'j1'}]]);
       expect(await all("SELECT name FROM sqlite_master WHERE name LIKE 'ai_relations%' OR name LIKE 'relation_beliefs%'"), isEmpty);
+    } finally { await db.close(); }
+  });
+
+  test('v27 升级 v28：建出自画像和一路走来两张空表，别的不动', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(27);
+    final old = v27.DatabaseAtV27(schema.newConnection());
+    await old.customStatement("INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('me','我',0,1,1)");
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 28);
+      for (final (sql, n) in const [('SELECT 1 FROM self_portraits', 0), ('SELECT 1 FROM chapters', 0), ('SELECT 1 FROM people', 1)]) {
+        expect(await db.customSelect(sql).get(), hasLength(n), reason: sql);
+      }
     } finally { await db.close(); }
   });
 }

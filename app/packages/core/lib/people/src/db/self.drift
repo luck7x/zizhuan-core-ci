@@ -1,0 +1,33 @@
+-- v28（2026-12-27，docs/autobiography-plan.md §7.3）：自画像和一路走来。"我"的聊天、划掉的话沿用人物的那几张表（人物是 is_self 的那一行）。
+import '../../../infra/src/db/schema.drift';
+
+-- 自画像：一个月一版。当月的反复更新，过去的月份留着（"那时候的我"）；最近一个月的就是现在的。
+-- portrait_json 是校验过的模型输出；依据存快照（卡片 id、日期、原话），那一天重读、条目换了 id 也点得开。
+CREATE TABLE self_portraits (
+  month TEXT PRIMARY KEY,                              -- YYYY-MM
+  portrait_json TEXT NOT NULL,
+  source_hash TEXT NOT NULL,
+  generated_utc_ms INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL
+);
+
+-- 一路走来：按时间首尾相接的几段。sealed = 1 的 AI 不再碰；最后一段没定稿（to_date 为空 = 到现在），每次更新时续写，转进新的一段时才定稿。
+-- 用户改名、改开头、合并 = 作废旧行、新建一行（走命令日志）；titled = 1：名字是用户起的，续写时不动。
+CREATE TABLE chapters (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL CHECK (length(title) > 0),
+  from_date TEXT NOT NULL,
+  to_date TEXT,
+  text TEXT NOT NULL,
+  people_json TEXT NOT NULL DEFAULT '[]',              -- 那时候的人（人物 id）
+  basis_json TEXT NOT NULL DEFAULT '[]',
+  sealed INTEGER NOT NULL DEFAULT 0 CHECK (sealed IN (0, 1)),
+  titled INTEGER NOT NULL DEFAULT 0 CHECK (titled IN (0, 1)),
+  created_utc_ms INTEGER NOT NULL,
+  origin_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_by_command_id TEXT REFERENCES command_log(id) ON DELETE SET NULL,
+  revoked_utc_ms INTEGER,
+  CHECK (to_date IS NULL OR to_date >= from_date)
+);
+CREATE INDEX chapters_from ON chapters(from_date) WHERE revoked_utc_ms IS NULL;

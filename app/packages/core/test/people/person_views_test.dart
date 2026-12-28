@@ -79,7 +79,7 @@ void main() {
       (dayPronounsPrompt, dayPronounsSchema, 'day_pronouns_v1'),
       (personChatPrompt, personChatSchema, 'person_chat_v1'),
       (personChatCompactPrompt, personChatCompactSchema, 'person_chat_compact_v1'),
-      (personPortraitPrompt, personPortraitSchema, 'person_portrait_v2'),
+      (personPortraitPrompt, personPortraitSchema, 'person_portrait_v3'),
     ]) {
       expect(prompt, read('$name.prompt.md'), reason: name);
       expect(schema, jsonDecode(read('$name.schema.json')), reason: name);
@@ -340,7 +340,7 @@ void main() {
     test('一句话：材料带卡片和画像，对话长了先压缩较早的几轮；回答、记下的、资料建议；模型出错什么都不记；关了压缩就不压', () async {
       await card('和林晓吃饭', {'林晓': 'pa'});
       await s.x("INSERT INTO person_portraits (person_id, portrait_json, source_hash, card_ids_json, generated_utc_ms, model, prompt_version) "
-          "VALUES ('pa', ?, 'h', '[]', 1, 'm', 'v')", [jsonEncode({'summary': '爱吃饭', 'tags': [{'text': '吃货'}], 'findings': [{'statement': '常约饭'}]})]);
+          "VALUES ('pa', ?, 'h', '[]', 1, 'm', 'v')", [jsonEncode({'v': 3, 'words': ['吃货'], 'first': {'text': '爱吃饭'}, 'person': [{'title': '常约饭', 'text': '一周约三次'}]})]);
       final long = 'x' * 1100;
       for (var i = 0; i < 8; i++) {
         clock.advance(const Duration(minutes: 1));
@@ -358,7 +358,7 @@ void main() {
       expect(r.fields, [(label: '关系', value: '表哥')]);
       expect(squeeze.calls.single.single['content'], allOf(contains('第0句'), contains('第1句'), isNot(contains('第2句'))));
       final sent = talk.calls.single.single['content'] as String;
-      expect(sent, allOf(contains('和林晓吃饭'), contains('综合：爱吃饭'), contains('前两句的摘要'), contains('第2句'), isNot(contains('第1句')),
+      expect(sent, allOf(contains('和林晓吃饭'), contains('几个词：吃货\n爱吃饭\n- 常约饭：一周约三次'), contains('前两句的摘要'), contains('第2句'), isNot(contains('第1句')),
           contains('我刚说：林晓其实是我表哥')));
       final chatId = (await currentChatId(s, 'pa'))!;
       expect((await readChatTurns(s, chatId)).last.notes.single.text, '林晓是我表哥');
@@ -375,22 +375,16 @@ void main() {
       expect(noSqueeze.calls, isEmpty);
     });
 
-    test('画像：你在聊天里说的进输入（u 编号），可以当依据，存成 said；只有你说的也算合格，把握至少中；删掉那一轮就不进了', () async {
+    test('画像：你在聊天里说的进输入（u 编号），可以当依据，存成 said；只有你说的也算合格；删掉那一轮就不进了', () async {
       await card('和林晓吃饭', {'林晓': 'pa'});
       final turn = await PersonChatCommands(s).appendTurn('pa', user: '他是我表哥', ai: '好', model: 'm', notes: ['林晓是我表哥']);
       Future<PortraitInput> input() async => (await readPortraitInput(s, 'pa', await readNetwork(s, today: '2026-11-28')))!;
       final x = await input();
       expect(x.message, contains('[u1] 2026-11-28 林晓是我表哥'));
       final checked = checkPortrait({
-        'summary': '表哥', 'network': '', 'gaps': [], 'questions': [],
-        'tags': [{'text': '表哥', 'layer': 'L1_fact', 'cards': ['u1']}],
-        'findings': [{'layer': 'L1_fact', 'dimension': 'role', 'framework': 'none', 'statement': '林晓是你表哥', 'cards': ['u1']}],
+        'words': <String>[], 'first': {'text': '一家人', 'from': <String>[]}, 'person': [{'title': '自家人', 'text': '林晓是你表哥', 'from': ['u1']}],
       }, x);
-      expect(checked.structural, isEmpty);
-      final f = (checked.portrait!['findings'] as List).single as Map;
-      expect(f['said'], [{'text': '林晓是我表哥', 'date': '2026-11-28'}]);
-      expect(f['confidence'], 'medium');
-      expect(((checked.portrait!['tags'] as List).single as Map)['said'], hasLength(1));
+      expect((checked.portrait!['person'] as List).single, {'title': '自家人', 'text': '林晓是你表哥', 'cards': <String>[], 'said': [{'text': '林晓是我表哥', 'date': '2026-11-28', 'mine': false}]});
       await PersonChatCommands(s).deleteTurns([turn]);
       final y = await input();
       expect(y.message, isNot(contains('林晓是我表哥')));

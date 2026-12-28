@@ -61,7 +61,13 @@ ModelStructuredTask pairStoryModel(ModelHttp http, ModelConfig cfg, {required St
     ModelStructuredTask(http, cfg,
         key: key, model: model, prompt: pairStoryPrompt, schema: pairStorySchema, schemaName: pairStoryPromptVersion, maxTokens: 8192, fallbacks: fallbacks);
 
-/// 一个人的分层画像：输出长（实验里一人几千字），画像模型（如 Fable）的思考一直开着、也占输出额度，上限给足。
+/// 自画像和一路走来：输入是逐日条目（可能几万字），输出和人物画像差不多长。
+ModelStructuredTask selfPortraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: selfPortraitPrompt, schema: selfPortraitSchema, schemaName: selfPortraitPromptVersion, maxTokens: 32000,
+        timeout: const Duration(seconds: 600), fallbacks: fallbacks);
+
+/// 一个人的画像：输出长（实验里一人几千字），画像模型（如 Fable）的思考一直开着、也占输出额度，上限给足。
 ModelStructuredTask portraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,
         key: key, model: model, prompt: personPortraitPrompt, schema: personPortraitSchema, schemaName: personPortraitPromptVersion, maxTokens: 32000,
@@ -77,6 +83,12 @@ ModelStructuredTask pronounsModel(ModelHttp http, ModelConfig cfg, {required Str
 ModelStructuredTask personChatModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,
         key: key, model: model, prompt: personChatPrompt, schema: personChatSchema, schemaName: personChatPromptVersion, maxTokens: 16000,
+        timeout: const Duration(seconds: 300), fallbacks: fallbacks);
+
+/// 和 AI 聊聊自己的一句（docs/autobiography-plan.md §7.3 D）：同一个模型，材料是逐日条目和自画像。
+ModelStructuredTask selfChatModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: selfChatPrompt, schema: selfChatSchema, schemaName: selfChatPromptVersion, maxTokens: 16000,
         timeout: const Duration(seconds: 300), fallbacks: fallbacks);
 
 /// 把较早的几轮对话压成摘要（同一个模型）。

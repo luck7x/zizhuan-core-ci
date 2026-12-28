@@ -1,26 +1,33 @@
-// AI 人物画像的输入快照（2026-12-14，格式照 lab/person-portrait-exp 实验里验证过的）：这个人出现过的卡片（合并进来的人也算，
-// 按时间，卡片用 c01、c02……指代）、TA 在关系网里的位置、用户自己的认识（别名、和"我"的关系、资料、分组、标签、看法，只读参考）、
-// 用户在画像里划掉过的结论。指纹不含网络指标（关系强度每天都在衰减，不能因为日子过去就重算）。
+// AI 人物画像的输入快照（2026-12-14；v3 见 docs/autobiography-plan.md §5、§7.3 A）：这个人出现过的卡片（合并进来的人也算，按时间，用 c01、c02……指代）、
+// 程序数的几个数、TA 和别人的关系、用户自己写的（标签、资料、看法 n1……）、和 AI 聊 TA 时说的（u1……）、用户说不对的、上一版画像、用户的自画像。
+// 指纹不含自画像和上一版（那是拿来参考的，它们变了不用重写）；[PortraitInput.own] 只含用户自己写的那部分，用来判断"用户说了新的"。
 import 'dart:convert';
 
 import '../../../base/src/content_hash.dart';
 import '../../../base/src/logical_day.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
+import '../commands/person_profiles.dart' show genderLabel, relationLabel;
 import '../network/person_network.dart';
 import '../pronouns/pronoun_read.dart' show annotatedCardTexts;
 import '../read/current_people.dart';
+import '../self/self_read.dart' show readSelfPortrait;
 
 /// 卡片太多时只放最近的这么多张（一张卡平均一两百字，300 张约几万字，在模型的上下文之内）。
 const portraitMaxCards = 300;
 
+/// 用户自己的话：聊天里说的（u1……）或写的看法（n1……，[mine] = true）。
+typedef OwnWords = ({String text, String date, bool mine});
+
 class PortraitInput {
-  const PortraitInput({required this.personId, required this.name, required this.hash, required this.message, required this.cardIds,
-      required this.cardDates, this.said = const {}});
-  final String personId, name, hash, message;
+  const PortraitInput({required this.personId, required this.name, required this.hash, required this.own, required this.message, required this.cardIds,
+      required this.revisions, this.words = const {}, this.names = const {}});
+  final String personId, name, hash, own, message;
   final Map<String, String> cardIds; // c01 → 卡片 id
-  final Map<String, String> cardDates; // c01 → 日期（本地算把握度用）
-  final Map<String, ({String text, String date})> said; // u1 → 你在聊天里说的（docs/person-views-plan.md §4，可以当依据）
+  final Map<String, int> revisions; // 和 TA 有关的全部卡片（没放进来的更早的也算）→ 正文的版本
+  final Map<String, OwnWords> words; // u1、n1 → 用户自己的话（可以当依据）
+  final Map<String, String> names; // 别的人的名字 → 人物 id（"在别人面前"认人用）
+  Set<String> get keys => {...cardIds.keys, ...words.keys};
 }
 
 /// v24 以前的看法没有时区：按 App 的默认时区显示。
@@ -45,7 +52,8 @@ String _relationName(String kind, bool personIsA, bool directed) => switch (kind
     };
 
 /// 读一个人的快照；TA 不在关系网名单里（"我"、已合并）或一张卡都没有时返回 null。[net] 由调用方读一次、一批人共用。
-Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork net) async {
+/// [withPrevious]：带上一版画像（重写时用；聊天另外给现在的画像）。
+Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork net, {bool withPrevious = true}) async {
   final name = net.names[personId];
   if (name == null) return null;
   final canon = await canonicalPeople(s);
@@ -78,14 +86,15 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
   // 原文带上"他 / 她"的指代标注（docs/person-views-plan.md §3）
   final shown = await annotatedCardTexts(s, {for (final r in rows) r['card_id'] as String: r['content'] as String});
   final width = rows.length >= 100 ? 3 : 2;
-  final keyOf = <String, String>{}, cardIds = <String, String>{}, cardDates = <String, String>{};
-  final body = ['分析对象：$name', '你写过的、和 $name 有关的卡片（${all.length} 张，按时间${omitted > 0 ? '；更早的 $omitted 张没有放进来' : ''}）：'];
+  final keyOf = <String, String>{}, cardIds = <String, String>{};
+  final body = <String>['日记里写到 $name 的卡片（按时间${omitted > 0 ? '；更早的 $omitted 张没有放进来' : ''}）：'];
+  var late = 0;
   for (final (i, r) in rows.indexed) {
     final id = r['card_id'] as String, key = 'c${(i + 1).toString().padLeft(width, '0')}';
     keyOf[id] = key;
     cardIds[key] = id;
-    cardDates[key] = r['record_date'] as String;
     final w = utcMsToWall(r['input_tz'] as String, r['input_utc_ms'] as int);
+    if (w.hour >= 22 || w.hour < 5) late++;
     final withWho = [for (final MapEntry(:key, :value) in (others[id] ?? const {}).entries) '${net.names[key]}${value == 'participant' ? '' : '（提到）'}'];
     final text = (shown[id] ?? r['content'] as String).trim();
     body.addAll([
@@ -94,52 +103,45 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
       text.isEmpty ? '（只有图片）' : text,
     ]);
   }
-  // 关系网
+  // TA 和别人的关系
   final m = net.metrics(personId)!;
+  body.add('\n$name 和别人的关系：');
+  final neighbors = m.neighbors.toList()..sort((x, y) => net.names[x]!.compareTo(net.names[y]!));
+  for (final q in neighbors) {
+    final l = net.between(personId, q);
+    if (l == null || l.line == PairLine.faint) continue;
+    final cards = [for (final c in l.cards) ?keyOf[c]];
+    body.add('- 和${net.names[q]}：${[
+      if (l.mine.isNotEmpty) '用户标的：${l.mine}',
+      if (l.told.isNotEmpty) '${l.told}${l.now.isEmpty ? '' : '（现在${l.now}）'}${cards.isEmpty ? '' : '（见 ${cards.join('、')}）'}。${l.story}',
+      if (l.told.isEmpty && l.circle.isNotEmpty) '同在圈子「${l.circle}」，互相是${l.bond}',
+    ].join('；')}');
+  }
+  if (body.last.endsWith('的关系：')) body.add('- 还没写到');
+  // 用户自己写的
   final userRel = await s.q("SELECT a_person_id, b_person_id, kind, directed, period, label FROM user_relations WHERE state='active' "
       'AND (a_person_id IN (${ph(mine.length)}) OR b_person_id IN (${ph(mine.length)}))', [...mine, ...mine]);
-  final selfIds = {for (final r in await s.q('SELECT id FROM people WHERE is_self=1')) r['id'] as String};
+  final selfId = (await s.q('SELECT id FROM people WHERE is_self=1')).firstOrNull?['id'] as String?;
   String relText(Row r) {
-    final isA = mine.contains(r['a_person_id']);
     final label = (r['label'] as String?)?.trim();
-    final n = label != null && label.isNotEmpty ? label : _relationName(r['kind'] as String, isA, r['directed'] == 1);
+    final n = label != null && label.isNotEmpty ? label : _relationName(r['kind'] as String, mine.contains(r['a_person_id']), r['directed'] == 1);
     return r['period'] == 'past' ? '以前的$n' : n;
   }
 
-  final toMe = [
+  final person = (await s.q('SELECT note, met_on FROM people WHERE id=?', [personId])).single;
+  final fields = {
+    for (final r in await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms', [personId]))
+      if ((r['value'] as String).trim().isNotEmpty) r['label'] as String: (r['value'] as String).trim(),
+  };
+  final gender = fields.remove(genderLabel) ?? '', relation = [
+    ?fields.remove(relationLabel),
     for (final r in userRel)
-      if (selfIds.contains(canon[mine.contains(r['a_person_id']) ? r['b_person_id'] : r['a_person_id']])) relText(r),
+      if ((canon[mine.contains(r['a_person_id']) ? r['b_person_id'] : r['a_person_id']]) == selfId && selfId != null) relText(r),
   ];
-  String told(PairLink l) {
-    final cards = [for (final c in l.cards) ?keyOf[c]];
-    return '日记里看出来的：${l.told}${l.now.isEmpty ? '' : '，现在${l.now}'}${cards.isEmpty ? '' : '（见 ${cards.join('、')}）'}：${l.story}';
-  }
-
-  body.add('\n$name 和其他人的关系（来自关系网）：');
-  final neighbors = m.neighbors.toList()..sort((x, y) => net.names[x]!.compareTo(net.names[y]!));
-  for (final q in neighbors) {
-    final k = pairOf(personId, q), co = net.cooccur[k]?.length ?? 0, both = net.together[k] ?? 0;
-    final l = net.between(personId, q);
-    final parts = [
-      if (l != null && l.mine.isNotEmpty) '你标的：${l.mine}',
-      if (l != null && l.told.isNotEmpty) told(l),
-      if (l != null && l.circle.isNotEmpty) '同在圈子「${l.circle}」（${l.bond}）',
-      if (l == null || l.line == PairLine.faint) '看不出是什么关系',
-      '同卡 $co 次${both > 0 ? '（两人都在场 $both 次）' : ''}',
-    ];
-    body.add('- 与 ${net.names[q]}：${parts.join('；')}');
-  }
-  if (neighbors.isEmpty) body.add('- 还没有和其他人的记录');
-  // 用户自己的认识
   final aliases = [
     for (final r in await s.q('SELECT DISTINCT alias FROM person_aliases WHERE revoked_utc_ms IS NULL AND scope=\'global\' '
         'AND person_id IN (${ph(mine.length)}) ORDER BY created_utc_ms', mine))
       if (r['alias'] != name) r['alias'] as String,
-  ];
-  final person = (await s.q('SELECT note, met_on FROM people WHERE id=?', [personId])).single;
-  final fields = [
-    for (final r in await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms', [personId]))
-      if ((r['value'] as String).trim().isNotEmpty) '${r['label']}：${r['value']}',
   ];
   final groups = [
     for (final r in await s.q('SELECT g.name FROM person_group_members m JOIN person_groups g ON g.id = m.group_id AND g.revoked_utc_ms IS NULL '
@@ -147,54 +149,89 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
       r['name'] as String,
   ];
   final tags = [for (final r in await s.q('SELECT tag FROM person_tags WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY created_utc_ms', [personId])) r['tag'] as String];
+  final words = <String, OwnWords>{};
   // 看法（docs/person-views-plan.md §1）：按录入时间，合并进来的人的也算
-  final thoughts = [
-    for (final r in await s.q('SELECT text, COALESCE(input_utc_ms, created_utc_ms) AS at, input_tz FROM person_notes '
-        'WHERE person_id IN (${ph(mine.length)}) AND revoked_utc_ms IS NULL ORDER BY at, created_utc_ms, id', mine))
-      '  - ${_wallText(r['input_tz'] as String? ?? _legacyTz, r['at'] as int)}：${(r['text'] as String).trim()}',
-  ];
-  final own = [
-    if (aliases.isNotEmpty) '- 也叫：${aliases.join('、')}',
-    if (toMe.isNotEmpty) '- 你和 TA 的关系：${toMe.join('、')}',
-    if ((person['met_on'] as String?)?.isNotEmpty ?? false) '- 认识于：${person['met_on']}',
-    if ((person['note'] as String?)?.trim().isNotEmpty ?? false) '- 备注：${(person['note'] as String).trim()}',
-    if (fields.isNotEmpty) '- 资料：${fields.join('；')}',
-    if (groups.isNotEmpty) '- 分组：${groups.join('、')}',
-    if (tags.isNotEmpty) '- 你的标签：${tags.join('、')}',
-    if (thoughts.isNotEmpty) ...['- 你的看法（按写下的时间，较新的为准）：', ...thoughts],
-  ];
-  body
-    ..add('\n用户自己的认识（只读参考）：')
-    ..addAll(own.isEmpty ? ['无'] : own);
+  final thoughts = <String>[];
+  for (final (i, r) in (await s.q('SELECT text, COALESCE(input_utc_ms, created_utc_ms) AS at, input_tz FROM person_notes '
+      'WHERE person_id IN (${ph(mine.length)}) AND revoked_utc_ms IS NULL ORDER BY at, created_utc_ms, id', mine)).indexed) {
+    final when = _wallText(r['input_tz'] as String? ?? _legacyTz, r['at'] as int), text = (r['text'] as String).trim();
+    words['n${i + 1}'] = (text: text, date: when.substring(0, 10), mine: true);
+    thoughts.add('[n${i + 1}] $when 写：$text');
+  }
   // 和 AI 聊 TA 时记下的（docs/person-views-plan.md §4）：删掉的轮、作废的对话段、去掉的条目不算；清除上下文以后的也算
-  final said = <String, ({String text, String date})>{};
-  final saidRows = await s.q('SELECT n.text, n.created_utc_ms FROM person_chat_notes n '
+  final said = <String>[];
+  for (final (i, r) in (await s.q('SELECT n.text, n.created_utc_ms FROM person_chat_notes n '
       'JOIN person_chat_turns t ON t.id = n.turn_id AND t.revoked_utc_ms IS NULL JOIN person_chats c ON c.id = t.chat_id AND c.revoked_utc_ms IS NULL '
-      'WHERE n.person_id IN (${ph(mine.length)}) AND n.revoked_utc_ms IS NULL ORDER BY n.created_utc_ms, n.ordinal, n.id', mine);
-  if (saidRows.isNotEmpty) {
-    body.add('\n你和 AI 聊 $name 时说的（你亲口说的事实和纠正，比从卡片推断的可靠；可以当依据，用 u1、u2…… 编号）：');
-    for (final (i, r) in saidRows.indexed) {
-      final date = _wallText(_legacyTz, r['created_utc_ms'] as int).substring(0, 10);
-      said['u${i + 1}'] = (text: (r['text'] as String).trim(), date: date);
-      body.add('[u${i + 1}] $date ${(r['text'] as String).trim()}');
-    }
+      'WHERE n.person_id IN (${ph(mine.length)}) AND n.revoked_utc_ms IS NULL ORDER BY n.created_utc_ms, n.ordinal, n.id', mine)).indexed) {
+    final date = _wallText(_legacyTz, r['created_utc_ms'] as int).substring(0, 10), text = (r['text'] as String).trim();
+    words['u${i + 1}'] = (text: text, date: date, mine: false);
+    said.add('[u${i + 1}] $date $text');
   }
   final revoked = [for (final r in await s.q('SELECT text FROM portrait_revocations WHERE person_id=? ORDER BY created_utc_ms', [personId])) r['text'] as String];
-  if (revoked.isNotEmpty) {
-    body
-      ..add('\n用户说不对的（不要再写，也不要换个说法再写）：')
-      ..addAll([for (final t in revoked) '- $t']);
-  }
-  final hash = contentHash(jsonEncode([personPortraitPromptVersion, [for (final r in rows) '${r['card_id']}@${r['revision']}'], body]));
-  final metrics = [
-    '\n网络指标（程序计算）：',
-    '- 关系网里直接关联 ${m.degree} 人${m.clustering == null ? '' : '；邻居两两之间相连的比例 ${m.clustering!.toStringAsFixed(2)}'}',
-    '- 桥接机会：${m.bridges}（$name 的联系人里有多少对彼此不相连，越多越像连接不同圈子的桥）',
-    '- 和你的关系强度：${m.tie.toStringAsFixed(2)}（按出现次数、在场与否、距今时间衰减算；在 ${net.names.length} 人里排第 ${m.tieRank}）',
-    '- 出现在 ${m.cards} 张卡里，其中在场 ${m.together} 次；第一次 ${m.first ?? '无'}，最近一次 ${m.last ?? '无'}',
+  final own = [
+    '\n用户自己写的：',
+    '- 标签：${tags.isEmpty ? '没写' : tags.join('、')}',
+    if (aliases.isNotEmpty) '- 也叫：${aliases.join('、')}',
+    if ((person['met_on'] as String?)?.isNotEmpty ?? false) '- 认识于：${person['met_on']}',
+    if ((person['note'] as String?)?.trim().isNotEmpty ?? false) '- 备注：${(person['note'] as String).trim()}',
+    if (fields.isNotEmpty) '- 资料：${[for (final f in fields.entries) '${f.key}：${f.value}'].join('；')}',
+    if (thoughts.isEmpty) '- 看法：没写' else ...['看法（按写下的时间，前后变了的以较新的为准）：', ...thoughts],
+    if (said.isNotEmpty) ...['\n用户和 AI 聊 $name 时说的（亲口说的事实和纠正）：', ...said],
+    if (revoked.isNotEmpty) ...['\n用户说不对的（不要再写，也不要换个说法再写）：', for (final t in revoked) '- $t'],
   ];
-  // 指标放在关系网之后、用户自己的认识之前（和实验一致）
-  final at = body.indexOf('\n用户自己的认识（只读参考）：');
-  final message = [...body.sublist(0, at), ...metrics, ...body.sublist(at)].join('\n');
-  return PortraitInput(personId: personId, name: name, hash: hash, message: message, cardIds: cardIds, cardDates: cardDates, said: said);
+  final seen = <String, int>{};
+  for (final o in others.values) {
+    for (final id in o.keys) {
+      seen[id] = (seen[id] ?? 0) + 1;
+    }
+  }
+  final often = (seen.entries.toList()..sort((x, y) => y.value != x.value ? y.value.compareTo(x.value) : net.names[x.key]!.compareTo(net.names[y.key]!))).take(5);
+  final head = [
+    '画像对象：$name（${gender.isEmpty ? '性别没填' : gender}），和用户的关系：${relation.isEmpty ? '没填' : relation.join('、')}${groups.isEmpty ? '' : '，圈子：${groups.join('、')}'}',
+    '程序数的：出现在 ${all.length} 张卡片里（在场 ${m.together} 张），第一次 ${all.first['record_date']}，最近 ${all.last['record_date']}；放进来的里有 $late 张是夜里十点以后写的'
+        '${often.isEmpty ? '' : '；常同时出现的人：${[for (final e in often) '${net.names[e.key]} ${e.value} 次'].join('、')}'}\n',
+  ];
+  final ownHash = contentHash(jsonEncode([head.first, ...own]));
+  final hash = contentHash(jsonEncode([personPortraitPromptVersion, [for (final r in rows) '${r['card_id']}@${r['revision']}'], ownHash, body]));
+  // 只供参考、不进指纹的：用户的自画像、上一版画像
+  final message = [...head, ...body, ...own, ...await _aboutUser(s, name), if (withPrevious) ...await _previous(s, personId, keyOf, words, revoked.toSet())].join('\n');
+  return PortraitInput(personId: personId, name: name, hash: hash, own: ownHash, message: message, cardIds: cardIds,
+      revisions: {for (final r in all) r['card_id'] as String: r['revision'] as int}, words: words, names: {for (final MapEntry(:key, :value) in net.names.entries) if (key != personId) value: key});
+}
+
+/// 用户是什么样的人（自画像里的做派、在意的、和 TA 在一起时的样子）：帮模型想"他为什么会这样看这个人"。
+Future<List<String>> _aboutUser(Store s, String name) async {
+  final self = await readSelfPortrait(s);
+  if (self == null) return const ['\n关于用户自己：还没有自画像，从这些卡片和看法里用户自己的话和反应来判断。'];
+  return [
+    '\n关于用户自己（用来理解他为什么会这样看人）：',
+    for (final t in self.traits) '- ${t.title}：${t.text}',
+    for (final w in self.withPeople) if (w.title == name) '- 和$name在一起时：${w.text}',
+  ];
+}
+
+/// 上一版画像（v3 的才带；划掉的不带），卡片换回这次的编号。
+Future<List<String>> _previous(Store s, String personId, Map<String, String> keyOf, Map<String, OwnWords> words, Set<String> revoked) async {
+  final row = (await s.q('SELECT portrait_json, card_ids_json FROM person_portraits WHERE person_id=? AND prompt_version=?', [personId, personPortraitPromptVersion])).firstOrNull;
+  if (row == null) return const [];
+  final had = (jsonDecode(row['card_ids_json'] as String) as List).cast<String>().toSet(), fresh = [for (final MapEntry(:key, :value) in keyOf.entries) if (!had.contains(key)) value];
+  Object? back(Object? v) => switch (v) {
+        final Map m when m['text'] is String && revoked.contains(m['text']) => null,
+        final Map m => {
+            for (final MapEntry(:key, :value) in m.entries)
+              if (!const {'v', 'own', 'seen', 'changed', 'cards', 'said'}.contains(key)) key as String: back(value),
+            if (m['cards'] is List)
+              'from': [
+                for (final c in m['cards'] as List) ?keyOf[c],
+                for (final w in (m['said'] as List?) ?? const []) ...[for (final e in words.entries) if (w is Map && e.value.text == w['text']) e.key].take(1),
+              ],
+          },
+        final List l => [for (final x in l) ?back(x)],
+        _ => v,
+      };
+  return [
+    '\n这次新增的卡片：${fresh.isEmpty ? '没有' : fresh.join('、')}',
+    '上一版画像：',
+    jsonEncode(back(jsonDecode(row['portrait_json'] as String))),
+  ];
 }

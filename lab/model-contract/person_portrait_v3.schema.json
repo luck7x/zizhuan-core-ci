@@ -1,0 +1,395 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sorted",
+    "thinking",
+    "words",
+    "first",
+    "person",
+    "faces",
+    "us",
+    "eyes",
+    "his_side",
+    "unseen",
+    "changed"
+  ],
+  "properties": {
+    "sorted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "did",
+        "said",
+        "yours",
+        "others"
+      ],
+      "properties": {
+        "did": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "from"
+            ],
+            "properties": {
+              "what": {
+                "type": "string"
+              },
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "said": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "from"
+            ],
+            "properties": {
+              "what": {
+                "type": "string"
+              },
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "yours": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "from"
+            ],
+            "properties": {
+              "what": {
+                "type": "string"
+              },
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "others": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "who",
+              "what",
+              "from"
+            ],
+            "properties": {
+              "who": {
+                "type": "string"
+              },
+              "what": {
+                "type": "string"
+              },
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "thinking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "when_then",
+        "triggers",
+        "ordinary",
+        "contrast",
+        "wants",
+        "lens"
+      ],
+      "properties": {
+        "when_then": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ordinary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "contrast": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "wants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lens": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "first": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "from"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "person": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "text",
+          "from"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "faces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "who",
+          "text",
+          "from"
+        ],
+        "properties": {
+          "who": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "us": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "text",
+        "from"
+      ],
+      "properties": {
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "from"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "eyes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "yours",
+        "others",
+        "facts",
+        "why"
+      ],
+      "properties": {
+        "yours": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "from"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "from": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "others": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "from"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "from": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "facts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "from"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "from": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "why": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "from"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "from": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "his_side": {
+      "type": "string"
+    },
+    "unseen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

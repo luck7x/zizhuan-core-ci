@@ -30,6 +30,7 @@ typedef OnOpen = Future<void> Function(AppDb db, {required bool hadUpgrade});
     '../../../people/src/db/person_network.drift',
     '../../../people/src/db/person_chat.drift',
     '../../../people/src/db/card_fixes.drift',
+    '../../../people/src/db/self.drift',
   },
 )
 class AppDb extends _$AppDb {
@@ -43,7 +44,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 27;
+  static const currentSchemaVersion = 28;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -329,6 +330,12 @@ class AppDb extends _$AppDb {
           'WHERE revoked_utc_ms IS NOT NULL AND NOT EXISTS (SELECT 1 FROM people p WHERE p.is_self = 1 AND p.id IN (a_person_id, b_person_id))');
       await m.deleteTable('relation_beliefs');
       await m.deleteTable('ai_relations');
+    },
+    from27To28: (m, schema) async {
+      // 2026-12-27 画像新写法和"我"（docs/autobiography-plan.md §7.3）：自画像每月一版，一路走来的阶段。
+      await m.createTable(schema.selfPortraits);
+      await m.createTable(schema.chapters);
+      await m.createIndex(schema.chaptersFrom);
     },
   );
 }

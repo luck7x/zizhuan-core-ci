@@ -106,8 +106,12 @@ void main() {
     expect(dayNotesSchema, jsonDecode(read('day_notes_v1.schema.json')));
     expect(pairStoryPrompt, read('pair_story_v1.prompt.md'));
     expect(pairStorySchema, jsonDecode(read('pair_story_v1.schema.json')));
-    expect(personPortraitPrompt, read('person_portrait_v2.prompt.md'));
-    expect(personPortraitSchema, jsonDecode(read('person_portrait_v2.schema.json')));
+    expect(personPortraitPrompt, read('person_portrait_v3.prompt.md'));
+    expect(personPortraitSchema, jsonDecode(read('person_portrait_v3.schema.json')));
+    expect(selfPortraitPrompt, read('self_portrait_v1.prompt.md'));
+    expect(selfPortraitSchema, jsonDecode(read('self_portrait_v1.schema.json')));
+    expect(selfChatPrompt, read('self_chat_v1.prompt.md'));
+    expect(selfChatSchema, jsonDecode(read('self_chat_v1.schema.json')));
   });
 
   test('人物档案：确认过的人按确认先后编号，带用户自己的资料、和你的关系（有向的分清谁是谁）、标的与日记里看出来的关系、"不是人"的写法', () async {

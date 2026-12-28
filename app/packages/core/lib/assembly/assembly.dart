@@ -97,9 +97,9 @@ DayNotesRunner dayNotesRunner(Store s, StructuredTaskModel? model) => DayNotesRu
 /// 每一对写一次来龙去脉的执行者（模型 = 识别模型）。
 PairStoryRunner pairStoryRunner(Store s, StructuredTaskModel? model) => PairStoryRunner(s, model);
 
-/// AI 人物画像的执行者（模型 = 设置里的"画像模型"，没填用识别模型）。
-PersonPortraitRunner personPortraitRunner(Store s, StructuredTaskModel? model, {required String tzName}) =>
-    PersonPortraitRunner(s, model, tzName: tzName);
+/// 人物画像与自画像的执行者（模型 = 设置里的"画像模型"，没填用识别模型；两套提示词）。
+PersonPortraitRunner personPortraitRunner(Store s, StructuredTaskModel? model, {StructuredTaskModel? selfModel, required String tzName}) =>
+    PersonPortraitRunner(s, model, selfModel: selfModel, tzName: tzName);
 
 /// 看图任务：说明写好后，用到这些图的卡片那一天的全天整理、挂大事任务标待重跑（说明进了输入与指纹），卡片重新进搜索（card-images-plan §4）。
 ImageCaptionRunner imageCaptionRunner(Store s, ImageCaptionModel? model) => ImageCaptionRunner(s, model, onCaptioned: _captioned);

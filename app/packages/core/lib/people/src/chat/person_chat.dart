@@ -1,4 +1,4 @@
-// 和 AI 聊聊 TA 的存储与命令（docs/person-views-plan.md §4）：一人可以有好几段对话，最新一段没作废的是当前对话；"清除上下文" = 新开一段
+// 和 AI 聊聊 TA 的存储与命令（docs/person-views-plan.md §4；人物是"我"时就是聊聊自己，docs/autobiography-plan.md §7.3 D）：一人可以有好几段对话，最新一段没作废的是当前对话；"清除上下文" = 新开一段
 // （命令建的行，撤销就作废它，回到上一段）。每一轮 = "我"说的 + AI 回的 + AI 记下的条目；删几轮、去掉一条记下的都走命令日志，可以撤销。
 // 发一句话本身不是命令（不进撤销）：要撤回就删掉那一轮。
 import 'dart:convert';
@@ -68,7 +68,7 @@ class PersonChatCommands {
   final Store s;
 
   Future<void> _person(String id) async {
-    if ((await s.q('SELECT 1 FROM people WHERE id=? AND is_self=0 AND archived_utc_ms IS NULL AND merged_into IS NULL', [id])).isEmpty) {
+    if ((await s.q('SELECT 1 FROM people WHERE id=? AND archived_utc_ms IS NULL AND merged_into IS NULL', [id])).isEmpty) {
       throw CommandRejected('no_person');
     }
   }

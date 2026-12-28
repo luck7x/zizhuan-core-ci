@@ -11,6 +11,8 @@ import '../network/person_network.dart' show readNetwork;
 import '../portrait/portrait_input.dart';
 import '../portrait/portrait_jobs.dart' show portraitToday;
 import '../portrait/portrait_read.dart' show readPortraitView;
+import '../self/self_input.dart' show readSelfInput;
+import '../self/self_read.dart' show readSelfPortrait;
 import 'person_chat.dart';
 
 const chatKeepTurns = 6, chatCompactChars = 12000;
@@ -41,12 +43,12 @@ Future<String?> chatDossier(Store s, String personId, {required String tzName}) 
       .firstOrNull;
   if (person == null) return null;
   final name = person['display_name'] as String;
-  final input = await readPortraitInput(s, personId, await readNetwork(s, today: portraitToday(s, tzName)));
+  final input = await readPortraitInput(s, personId, await readNetwork(s, today: portraitToday(s, tzName)), withPrevious: false);
   final lines = <String>[];
   if (input != null) {
     lines.add(input.message);
   } else {
-    lines.addAll(['分析对象：$name', '（还没有和 $name 有关的卡片）', '\n用户自己的认识（只读参考）：']);
+    lines.addAll(['画像对象：$name', '（还没有和 $name 有关的卡片）', '\n用户自己写的：']);
     for (final r in await s.q('SELECT label, value FROM person_fields WHERE person_id=? AND revoked_utc_ms IS NULL ORDER BY position, created_utc_ms', [personId])) {
       if ((r['value'] as String).trim().isNotEmpty) lines.add('- ${r['label']}：${r['value']}');
     }
@@ -54,32 +56,46 @@ Future<String?> chatDossier(Store s, String personId, {required String tzName}) 
       lines.add('- 你的看法：${t.text}');
     }
   }
-  final view = await readPortraitView(s, personId);
-  final p = view.portrait;
+  final v = await readPortraitView(s, personId), p = v.portrait;
   if (p != null) {
-    final keep = [for (final f in (p['findings'] as List?) ?? const []) if (f is Map && !view.revoked.containsKey(f['statement'])) '- ${f['statement']}'];
-    final tags = [for (final t in (p['tags'] as List?) ?? const []) if (t is Map && !view.revoked.containsKey(t['text'])) '${t['text']}'];
+    final us = p['us'], eyes = p['eyes'];
     lines.addAll([
       '\nAI 现在的画像（不一定对，用户可能正想纠正它）：',
-      '综合：${p['summary']}',
-      if (tags.isNotEmpty) '标签：${tags.join('、')}',
-      if (keep.isNotEmpty) ...['分析：', ...keep],
+      if (v.words.isNotEmpty) '几个词：${v.words.join('、')}',
+      if (v.first.isNotEmpty) v.first,
+      for (final x in v.parts('person')) '- ${x['title']}：${x['text']}',
+      for (final x in v.parts('faces')) '- 在${x['who']}面前：${x['text']}',
+      if (us is Map && v.shown(us['text'])) '- 你和 TA：${us['text']}',
+      if (eyes is Map)
+        for (final MapEntry(:key, :value) in const {'yours': '你眼里', 'others': '别人嘴里', 'facts': '只看做过的事', 'why': '你为什么会这样看 TA'}.entries)
+          if (eyes[key] case final Map e when v.shown(e['text'])) '- $value：${e['text']}',
+      if (v.shown(p['his_side'])) '- 站在 TA 那边想一想（猜的）：${p['his_side']}',
     ]);
   }
   return lines.join('\n');
+}
+
+/// 聊自己时给模型的材料：自画像的输入（逐日条目、说过的、说不对的、写好的阶段）+ 现在的自画像。
+Future<String?> selfDossier(Store s, {required String tzName}) async {
+  final input = await readSelfInput(s, tzName: tzName), self = await readSelfPortrait(s);
+  return [
+    input?.message ?? '（日记里还没有记下关于我的条目）',
+    if (self != null) ...['\n现在的自画像（不一定对，我可能正想纠正它）：', ?self.now?.text, for (final t in self.traits) '- ${t.title}：${t.text}', for (final w in self.withPeople) '- 和${w.title}在一起时：${w.text}'],
+  ].join('\n');
 }
 
 String _turnLines(Iterable<ChatTurn> turns) => [for (final t in turns) '我：${t.user}\n你：${t.ai}'].join('\n');
 
 int _chars(Iterable<ChatTurn> turns) => turns.fold(0, (n, t) => n + t.user.length + t.ai.length);
 
-/// 说一句。[chat] = 画像模型的聊天任务；[compact] = 同一个模型的压缩任务（null = 不压缩）。
+/// 说一句。[personId] 是"我"时聊的是自己（没有资料建议）。[chat] = 画像模型的聊天任务；[compact] = 同一个模型的压缩任务（null = 不压缩）。
 Future<ChatOutcome> askPersonChat(Store s, String personId, String text,
     {required StructuredTaskModel chat, StructuredTaskModel? compact, required String tzName}) async {
   final said = text.trim();
   if (said.isEmpty) return _fail('先说点什么');
   if (!chat.hasCredentials) return _fail('还没填模型服务，请到设置里填好');
-  final dossier = await chatDossier(s, personId, tzName: tzName);
+  final me = (await s.q('SELECT 1 FROM people WHERE id=? AND is_self=1', [personId])).isNotEmpty;
+  final dossier = me ? await selfDossier(s, tzName: tzName) : await chatDossier(s, personId, tzName: tzName);
   if (dossier == null) return _fail('这个人已经不在了');
   final name = (await s.q('SELECT display_name FROM people WHERE id=?', [personId])).single['display_name'] as String;
   final chatId = await currentChatId(s, personId);
@@ -92,7 +108,7 @@ Future<ChatOutcome> askPersonChat(Store s, String personId, String text,
     final r = await compact.request([
       {
         'role': 'user',
-        'content': ['人物：$name', '之前的摘要：${summary?.text ?? '（没有）'}', '要压缩的对话：', _turnLines(cut)].join('\n'),
+        'content': ['人物：${me ? '我自己' : name}', '之前的摘要：${summary?.text ?? '（没有）'}', '要压缩的对话：', _turnLines(cut)].join('\n'),
       }
     ], beforeRequest: () async {});
     final text = r.error == null && r.raw is Map && (r.raw as Map)['summary'] is String ? ((r.raw as Map)['summary'] as String).trim() : '';
@@ -116,7 +132,7 @@ Future<ChatOutcome> askPersonChat(Store s, String personId, String text,
   if (reply.isEmpty) return _fail(chatError(ProviderErrorKind.badResponse));
   final notes = [for (final n in (raw as Map)['remember'] is List ? raw['remember'] as List : const []) if (n is String && n.trim().isNotEmpty) n.trim()];
   final fields = <({String label, String value})>[];
-  for (final f in raw['fields'] is List ? raw['fields'] as List : const []) {
+  for (final f in !me && raw['fields'] is List ? raw['fields'] as List : const []) {
     if (f is! Map || f['value'] is! String) continue;
     final label = f['label'], value = (f['value'] as String).trim();
     if (label == genderLabel && const {'男', '女'}.contains(value) || label == relationLabel && value.isNotEmpty && value.length <= 12) {

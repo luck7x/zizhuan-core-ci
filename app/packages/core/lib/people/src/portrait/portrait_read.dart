@@ -4,39 +4,42 @@
 import 'dart:convert';
 
 import '../../../infra/src/db/store.dart';
-import 'portrait_check.dart' show withoutCodes;
 import 'portrait_jobs.dart';
 
 class PortraitView {
-  const PortraitView({required this.portrait, required this.generatedUtcMs, required this.model, required this.revoked, required this.job});
-  final Map<String, Object?>? portrait; // 校验过的画像（卡片已是 id）；还没分析过为 null
+  const PortraitView({required this.portrait, required this.generatedUtcMs, required this.model, required this.revoked, required this.job, this.old = false});
+  final Map<String, Object?>? portrait; // 校验过的画像（v3，卡片已是 id）；还没写过为 null
+  final bool old; // 有一份 0.8 以前写法的：不再显示，等着用新写法重写
   final int? generatedUtcMs;
   final String? model;
   final Map<String, String> revoked; // 划掉的原话 → 记录 id
   final ({String state, String? error, int? nextUtcMs})? job; // 正在排队 / 分析 / 等待；最近一次失败（dead）也给出
   bool get working => job != null && const {'queued', 'running', 'retry_wait', 'waiting_dependency'}.contains(job!.state);
-}
 
-/// 0.7 之前存下的画像，正文里可能还夹着依据编号：给人看的字段去掉。
-Object? _clean(Object? v, [String key = '']) => switch (v) {
-      final Map m => {for (final e in m.entries) e.key as String: _clean(e.value, e.key as String)},
-      final List l => [for (final x in l) _clean(x, key)],
-      final String t when const {'summary', 'network', 'statement', 'gaps', 'questions'}.contains(key) => withoutCodes(t),
-      _ => v,
-    };
+  bool shown(Object? text) => text is String && text.isNotEmpty && !revoked.containsKey(text);
+
+  /// 一眼（画像页开头、人物页入口）；没有或划掉了为空。
+  String get first => switch (portrait?['first']) { final Map m when shown(m['text']) => m['text'] as String, _ => '' };
+  List<String> get words => [for (final w in (portrait?['words'] as List?) ?? const []) if (shown(w)) w as String];
+
+  /// 一栏里没划掉的各段。
+  List<Map<String, Object?>> parts(String key) => [for (final x in (portrait?[key] as List?) ?? const []) if (x is Map && shown(x['text'])) x.cast<String, Object?>()];
+}
 
 Future<PortraitView> readPortraitView(Store s, String personId) async {
   final row = (await s.q('SELECT portrait_json, generated_utc_ms, model FROM person_portraits WHERE person_id=?', [personId])).firstOrNull;
   final revoked = {
-    for (final r in await s.q('SELECT id, text FROM portrait_revocations WHERE person_id=? ORDER BY created_utc_ms', [personId])) withoutCodes(r['text'] as String): r['id'] as String,
+    for (final r in await s.q('SELECT id, text FROM portrait_revocations WHERE person_id=? ORDER BY created_utc_ms', [personId])) r['text'] as String: r['id'] as String,
   };
   final last = (await personPortraitQueue(s).jobsFor(personId)).lastOrNull;
   final job = last == null || const {'done', 'cancelled'}.contains(last['state'])
       ? null
       : (state: last['state'] as String, error: last['last_error_class'] as String?, nextUtcMs: last['next_attempt_utc_ms'] as int?);
+  final portrait = row == null ? null : (jsonDecode(row['portrait_json'] as String) as Map).cast<String, Object?>(), old = portrait != null && portrait['v'] != 3;
   return PortraitView(
-    portrait: row == null ? null : (_clean(jsonDecode(row['portrait_json'] as String)) as Map).cast<String, Object?>(),
-    generatedUtcMs: row?['generated_utc_ms'] as int?,
+    portrait: old ? null : portrait,
+    old: old,
+    generatedUtcMs: old ? null : row?['generated_utc_ms'] as int?,
     model: row?['model'] as String?,
     revoked: revoked,
     job: job,

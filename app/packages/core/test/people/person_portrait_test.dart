@@ -17,6 +17,7 @@ import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
 import 'package:zizhuan_core/people/src/network/notes_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
+import 'package:zizhuan_core/people/src/ai/person_network_assets.dart' show personPortraitPromptVersion;
 import 'package:zizhuan_core/people/src/pronouns/pronoun_runner.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_jobs.dart';
@@ -27,15 +28,23 @@ import '../support/people_source.dart' show markObserved;
 
 const tz = 'Asia/Shanghai';
 
-ModelReply portrait({List<Map<String, Object?>>? findings, List<Map<String, Object?>>? tags}) => (
+Map<String, Object?> part(String text, List<String> from, {String? title, String? who}) => {'title': ?title, 'who': ?who, 'text': text, 'from': from};
+
+ModelReply portrait({List<Map<String, Object?>>? person, String first = '他拎着两袋橘子站在楼下。', List<Map<String, Object?>> faces = const [], Map<String, Object?>? us, List<Map<String, Object?>>? did,
+        List<String> changed = const []}) => (
       error: null,
       raw: {
-        'summary': '小张是你的老同学。',
-        'tags': tags ?? [{'text': '老同学', 'layer': 'L1_fact', 'cards': ['c01']}],
-        'findings': findings ?? [{'layer': 'L1_fact', 'dimension': 'role', 'statement': '大学同学', 'framework': 'role', 'cards': ['c01']}],
-        'network': '在大学圈里。',
-        'gaps': ['不清楚工作'],
-        'questions': ['TA 现在做什么工作？'],
+        'sorted': {'did': did ?? [{'what': '帮你搬家', 'from': ['c01', 'c02', 'c03', 'u1']}], 'said': [], 'yours': [], 'others': []},
+        'thinking': {'when_then': [], 'triggers': [], 'ordinary': [], 'contrast': [], 'wants': [], 'lens': []},
+        'words': ['说来就来', '这个词实在是太长了不要'],
+        'first': {'text': first, 'from': ['c01']},
+        'person': person ?? [part('你一开口，他就来了（c01）。', ['c01'], title: '叫一声就到')],
+        'faces': faces,
+        'us': us ?? {'path': [], 'text': '', 'from': []},
+        'eyes': {'yours': part('你觉得他靠得住。', ['c01']), 'others': part('', []), 'facts': part('', []), 'why': part('', [])},
+        'his_side': '',
+        'unseen': ['他现在做什么'],
+        'changed': changed,
       },
     );
 
@@ -113,65 +122,86 @@ void main() {
         "('n0','pa','话不多',1,NULL,NULL)", [DateTime.utc(2026, 11, 21, 4).millisecondsSinceEpoch]);
     await s.x("INSERT INTO portrait_revocations (id,person_id,text,created_utc_ms) VALUES ('rv','pa','迁就型',1)");
     final x = (await input('pa'))!;
-    expect(x.message, startsWith('分析对象：小张\n你写过的、和 小张 有关的卡片（2 张，按时间）：\n'
+    expect(x.message, startsWith('画像对象：小张（性别没填），和用户的关系：同学，圈子：大学、球队\n'
+        '程序数的：出现在 2 张卡片里（在场 2 张），第一次 2026-11-20，最近 2026-11-28；放进来的里有 0 张是夜里十点以后写的；常同时出现的人：老王 1 次\n\n'
+        '日记里写到 小张 的卡片（按时间）：\n'
         '[c01] 2026-11-20 12:00（小张：在场；同卡还有：老王）\n和小张、老王吃饭。\n[c02] 2026-11-28 09:00（小张：在场）\n小张帮我搬家。\n'));
     for (final line in [
-      '- 与 老王：你标的：饭友；日记里看出来的：老请客，现在轮流请（见 c01）：老王常请小张吃饭；同在圈子「球队」（球友）；同卡 1 次（两人都在场 1 次）',
-      '- 关系网里直接关联 1 人',
+      '- 和老王：用户标的：饭友；老请客（现在轮流请）（见 c01）。老王常请小张吃饭',
       '- 也叫：张哥',
-      '- 你和 TA 的关系：同学',
       '- 资料：生日：3月5日',
-      '- 分组：大学、球队',
-      '- 你的标签：靠谱',
-      '- 你的看法（按写下的时间，较新的为准）：\n  - 1970-01-01 08:00：话不多\n  - 2026-11-21 12:00：大学室友',
+      '- 标签：靠谱',
+      '看法（按写下的时间，前后变了的以较新的为准）：\n[n1] 1970-01-01 08:00 写：话不多\n[n2] 2026-11-21 12:00 写：大学室友',
       '用户说不对的（不要再写，也不要换个说法再写）：\n- 迁就型',
+      '关于用户自己：还没有自画像',
     ]) {
       expect(x.message, contains(line));
     }
+    expect([x.words['n2'], x.names['老王']], [(text: '大学室友', date: '2026-11-21', mine: true), 'pb']);
     expect(x.message, isNot(contains('钓鱼')));
-    expect(x.message.indexOf('网络指标'), lessThan(x.message.indexOf('用户自己的认识')));
     expect(x.cardIds['c01'], c1);
     clock.advance(const Duration(days: 3));
-    expect((await input('pa'))!.hash, x.hash); // 关系强度衰减了，但指纹不变
+    expect((await input('pa'))!.hash, x.hash); // 指纹不随日子变
     await s.x("INSERT INTO person_tags (id,person_id,tag,created_utc_ms) VALUES ('t2','pa','爱运动',2)");
-    expect((await input('pa'))!.hash, isNot(x.hash));
+    final y = (await input('pa'))!;
+    expect([y.hash == x.hash, y.own == x.own], [false, false]);
     expect(await input('pc'), isNull); // 没有卡片
     expect(await input('me'), isNull);
   });
 
-  group('校验', () {
-    final x = PortraitInput(personId: 'pa', name: '小张', hash: 'h', message: '',
-        cardIds: {'c01': 'A', 'c02': 'B', 'c03': 'C', 'c04': 'D'},
-        cardDates: {'c01': '2026-01-01', 'c02': '2026-01-02', 'c03': '2026-03-01', 'c04': '2026-03-02'});
-    Map<String, Object?> f(List<String> cards, {String dimension = 'role', String layer = 'L1_fact'}) =>
-        {'layer': layer, 'dimension': dimension, 'statement': '判断', 'framework': 'none', 'cards': cards};
+  test('校验：编号换成卡片 id 和你自己的话；没有依据的、只有你的感受撑着的、划掉过的、不认识的人都丢掉；正文清编号；没有一眼要返修', () {
+    const x = PortraitInput(personId: 'pa', name: '小张', hash: 'h', own: 'o', message: '', cardIds: {'c01': 'A', 'c02': 'B'}, revisions: {'A': 1, 'B': 1},
+        words: {'u1': (text: '他是我表哥', date: '2026-11-20', mine: false), 'n1': (text: '靠得住', date: '2026-11-21', mine: true)}, names: {'老王': 'pb'});
+    final r = checkPortrait(portrait(did: [{'what': '搬家', 'from': ['c01', 'u1']}], person: [
+      part('你一开口，他就来了（c01、n1）。戴着 N95。', ['c01', 'n1', 'c09'], title: '叫一声就到'),
+      part('他是你表哥。', ['u1'], title: '自家人'),
+      part('他让人安心。', ['n1'], title: '只有你的感受'),
+      part('没有依据。', ['c09'], title: '没依据'),
+      part('划掉过的话', ['c01'], title: '划掉过'),
+    ], faces: [part('他话多起来。', ['c02'], who: '老王'), part('不认识', ['c02'], who: '路人')], us: {
+      'path': [part('一起搬家', ['c01'])], 'text': '他总在。', 'from': ['c02'],
+    }).raw, x, revoked: {'划掉过的话'});
+    expect(r.structural, isEmpty);
+    final p = r.portrait!;
+    expect([p['v'], p['own'], p['words'], p['first']], [3, 'o', ['说来就来'], {'text': '他拎着两袋橘子站在楼下。', 'cards': ['A']}]);
+    expect(p['person'], [
+      {'title': '叫一声就到', 'text': '你一开口，他就来了。戴着 N95。', 'cards': ['A'], 'said': [{'text': '靠得住', 'date': '2026-11-21', 'mine': true}]},
+      {'title': '自家人', 'text': '他是你表哥。', 'cards': <String>[], 'said': [{'text': '他是我表哥', 'date': '2026-11-20', 'mine': false}]},
+    ]);
+    expect(p['faces'], [{'who': '老王', 'id': 'pb', 'text': '他话多起来。', 'cards': ['B']}]);
+    expect(p['us'], {'path': [{'text': '一起搬家', 'cards': ['A']}], 'text': '他总在。', 'cards': ['B']});
+    expect((p['eyes'] as Map).keys, ['yours']);
+    expect(p.containsKey('sorted') || p.containsKey('thinking'), isFalse);
+    expect(r.dropped, hasLength(2));
+    expect(checkPortrait(portrait(first: '').raw, x).structural.single, contains('first.text'));
+    expect(checkPortrait('x', x).structural, isNotEmpty);
+  });
 
-    test('编号换成卡片 id；不合格的丢掉；把握度按张数与跨度本地算；情绪稳定最多"中"', () {
-      final r = checkPortrait(portrait(findings: [
-        f(['c01']),
-        f(['c01', 'c02', 'c09']),
-        f(['c01', 'c02', 'c03']),
-        f(['c01', 'c02', 'c03', 'c04'], dimension: 'emotional_stability', layer: 'L3_trait'),
-        f(['c09']),
-        f(['c01'], dimension: 'zodiac'),
-      ], tags: [
-        {'text': '老同学', 'layer': 'L1_fact', 'cards': ['c01']},
-        {'text': '老同学', 'layer': 'L2_relation', 'cards': ['c02']},
-        {'text': '没有依据', 'layer': 'L1_fact', 'cards': []},
-      ]).raw, x);
-      expect(r.structural, isEmpty);
-      final p = r.portrait!;
-      expect([for (final f in p['findings'] as List) '${(f as Map)['cards']}:${f['confidence']}'],
-          ['[A]:low', '[A, B]:medium', '[A, B, C]:high', '[A, B, C, D]:medium']);
-      expect([for (final t in p['tags'] as List) (t as Map)['text']], ['老同学']);
-      expect(r.dropped, hasLength(3));
-      expect(p['gaps'], ['不清楚工作']);
-    });
-
-    test('缺字段或没有一条合法分析：要返修', () {
-      expect(checkPortrait({'summary': 'x'}, x).structural, isNotEmpty);
-      expect(checkPortrait(portrait(findings: [f(['c09'])]).raw, x).structural.single, contains('合法的依据编号'));
-    });
+  test('什么时候更新：旧写法、你说了新的、依据的卡片没了、多（或改过）3 张卡、满 14 天有新卡；只是关系网变了不重写；一张卡都没了就不留', () async {
+    final first = [for (var i = 0; i < 2; i++) await card('小张来了 $i。', {'pa': p, 'pb': p})];
+    final x = (await input('pa'))!;
+    Row stored({String version = personPortraitPromptVersion, String? own, List<String>? cards, String hash = 'h'}) => {
+          'prompt_version': version, 'source_hash': hash, 'generated_utc_ms': s.now, 'card_ids_json': '[]',
+          'portrait_json': jsonEncode({'own': own ?? x.own, 'seen': {for (final c in cards ?? first) c: 1}}),
+        };
+    Future<bool> due(Row? r, {int days = 0}) async => portraitDue(r, (await input('pa'))!, s.now + days * 86400000);
+    expect([await due(null), await due(stored(version: 'person_portrait_v2')), await due(stored(own: '别的')), await due(stored(cards: ['没了', ...first]))], everyElement(isTrue));
+    expect([await due(stored(hash: x.hash), days: 99), await due(stored(), days: 99)], everyElement(isFalse)); // 没有新卡片
+    await peopleCommands(s).setPairLabel('pa', 'pb', '饭友');
+    await card('小张又来了。', {'pa': p});
+    expect([await due(stored()), await due(stored(), days: 13), await due(stored(), days: 14)], [false, false, true]);
+    await card('小张还来。', {'pa': p});
+    await cards.editCard(first.first, '小张来了，改过。', expectedRevision: 1);
+    await markObserved(s, first.first, revision: 2);
+    await s.x('UPDATE card_people SET card_revision=2 WHERE card_id=?', [first.first]);
+    expect(await due(stored()), isTrue);
+    fake.always = portrait();
+    await requestPortrait(s, 'pa', tzName: tz);
+    await drainNotes();
+    expect(await runner.runNext(), JobRunResult.done);
+    await s.x('UPDATE cards SET deleted_utc_ms=1, purge_after_utc_ms=2');
+    await enqueuePortraits(s, tzName: tz, force: false);
+    expect(await s.q('SELECT 1 FROM person_portraits'), isEmpty);
   });
 
   test('"现在分析"：先等关系抽取做完；写入画像（编号换成 id）；内容没变也重做；自动任务指纹没变不调模型', () async {
@@ -181,18 +211,19 @@ void main() {
     await drainNotes();
     fake.replies.add(portrait());
     expect(await runner.runNext(), JobRunResult.done);
-    expect(fake.calls.single.single['content'], startsWith('分析对象：小张'));
+    expect(fake.calls.single.single['content'], startsWith('画像对象：小张'));
     final row = (await s.q('SELECT * FROM person_portraits WHERE person_id=?', ['pa'])).single;
     expect(row['model'], 'fable');
     expect(jsonDecode(row['card_ids_json'] as String), [c1]);
     final saved = jsonDecode(row['portrait_json'] as String) as Map;
-    expect(saved['findings'], [{'layer': 'L1_fact', 'dimension': 'role', 'framework': 'role', 'statement': '大学同学', 'cards': [c1], 'confidence': 'low'}]);
-    expect(saved['summary'], '小张是你的老同学。');
+    expect([saved['v'], (saved['person'] as List).single], [3, {'title': '叫一声就到', 'text': '你一开口，他就来了。', 'cards': [c1]}]);
 
     expect(await requestPortrait(s, 'pa', tzName: tz), isTrue);
     fake.replies.add(portrait());
     expect(await runner.runNext(), JobRunResult.done);
     expect(fake.calls, hasLength(2));
+    // 重写时带上一版，卡片换回这次的编号
+    expect(fake.calls.last.single['content'], allOf(contains('这次新增的卡片：没有'), contains('"title":"叫一声就到","text":"你一开口，他就来了。","from":["c01"]')));
 
     await s.tx(() => personPortraitQueue(s).enqueue('pa', idempotencyKey: '$personPortraitKind:pa', stage: portraitAuto));
     expect(await runner.runNext(), JobRunResult.done);
@@ -212,10 +243,10 @@ void main() {
     await card('小张来了。', {'pa': p});
     await requestPortrait(s, 'pa', tzName: tz);
     await drainNotes();
-    fake.replies.addAll([(error: null, raw: {'summary': 'x'}), (error: null, raw: {'summary': 'x'})]);
+    fake.replies.addAll([(error: null, raw: {'words': []}), (error: null, raw: {'words': []})]);
     expect(await runner.runNext(), JobRunResult.retry);
     expect(fake.calls, hasLength(2));
-    expect(fake.calls.last.last['content'], contains('缺少 tags'));
+    expect(fake.calls.last.last['content'], contains('first.text 不能为空'));
   });
 
   group('每晚 23 点的批次', () {
@@ -227,7 +258,7 @@ void main() {
       expect(portraitBatchDue(sh(27, 22), sh(28, 9), tz), isTrue); // 昨晚 23 点没开着，今早打开补做
     });
 
-    test('只排有卡片、内容变了的人；同一晚不重复；第二天加了卡只重做那个人', () async {
+    test('只排有卡片、该更新的人；同一晚不重复；第二天多了三张卡只重做那个人', () async {
       await card('和小张、老王吃饭。', {'pa': p, 'pb': m});
       fake.always = portrait();
       expect(await runPortraitBatchIfDue(s, tzName: tz), 2); // 妈妈没有卡片
@@ -237,13 +268,15 @@ void main() {
       expect(await runPortraitBatchIfDue(s, tzName: tz), isNull);
       clock.advance(const Duration(hours: 14, minutes: 30)); // 当晚 23:30
       expect(await runPortraitBatchIfDue(s, tzName: tz), 0);
-      await card('小张请我喝咖啡。', {'pa': p});
+      for (final x in ['早上', '中午', '晚上']) {
+        await card('小张$x请我喝咖啡。', {'pa': p});
+      }
       clock.advance(const Duration(days: 1));
       expect(await runPortraitBatchIfDue(s, tzName: tz), 1);
       await drainNotes();
       while (await runner.runNext() != null) {}
       expect(fake.calls, hasLength(3));
-      expect(fake.calls.last.single['content'], contains('小张请我喝咖啡'));
+      expect(fake.calls.last.single['content'], contains('小张晚上请我喝咖啡'));
     });
 
     test('"全部分析"：所有有卡片的人都重做', () async {

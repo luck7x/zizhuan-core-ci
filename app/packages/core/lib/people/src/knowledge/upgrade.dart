@@ -2,13 +2,14 @@
 // 所有有字的日子重读一遍（提示词版本进了指纹，标改动即可，排任务仍等那一天认完人）。做过就记下，不再重复。
 import '../../../infra/src/db/settings_kv.dart';
 import '../../../infra/src/db/store.dart';
-import '../network/notes_jobs.dart' show catchUpNoteDays;
+import '../network/notes_jobs.dart' show catchUpNoteDays, noteDaysLeft;
+import '../portrait/portrait_jobs.dart' show enqueuePortraits, enqueueSelfPortrait;
 import '../projection/card_people_source.dart' show requestAllPeople, requestLegacyPeople;
 import '../proof/respell.dart' show nameProofSinceSetting;
 import '../pipeline/person_info_runner.dart' show resetPersonInfoSeenWithoutDefaults;
 import '../pronouns/pronoun_jobs.dart' show catchUpPronounDays;
 
-const knowledgeLayerSetting = 'knowledge_layer', personViewsSetting = 'person_views', betweenPeopleSetting = 'between_people';
+const knowledgeLayerSetting = 'knowledge_layer', personViewsSetting = 'person_views', betweenPeopleSetting = 'between_people', newPortraitSetting = 'new_portrait';
 
 Future<void> upgradeKnowledgeLayer(Store s) => s.tx(() async {
       if (await readSetting(s, knowledgeLayerSetting) == '1') return;
@@ -39,3 +40,14 @@ Future<void> upgradeBetweenPeople(Store s) => s.tx(() async {
       await catchUpNoteDays(s);
       await writeSetting(s, betweenPeopleSetting, '1');
     });
+
+/// 0.9.0 画像新写法和"我"（docs/autobiography-plan.md §7.3）：有字的日子读完以后（条目齐了）排自画像，再把旧写法的人物画像全部排上重写。
+/// 还有日子没读完时先不做，下次再看。返回做了没有。
+Future<bool> upgradeNewPortrait(Store s, {required String tzName}) async {
+  if (await readSetting(s, newPortraitSetting) == '1') return true;
+  if (await noteDaysLeft(s) > 0) return false;
+  await enqueueSelfPortrait(s, tzName: tzName, force: false);
+  await enqueuePortraits(s, tzName: tzName, force: false);
+  await writeSetting(s, newPortraitSetting, '1');
+  return true;
+}
