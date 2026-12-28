@@ -32,10 +32,11 @@ Map<String, Object?> trait(String title, String text, List<String> ids, {String 
 Map<String, Object?> chapter(String title, String from, String to, {String text = '那阵子的事。', List<String> people = const [], List<String> ids = const ['m1']}) =>
     {'title': title, 'from': from, 'to': to, 'text': text, 'people': people, 'ids': ids};
 
-ModelReply self({List<Map<String, Object?>>? traits, List<Map<String, Object?>> chapters = const [], List<Map<String, Object?>> voices = const [], String now = '你在等开张。'}) => (
+ModelReply self({List<Map<String, Object?>>? traits, List<Map<String, Object?>> heavy = const [], List<Map<String, Object?>> chapters = const [], List<Map<String, Object?>> voices = const [], String now = '你在等开张。'}) => (
       error: null,
       raw: {
         'now': {'text': now, 'ids': ['m1']},
+        'heavy': heavy,
         'traits': traits ?? [trait('话在回来路上才想好', '开会时你没争，回来才想好怎么说（m1、m4）。', ['m1', 'm4'])],
         'with': [
           {'person': '程野', 'text': '在他面前你敢说想。', 'ids': ['m2']},
@@ -55,8 +56,10 @@ void main() {
   late FakeClock clock;
   late FakeTaskModel fake;
   late PersonPortraitRunner runner;
+  var heavyDay = ''; // 这一天那条分量是 5
 
   setUp(() async {
+    heavyDay = '';
     db = assembledDb(NativeDatabase.memory());
     clock = FakeClock(DateTime.utc(2026, 11, 28, 1).millisecondsSinceEpoch); // 上海 11-28（周六）09:00
     s = assembledStore(db, clock, newId: sequentialIds('r'));
@@ -66,12 +69,12 @@ void main() {
   });
   tearDown(() => db.close());
 
-  /// 每天一张卡、一条关于"我"的（从 [from] 起 [n] 天）。返回卡片 id。
+  /// 每天一张卡、账上一条和"我"有关的（从 [from] 起 [n] 天；第三天那条是师父说的）。返回卡片 id。
   Future<List<String>> days(String from, int n) async {
     final out = <String>[];
     for (var i = 0; i < n; i++) {
       final d = dayAfter(from, i), c = await cardCommands(s).writeCard('$d 的原话，师父说你看稿子最细。', autoAnalyze: false, inputUtcMs: DateTime.parse('${d}T04:00:00Z').millisecondsSinceEpoch);
-      await s.x("INSERT INTO notes (id,logical_date,card_id,about,kind,text,quote,with_json,created_utc_ms) VALUES (?,?,?,'me','feeling',?,?,'[\"pa\"]',1)", ['n$d', d, c, '$d 你有点累', '$d 的原话，师父说你看稿子最细']);
+      await s.x("INSERT INTO notes (id,logical_date,card_id,about,kind,text,quote,with_json,weight,detail_json,created_utc_ms) VALUES (?,?,?,'event',?,?,?,'[\"pa\"]',?,?,1)", ['n$d', d, c, i == 2 ? 'said' : 'happen', '$d 你有点累', '$d 的原话，师父说你看稿子最细', d == heavyDay ? 5 : 2, jsonEncode({'who': i == 2 ? ['师父'] : ['me'], 'to': i == 2 ? ['me'] : ['pa'], if (d == heavyDay) 'guess': '师父是客气'})]);
       out.add(c);
     }
     await s.x('DELETE FROM relation_days');
@@ -93,8 +96,8 @@ void main() {
     await days('2026-11-03', 10);
     await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('f1','pa','关系','高中同学',0,1)");
     final x = (await readSelfInput(s, tzName: tz))!;
-    expect(x.message, startsWith('认识的人：\n- 程野：高中同学\n\n大事：没有\n\n逐日记下的条目（记了 12 天、12 条，2026-11-01 到 2026-11-12）：\n'
-        '[m1] 2026-11-01（感受）2026-11-01 你有点累｜原话：「2026-11-01 的原话，师父说你看稿子最细」｜涉及：程野\n'));
+    expect(x.message, startsWith('认识的人：\n- 程野：高中同学\n\n大事：没有\n\n账（12 天、12 件，2026-11-01 到 2026-11-12）：\n'
+        '[m1] 2026-11-01 分量2 亲历｜你 → 程野｜2026-11-01 你有点累｜原话：「2026-11-01 的原话，师父说你看稿子最细」\n'));
     expect([x.enough, x.start, x.last], [true, '2026-11-01', '2026-11-12']);
     await PersonChatCommands(s).appendTurn('me', user: '最先知道的是许念', ai: '好', model: 'm', notes: ['最先知道你要走的是许念']);
     await revokePortraitItem(s, 'me', '你很懒');
@@ -103,7 +106,7 @@ void main() {
     expect([y.hash == x.hash, y.own == x.own], [false, false]);
   });
 
-  test('核对：trait 要两处不同日子；别人的话要一字不差；人要认识；划掉的不要；正文清编号；没有合格的要返修', () async {
+  test('核对：trait 要两处不同日子；别人的话要真是别人说的、一字不差；人要认识；划掉的不要；正文清编号；没有合格的要返修', () async {
     await days('2026-11-01', 12);
     final x = (await readSelfInput(s, tzName: tz))!;
     final r = checkSelf(self(traits: [
@@ -113,6 +116,8 @@ void main() {
     ], voices: [
       {'who': '师父', 'quote': '师父说你看稿子最细', 'id': 'm3'},
       {'who': '师父', 'quote': '你最棒', 'id': 'm3'},
+      {'who': '师父', 'quote': '看稿子最细', 'id': 'm3'}, // 没说到你
+      {'who': '自己', 'quote': '师父说你看稿子最细', 'id': 'm4'}, // 是你自己说的，不算别人说你
     ], chapters: [
       chapter('后来', '2026-11-08', '2026-11-12', people: ['程野', '路人']),
       chapter('起头', '2026-11-03', '2026-11-05'),
@@ -128,6 +133,20 @@ void main() {
     // 第一段从起点开始，还没到的日子不要
     expect([for (final c in r.draft!.chapters) '${c.from}|${c.title}|${c.people}'], ['2026-11-01|起头|[]', '2026-11-08|后来|[pa]']);
     expect(checkSelf(self(traits: [trait('只有一天', '就一次。', ['m1'])], now: '').raw, x).structural, hasLength(2));
+  });
+
+  test('一直放在心上的事：带上后来连着它的、只是你猜的（账上有猜测才留）；★ 的没写到就说', () async {
+    heavyDay = '2026-11-05';
+    await days('2026-11-01', 12);
+    final x = (await readSelfInput(s, tzName: tz))!;
+    Map<String, Object?> heavy(String title, List<String> ids) => {'title': title, 'text': '那天的事（m5）。', 'touches': '后来你不太说话', 'guess': '他是客气', 'ids': ids};
+    expect(checkSelf(self().raw, x).wants.single, contains('m5（2026-11-05 你有点累）'));
+    final r = checkSelf(self(heavy: [heavy('师父那句话', ['m5']), heavy('别的', ['m6']), heavy('没依据', [])]).raw, x);
+    expect(r.wants, isEmpty);
+    expect([for (final h in r.draft!.portrait['heavy'] as List) [(h as Map)['title'], h['text'], h['touches'], h['guess']]], [['师父那句话', '那天的事。', '后来你不太说话', '他是客气'], ['别的', '那天的事。', '后来你不太说话', null]]);
+    await write(self(heavy: [heavy('师父那句话', ['m5'])]));
+    expect((await readSelfPortrait(s))!.heavy.single.guess, '他是客气');
+    expect((await readSelfInput(s, tzName: tz))!.message, contains('"heavy":[{"title":"师父那句话"'));
   });
 
   test('一路走来写了别的日子的事：程序认得出来，校对时告诉它；认识的人带上性别', () async {
@@ -244,10 +263,10 @@ void main() {
     final talk = FakeTaskModel('chat')..replies.add((error: null, raw: {'reply': '你先告诉了许念。', 'remember': ['最先知道你要走的是许念'], 'fields': [{'label': '关系', 'value': '自己'}]}));
     final r = await askPersonChat(s, 'me', '最先知道的其实是许念', chat: talk, tzName: tz);
     expect([r.reply, r.notes, r.fields], ['你先告诉了许念。', ['最先知道你要走的是许念'], isEmpty]);
-    expect(talk.calls.single.single['content'], allOf(contains('逐日记下的条目'), contains('现在的自画像'), contains('- 话在回来路上才想好：'), contains('我刚说：最先知道的其实是许念')));
+    expect(talk.calls.single.single['content'], allOf(contains('账（12 天、12 件'), contains('现在的自画像'), contains('- 话在回来路上才想好：'), contains('我刚说：最先知道的其实是许念')));
     expect((await readSelfInput(s, tzName: tz))!.message, contains('[u1] 2026-11-28 最先知道你要走的是许念'));
     expect(await portraitCandidates(s), ['pa']);
-    expect(jsonDecode((await s.q('SELECT portrait_json FROM self_portraits')).single['portrait_json'] as String), containsPair('v', 1));
+    expect(jsonDecode((await s.q('SELECT portrait_json FROM self_portraits')).single['portrait_json'] as String), containsPair('v', 2));
   });
 }
 

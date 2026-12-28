@@ -86,8 +86,8 @@ void main() {
     log = [];
     people = FakePeople(log);
     summarizer = FakeSummarizer(log);
-    pronouns = Logged('pronouns', log, {'cards': <Object?>[], 'clues': <Object?>[]});
-    notes = Logged('notes', log, {'between': <Object?>[], 'me': <Object?>[]});
+    pronouns = Logged('pronouns', log, {'who': [{'n': 1, 'ref': '小郝'}], 'talk': <Object?>[], 'profile': <Object?>[]});
+    notes = Logged('notes', log, {'events': [for (final x in ['打球', '请客', '赢了']) {'card': 'c1', 'kind': 'happen', 'who': ['小郝'], 'to': ['我'], 'what': '小郝$x', 'known': '亲历', 'weight': 2, 'quote': '小郝'}]});
     stories = Logged('stories', log, const {});
     portraits = Logged('portrait', log, const {})..error = ProviderErrorKind.unavailable;
     self = Logged('self', log, const {})..error = ProviderErrorKind.unavailable;
@@ -146,7 +146,7 @@ void main() {
     log.clear();
     await requestRedo(s, ['2026-11-27'], {RedoPart.notes}, tzName: tz);
     await work();
-    expect(log, ['notes'], reason: '只重做选的部分；上一批换成这一批');
+    expect(log, ['pronouns', 'notes'], reason: '只重做选的部分（记账带着"他 / 她"）；上一批换成这一批');
     expect((await redoProgress(s))!.active, isFalse);
     await dismissRedo(s);
     expect(await redoProgress(s), isNull);
@@ -176,13 +176,13 @@ void main() {
     notes.error = ProviderErrorKind.unavailable;
     await requestRedo(s, ['2026-11-26', '2026-11-27'], {RedoPart.notes}, tzName: tz);
     await work();
-    expect(log, ['notes', 'notes']);
+    expect(log, ['pronouns', 'pronouns', 'notes', 'notes']);
     var failed = await failedWork(s);
     expect([for (final f in failed) (f.kind, f.error, f.nextUtcMs != null)], [('day_relations', 'unavailable', true), ('day_relations', 'unavailable', true)]);
     await s.x("UPDATE processing_jobs SET attempt=5 WHERE state='retry_wait' AND subject_id='2026-11-26'");
     expect(await retryFailedNow(s, tzName: tz), 2);
     await work();
-    expect(log.length, 4, reason: '两天都马上又试了一次');
+    expect(log.length, 6, reason: '两天都马上又试了一次');
     failed = await failedWork(s);
     expect([for (final f in failed) if (f.nextUtcMs == null) f.subject], ['2026-11-26'], reason: '第六次失败：放弃');
     expect((await redoProgress(s))!.failed.single, (date: '2026-11-26', part: 'notes', error: 'unavailable'));

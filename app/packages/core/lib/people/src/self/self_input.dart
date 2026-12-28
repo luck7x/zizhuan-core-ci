@@ -1,4 +1,4 @@
-// 自画像的材料（docs/autobiography-plan.md §4.3、§7.3 B）：每天读一遍时记下的关于"我"的条目（notes，about = me，用 m1、m2……指代）、
+// 自画像的材料（docs/autobiography-plan.md §4.3、§7.3 B；docs/understand-once-plan.md ②之二）：账本上和"我"有关的事（用 m1、m2……指代，带分量、怎么知道的、感受）、
 // 在"聊聊自己"里说过的（u1……）、认识的人、大事、说不对的、一路走来已经写好的阶段和接着写的起点、上一版。
 // 指纹只含条目、说过的和说不对的；认识的人、大事、阶段、上一版只供参考。条目太多时只给最近的，更早的由写好的阶段和上一版代表。
 import 'dart:convert';
@@ -8,19 +8,17 @@ import '../../../base/src/logical_day.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
 import '../knowledge/archive.dart' show addCircles, readArchive;
-import '../network/person_network.dart' show canonicalPeople;
+import '../network/ledger.dart';
 import 'chapters.dart';
 import 'self_read.dart';
 
-const selfMaxNotes = 600;
+const selfMaxNotes = 400;
 
 /// 第一次写自画像至少要有这么多条、来自这么多天。
 const selfMinNotes = 10, selfMinDays = 3;
 
-const _kinds = {'doing': '处境', 'feeling': '感受', 'care': '在意', 'want': '想要/怕', 'decide': '决定', 'held': '没说出口', 'habit': '习惯', 'selfsay': '自己说自己', 'said': '别人说你', 'toward': '对人'};
-
-/// 一条能当依据的：日记里记下的（[card]、[quote] 是原话），或你亲口说的（[card] 为空）。
-typedef SelfLine = ({String date, String text, String quote, String? card});
+/// 一条能当依据的：账上的（[card]、[quote] 是原话），或你亲口说的（[card] 为空）。[heavy] = 分量够重、必须写到的；[guessed] = 有你猜的成分。
+typedef SelfLine = ({String date, String text, String quote, String? card, bool heavy, bool guessed});
 
 class SelfInput {
   const SelfInput({required this.selfId, required this.hash, required this.own, required this.message, required this.lines, required this.names, required this.days,
@@ -35,32 +33,33 @@ class SelfInput {
   bool get enough => lines.values.where((l) => l.card != null).length >= selfMinNotes && days >= selfMinDays;
 }
 
-/// 现在攒了多少（还没写第一版时给人看）：关于"我"的条目几条、来自几天。
+/// 现在攒了多少（还没写第一版时给人看）：和"我"有关的事几件、来自几天。
 Future<({int notes, int days})> selfProgress(Store s) async {
-  final r = (await s.q("SELECT count(*) AS n, count(DISTINCT c.record_date) AS d FROM notes n JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL "
-      "WHERE n.about = 'me' AND n.revoked_utc_ms IS NULL")).single;
-  return (notes: r['n'] as int, days: r['d'] as int);
+  final mine = [for (final e in await readLedger(s)) if (e.mine) e];
+  return (notes: mine.length, days: {for (final e in mine) e.date}.length);
 }
 
 /// 读材料；一条都没有、或还没有"我"这个人物（排任务时会建）时返回 null。
 Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
-  final rows = await s.q("SELECT n.card_id, n.kind, n.text, n.quote, n.with_json, c.record_date FROM notes n JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL "
-      "WHERE n.about = 'me' AND n.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, n.rowid");
+  final rows = [for (final e in await readLedger(s)) if (e.mine) e], name = await ledgerNames(s);
   final selfId = (await s.q('SELECT id FROM people WHERE is_self = 1')).firstOrNull?['id'] as String?;
   if (rows.isEmpty || selfId == null) return null;
-  final archive = await readArchive(s), canon = await canonicalPeople(s), lines = <String, SelfLine>{}, diary = <String>[];
+  final archive = await readArchive(s), lines = <String, SelfLine>{}, diary = <String>[];
   await addCircles(s, archive);
-  final used = rows.length > selfMaxNotes ? rows.sublist(rows.length - selfMaxNotes) : rows;
-  for (final (i, r) in used.indexed) {
-    final who = [for (final id in (jsonDecode(r['with_json'] as String) as List).cast<String>()) ?archive.byId[canon[id] ?? id]?.name];
-    lines['m${i + 1}'] = (date: r['record_date'] as String, text: r['text'] as String, quote: r['quote'] as String, card: r['card_id'] as String);
-    diary.add('[m${i + 1}] ${r['record_date']}（${_kinds[r['kind']] ?? '别的'}）${r['text']}｜原话：「${r['quote']}」${who.isEmpty ? '' : '｜涉及：${who.join('、')}'}');
+  // 太多时先留重的，再留最近的
+  final kept = rows.length <= selfMaxNotes
+      ? rows
+      : ([...rows]..sort((x, y) => x.heavy != y.heavy ? (x.heavy ? -1 : 1) : y.date.compareTo(x.date))).take(selfMaxNotes).toSet();
+  final used = [for (final e in rows) if (kept.contains(e)) e];
+  for (final (i, e) in used.indexed) {
+    lines['m${i + 1}'] = (date: e.date, text: e.text, quote: e.quote, card: e.cardId, heavy: e.heavy, guessed: e.guessed);
+    diary.add(ledgerLine('m${i + 1}', e, name));
   }
   final said = <String>[];
   for (final (i, r) in (await s.q('SELECT n.text, n.created_utc_ms FROM person_chat_notes n JOIN person_chat_turns t ON t.id = n.turn_id AND t.revoked_utc_ms IS NULL '
       'JOIN person_chats c ON c.id = t.chat_id AND c.revoked_utc_ms IS NULL WHERE n.person_id = ? AND n.revoked_utc_ms IS NULL ORDER BY n.created_utc_ms, n.ordinal, n.id', [selfId])).indexed) {
     final w = utcMsToWall(tzName, r['created_utc_ms'] as int), date = '${w.year}-${'${w.month}'.padLeft(2, '0')}-${'${w.day}'.padLeft(2, '0')}';
-    lines['u${i + 1}'] = (date: date, text: r['text'] as String, quote: r['text'] as String, card: null);
+    lines['u${i + 1}'] = (date: date, text: r['text'] as String, quote: r['text'] as String, card: null, heavy: false, guessed: false);
     said.add('[u${i + 1}] $date ${r['text']}');
   }
   final wrong = [for (final r in await s.q('SELECT text FROM portrait_revocations WHERE person_id = ? ORDER BY created_utc_ms', [selfId])) r['text'] as String];
@@ -69,15 +68,15 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
       '${r['name']}（${r['started_date']} 开始${r['status'] == 'ended' ? '，${r['ended_date'] ?? ''} 结束' : '，进行中'}）',
   ];
   final chapters = await readChapters(s), sealed = [for (final c in chapters) if (c.sealed) c], open = chapters.where((c) => !c.sealed).lastOrNull;
-  final first = rows.first['record_date'] as String, last = rows.last['record_date'] as String;
+  final first = rows.first.date, last = rows.last.date;
   final start = open?.from ?? (sealed.isEmpty ? first : dayAfter(sealed.last.to ?? last));
-  final days = {for (final r in rows) r['record_date'] as String}.length, ownLines = [...said, ...wrong];
+  final days = {for (final e in rows) e.date}.length, ownLines = [...said, ...wrong];
   final message = [
     '认识的人：',
     if (archive.people.isEmpty) '（还没有）',
     for (final p in archive.people) '- ${p.name}${p.gender.isEmpty ? '' : '（${p.gender}）'}：${[if (p.toMe.isNotEmpty) p.toMe.join('、'), if (p.circles.isNotEmpty) '圈子 ${p.circles.join('、')}', if (p.toMe.isEmpty && p.circles.isEmpty) '没写关系'].join('；')}',
     '\n大事：${events.isEmpty ? '没有' : events.join('、')}',
-    '\n逐日记下的条目（记了 $days 天、${rows.length} 条，$first 到 $last${used.length < rows.length ? '；更早的 ${rows.length - used.length} 条没有放进来' : ''}）：',
+    '\n账（$days 天、${rows.length} 件，$first 到 $last${used.length < rows.length ? '；更早的、轻的 ${rows.length - used.length} 件没有放进来' : ''}）：',
     ...diary,
     if (said.isNotEmpty) ...['\n你亲口说过的：', ...said],
     if (wrong.isNotEmpty) ...['\n你说不对的（不要再写，也不要换个说法再写）：', for (final t in wrong) '- $t'],
@@ -89,7 +88,7 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
       lines: lines, names: {for (final p in archive.people) p.name: p.id}, days: days, start: start, last: last, open: open, chapters: chaptersSignature(chapters));
 }
 
-/// 上一版自画像：做派、在意的、躲着的和在不同的人面前（仍然成立的原样保留）；划掉的不带。
+/// 上一版自画像：一直放在心上的、你是怎样的、在不同的人面前（仍然成立的原样保留）；划掉的不带。
 Future<List<String>> _previous(Store s, Map<String, SelfLine> lines, Set<String> wrong) async {
   final self = await readSelfPortrait(s);
   if (self == null) return const [];
@@ -99,6 +98,7 @@ Future<List<String>> _previous(Store s, Map<String, SelfLine> lines, Set<String>
   return [
     '\n上一版自画像：',
     jsonEncode({
+      'heavy': [for (final h in self.heavy) {'title': h.title, 'text': h.text, 'touches': h.touches, 'guess': h.guess, 'ids': ids(h)}],
       'traits': [for (final t in self.traits) {'lens': t.kind, 'title': t.title, 'text': t.text, 'ids': ids(t)}],
       'with': [for (final w in self.withPeople) {'person': w.title, 'text': w.text, 'ids': ids(w)}],
     }),

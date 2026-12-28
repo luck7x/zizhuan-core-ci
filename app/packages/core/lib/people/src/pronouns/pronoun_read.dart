@@ -7,8 +7,9 @@ import '../network/person_network.dart' show canonicalPeople;
 import '../read/current_people.dart';
 
 /// 一个代词的指代：[name] 是现在的名字（新人物确认后换成人物的名字，还没确认就是写法）；[personId] 是现在的人（合并后），还没确认是 null；
-/// [mismatch] = 写的字和这个人填的性别对不上（多半是语音输入写错了）。
-typedef CardPronounNote = ({int at, String written, String name, String? personId, bool mismatch, String note});
+/// [mismatch] = 写的字和这个人填的性别对不上（多半是语音输入写错了）；[unsure] = AI 认不清，可以问用户；
+/// [nobody] = 指的不是认识的人（AI、博主、泛指）。
+typedef CardPronounNote = ({int at, String written, String name, String? personId, bool mismatch, bool unsure, bool nobody, String note});
 
 
 Future<Map<String, List<CardPronounNote>>> readCardPronouns(Store s, Iterable<String> cardIds) async {
@@ -43,8 +44,7 @@ Future<Map<String, List<CardPronounNote>>> readCardPronouns(Store s, Iterable<St
     final raw = r['person_id'] as String?, name = r['name'] as String;
     final id = raw != null ? canon[raw] ?? raw : fresh['${r['record_date']}|$name'];
     if (raw != null && !people.containsKey(id)) continue; // 人删掉了、归档了
-    final shown = id != null && people.containsKey(id) ? people[id]! : name;
-    if (shown.isEmpty) continue;
+    final shown = id != null && people.containsKey(id) ? people[id]! : switch (name) { pronounNobody => '不是认识的人', pronounUnsure => '不确定是谁', _ => name };
     final written = r['written'] as String;
     (out[r['card_id'] as String] ??= []).add((
       at: r['at'] as int,
@@ -52,6 +52,8 @@ Future<Map<String, List<CardPronounNote>>> readCardPronouns(Store s, Iterable<St
       name: shown,
       personId: id != null && people.containsKey(id) ? id : null,
       mismatch: id != null && pronounMismatch(written, gender[id] ?? ''),
+      unsure: raw == null && name == pronounUnsure,
+      nobody: raw == null && name == pronounNobody,
       note: r['note'] as String,
     ));
   }

@@ -1,11 +1,11 @@
 // 由用户说了算的重新整理与重试（docs/control-plan.md §4、§5）。
-// 重新整理：[requestRedo] 记下哪几天的哪些部分 → [pumpRedo] 一步步推进（认人、看图 → 他 / 她、记下、这一天、大事 → 都完了再写自画像和画像），
+// 重新整理：[requestRedo] 记下哪几天的哪些部分 → [pumpRedo] 一步步推进（认人、看图 → 他 / 她 → 记账、这一天、大事 → 都完了再写自画像和画像），
 // 每个部分交给它自己原来的队列去做，这里只管"内容没变也重做"和次序。[redoProgress] 给界面看，[stopRedo] 停下没做的。
 // 不等了：[retryFailedNow] 把退避中、放弃了的全部马上再来一次。
 import 'dart:convert';
 
 import '../cards/src/jobs/image_caption_runner.dart' show captionImagesKind, keepOldCaptions, recaptionDay, recaptionDone;
-import '../day/src/ai/day_summary_v2_assets.dart' show daySummaryV2PromptVersion;
+import '../day/src/ai/day_summary_v3_assets.dart' show daySummaryV3PromptVersion;
 import '../day/src/day_summary_jobs.dart' show dayPeopleWaitError, forceDaySummary;
 import '../infra/src/db/settings_kv.dart';
 import '../infra/src/db/store.dart';
@@ -26,7 +26,7 @@ import '../time/src/ai/day_events_assets.dart' show dayEventsPromptVersion;
 import '../time/src/jobs/day_events_jobs.dart' show dayEventsKind;
 import 'assembly.dart' show modelServiceKinds;
 
-/// 能重新整理的部分（用户选的）。认人带着"他 / 她"一起。
+/// 能重新整理的部分（用户选的）。认人、记账都带着"他 / 她"一起。
 enum RedoPart { people, day, notes, events, images, portraits, self }
 
 const _active = "('queued','running','retry_wait','waiting_dependency')";
@@ -45,7 +45,7 @@ Future<List<String>> redoableDays(Store s) async => [
 Future<void> notePromptVersions(Store s) => s.tx(() async {
       final saved = await readSetting(s, 'prompts_since'), had = saved == null ? const {} : jsonDecode(saved) as Map;
       final now = {
-        for (final (part, version) in const [('people', dayPeoplePromptVersion), ('day', daySummaryV2PromptVersion)])
+        for (final (part, version) in const [('people', dayPeoplePromptVersion), ('day', daySummaryV3PromptVersion)])
           part: switch (had[part]) { [final v, final at] when v == version => [v, at], _ => [version, s.now] },
       };
       if (jsonEncode(now) != saved) await writeSetting(s, 'prompts_since', jsonEncode(now));
@@ -72,7 +72,7 @@ Future<int> requestRedo(Store s, Iterable<String> dates, Set<RedoPart> parts, {r
     if ((await s.q('SELECT 1 FROM redo_days WHERE done_utc_ms IS NULL LIMIT 1')).isEmpty) await s.x('DELETE FROM redo_days');
     final days = (await redoableDays(s)).toSet().intersection(dates.toSet());
     for (final date in days) {
-      for (final part in [for (final p in parts) p.name, if (parts.contains(RedoPart.people)) 'pronouns']) {
+      for (final part in [for (final p in parts) p.name, if (parts.contains(RedoPart.people) || parts.contains(RedoPart.notes)) 'pronouns']) {
         await s.x('INSERT INTO redo_days (part, logical_date, asked_utc_ms) VALUES (?, ?, ?) ON CONFLICT(part, logical_date) DO UPDATE SET '
             'asked_utc_ms=excluded.asked_utc_ms, started_utc_ms=NULL, done_utc_ms=NULL, error=NULL', [part, date, s.now]);
       }
@@ -81,6 +81,14 @@ Future<int> requestRedo(Store s, Iterable<String> dates, Set<RedoPart> parts, {r
   });
   await pumpRedo(s, tzName: tzName);
   return n;
+}
+
+/// 0.12（docs/understand-once-plan.md）：所有日子重新认清"他 / 她"、记一遍账、整理一遍，再把画像和自画像都重写（只做一次；进度和停下都在"重新整理"里）。
+Future<void> upgradeUnderstanding(Store s, {required String tzName}) async {
+  if (await readSetting(s, 'understand_once') != null) return;
+  await writeSetting(s, 'understand_once', '1');
+  final days = await redoableDays(s);
+  if (days.isNotEmpty) await requestRedo(s, days, const {RedoPart.notes, RedoPart.day, RedoPart.self, RedoPart.portraits}, tzName: tzName);
 }
 
 /// 往前推一步：轮到的开始，做完的记上。有新开始的返回 true（各执行者该看一眼）。没有要求重新整理的日子时只有一次查询。
@@ -111,7 +119,11 @@ Future<bool> pumpRedo(Store s, {required String tzName}) async {
         left = true;
         continue; // 名字改对了、图看完了再做别的
       }
-      for (final part in ['pronouns', 'notes', 'day', 'events']) {
+      if (await open('pronouns')) {
+        left = true;
+        continue; // "他 / 她"认清了，记账和整理才不会安错人
+      }
+      for (final part in ['notes', 'day', 'events']) {
         if (await open(part)) left = true;
       }
     }

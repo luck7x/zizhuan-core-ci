@@ -21,6 +21,7 @@ import 'package:zizhuan_core/people/src/commands/person_profiles.dart' show read
 import 'package:zizhuan_core/people/src/knowledge/archive.dart';
 import 'package:zizhuan_core/people/src/network/person_network.dart';
 import 'package:zizhuan_core/people/src/network/circles.dart';
+import 'package:zizhuan_core/people/src/network/ledger.dart';
 import 'package:zizhuan_core/people/src/network/notes_check.dart';
 import 'package:zizhuan_core/people/src/network/notes_input.dart';
 import 'package:zizhuan_core/people/src/network/notes_jobs.dart';
@@ -32,13 +33,13 @@ import 'package:zizhuan_core/people/src/network/story_runner.dart';
 import '../support/fake_task_model.dart';
 import '../support/people_source.dart' show markObserved;
 
-Map<String, Object?> bt(String card, String a, String b, String what, String quote, {String relation = '', String basis = 'event', String tone = 'plain'}) =>
-    {'card': card, 'a': a, 'b': b, 'relation': relation, 'what': what, 'basis': basis, 'tone': tone, 'quote': quote};
+/// 模型记的一件事。
+Map<String, Object?> ev(String card, List<String> who, List<String> to, String what, String quote,
+        {String kind = 'happen', Object? weight = 2, String known = '亲历', String teller = '', String on = '', String think = '', String guess = '', List<Object?> feel = const []}) =>
+    {'card': card, 'kind': kind, 'who': who, 'to': to, 'what': what, 'known': known, 'teller': teller, 'when': '', 'on': on, 'think': think, 'did': '', 'now': '', 'guess': guess,
+      'feel': feel, 'why': '', 'strength': 2, 'weight': weight, 'quote': quote};
 
-Map<String, Object?> my(String card, String text, String quote, {String kind = 'doing', List<String> who = const []}) =>
-    {'card': card, 'kind': kind, 'text': text, 'with': who, 'quote': quote};
-
-ModelReply day({List<Object?> between = const [], List<Object?> me = const []}) => (error: null, raw: {'between': between, 'me': me});
+ModelReply day(List<Object?> events) => (error: null, raw: {'events': events});
 
 ModelReply story(String label, {String how = 'said', String now = '', String tone = 'plain', String story = '他们的事', List<String> ids = const ['b1']}) =>
     (error: null, raw: {'label': label, 'how': how, 'now': now, 'tone': tone, 'story': story, 'ids': ids});
@@ -80,8 +81,8 @@ void main() {
   }
 
   Future<String> date(String c) async => (await s.q('SELECT record_date FROM cards WHERE id=?', [c])).single['record_date'] as String;
-  Future<List<Row>> notes() => s.q('SELECT card_id, about, a_person_id, b_person_id, kind, label, text, how, tone, quote, with_json, revoked_utc_ms FROM notes ORDER BY rowid');
-  Future<Map<String, String>> noteIds() async => {for (final r in await s.q('SELECT id, text FROM notes')) r['text'] as String: r['id'] as String};
+  Future<List<Row>> notes() => s.q('SELECT card_id, about, a_person_id, b_person_id, kind, text, how, quote, with_json, weight, revoked_utc_ms FROM notes ORDER BY rowid');
+  Future<Map<String, String>> noteIds() async => {for (final r in await s.q("SELECT id, text FROM notes WHERE about='pair'")) r['text'] as String: r['id'] as String};
   Future<Map<String, Row>> told() async => {for (final r in await s.q('SELECT * FROM pair_stories')) r['pair_key'] as String: r};
   Future<PersonNetwork> net() => readNetwork(s, today: '2026-11-28');
   Future<void> drain() async {
@@ -102,16 +103,16 @@ void main() {
 
   test('随包的提示词与 schema 和 lab/model-contract 逐字一致（改了来源要重新运行 tools/gen_person_network_assets.py）', () {
     String read(String f) => File('../../../lab/model-contract/$f').readAsStringSync();
-    expect(dayNotesPrompt, read('day_notes_v1.prompt.md'));
-    expect(dayNotesSchema, jsonDecode(read('day_notes_v1.schema.json')));
+    expect(dayNotesPrompt, read('day_notes_v2.prompt.md'));
+    expect(dayNotesSchema, jsonDecode(read('day_notes_v2.schema.json')));
     expect(pairStoryPrompt, read('pair_story_v2.prompt.md'));
     expect(pairStorySchema, jsonDecode(read('pair_story_v2.schema.json')));
-    expect(personPortraitPrompt, read('person_portrait_v3.prompt.md'));
-    expect(personPortraitSchema, jsonDecode(read('person_portrait_v3.schema.json')));
-    expect(selfPortraitPrompt, read('self_portrait_v1.prompt.md'));
-    expect(selfPortraitSchema, jsonDecode(read('self_portrait_v1.schema.json')));
-    expect(portraitProofPrompt, read('portrait_proof_v1.prompt.md'));
-    expect(portraitProofSchema, jsonDecode(read('portrait_proof_v1.schema.json')));
+    expect(personPortraitPrompt, read('person_portrait_v4.prompt.md'));
+    expect(personPortraitSchema, jsonDecode(read('person_portrait_v4.schema.json')));
+    expect(selfPortraitPrompt, read('self_portrait_v2.prompt.md'));
+    expect(selfPortraitSchema, jsonDecode(read('self_portrait_v2.schema.json')));
+    expect(portraitProofPrompt, read('portrait_proof_v2.prompt.md'));
+    expect(portraitProofSchema, jsonDecode(read('portrait_proof_v2.schema.json')));
     expect(selfChatPrompt, read('self_chat_v1.prompt.md'));
     expect(selfChatSchema, jsonDecode(read('self_chat_v1.schema.json')));
   });
@@ -147,34 +148,40 @@ void main() {
     expect([for (final x in (await readArchive(s)).people) x.line.split('｜').first], ['P1 小张', 'P2 老王', 'P3 小李']);
   });
 
-  group('每天读一遍', () {
-    test('输入：人物档案（带圈子）+ 所有有字的卡（没认出人的也进，只有图片的不进）；他们之间、关于"我"的都写进去；内容不变不重读', () async {
+  group('每天读一遍，记一本账', () {
+    test('输入：人物档案（带圈子）、别的日子的大事、所有有字的卡（没认出人的也进，只有图片的不进）；涉及两个别人的事另拆一条给"他们之间"；内容不变不重读', () async {
       await peopleCommands(s).createGroup('球队', personIds: ['pa', 'pb']);
-      final c1 = await card('今天算了一晚上的账。', {});
-      final c2 = await card('和小张、老王一起吃火锅，老王请客。', {'pa': p, 'pb': p}, minute: 2), d = await date(c2);
-      await s.x("UPDATE cards SET content='' WHERE id=?", [await card('图', {}, minute: 5)]);
-      fake.replies.add(day(
-        between: [bt('c2', 'P2', 'P1', '老王（P2）请小张吃火锅', '老王请客', relation: '球友', tone: 'good')],
-        me: [my('c1', '你算了一晚上的账', '算了一晚上的账', kind: 'care'), my('c2', '你和小张、老王吃了火锅', '一起吃火锅', kind: 'toward', who: ['P1', 'P9'])],
-      ));
+      final c0 = await card('去年借给小李两万，一直没还。', {'pd': m}, at: DateTime.utc(2026, 11, 20, 4).millisecondsSinceEpoch);
+      fake.replies.add(day([ev('c1', ['我'], ['P4'], '你去年借给小李两万，小李一直没还', '借给小李两万', weight: 4, on: '2025')]));
       expect(await runner.runNext(), JobRunResult.done);
-      final msg = fake.calls.single.single['content'] as String;
+      final c1 = await card('今天算了一晚上的账。', {});
+      final c2 = await card('和小张、老王一起吃火锅，老王请客，我挺过意不去的。', {'pa': p, 'pb': p}, minute: 2), d = await date(c2);
+      await s.x("UPDATE cards SET content='' WHERE id=?", [await card('图', {}, minute: 5)]);
+      fake.replies.add(day([
+        ev('c2', ['P2'], ['P1', '我'], '老王请 P1 和我吃火锅', '老王请客', weight: 3, think: '我觉得下次该我请', feel: [
+          {'word': '过意不去', 'said': true, 'quote': '我挺过意不去的'}, {'word': '开心', 'said': false, 'quote': '不在原文里'}]),
+        ev('c1', ['我'], [], '我算了一晚上的账', '算了一晚上的账', kind: 'habit', weight: 9),
+      ]));
+      expect(await runner.runNext(), JobRunResult.done);
+      final msg = fake.calls.last.single['content'] as String;
       expect(msg, startsWith('人物档案（用户确认过的人；"和你"等资料是用户自己填的，只作参考）：\nP1 小张｜圈子：球队\nP2 老王｜圈子：球队\nP3 妈妈\nP4 小李\nP5 张同学\n'));
-      expect(msg, endsWith('\n\n日期：$d\n卡片：\n[c1] 09:00\n今天算了一晚上的账。\n'
-          '[c2] 09:02（写了名字的人：P1 小张（在场）、P2 老王（在场））\n和小张、老王一起吃火锅，老王请客。'));
-      const me = {'about': 'me', 'a_person_id': null, 'b_person_id': null, 'label': '', 'how': '', 'tone': 'plain', 'revoked_utc_ms': null};
-      expect(await notes(), [
-        {'card_id': c2, 'about': 'pair', 'a_person_id': 'pb', 'b_person_id': 'pa', 'kind': '', 'label': '球友', 'text': '老王请小张吃火锅', 'how': 'event', 'tone': 'good',
-          'quote': '老王请客', 'with_json': '[]', 'revoked_utc_ms': null},
-        {...me, 'card_id': c1, 'kind': 'care', 'text': '你算了一晚上的账', 'quote': '算了一晚上的账', 'with_json': '[]'},
-        {...me, 'card_id': c2, 'kind': 'toward', 'text': '你和小张、老王吃了火锅', 'quote': '一起吃火锅', 'with_json': '["pa"]'},
+      expect(msg, endsWith('不要抄进这一天）：\n- 2026-11-20 你去年借给小李两万，小李一直没还\n\n日期：$d（周六）\n卡片：\n[c1] 09:00\n今天算了一晚上的账。\n'
+          '[c2] 09:02\n和小张、老王一起吃火锅，老王请客，我挺过意不去的。'));
+      expect((await notes()).skip(1), [
+        {'card_id': c2, 'about': 'event', 'a_person_id': null, 'b_person_id': null, 'kind': 'happen', 'text': '老王请 小张 和你吃火锅', 'how': '', 'quote': '老王请客', 'with_json': '["pb","pa"]', 'weight': 3, 'revoked_utc_ms': null},
+        {'card_id': c1, 'about': 'event', 'a_person_id': null, 'b_person_id': null, 'kind': 'habit', 'text': '你算了一晚上的账', 'how': '', 'quote': '算了一晚上的账', 'with_json': '[]', 'weight': 5, 'revoked_utc_ms': null},
+        {'card_id': c2, 'about': 'pair', 'a_person_id': 'pb', 'b_person_id': 'pa', 'kind': '', 'text': '老王请 小张 和你吃火锅', 'how': 'event', 'quote': '老王请客', 'with_json': '[]', 'weight': 2, 'revoked_utc_ms': null},
       ]);
-      expect((await s.q('SELECT dirty_utc_ms, model, prompt_version FROM relation_days WHERE logical_date=?', [d])).single,
-          {'dirty_utc_ms': null, 'model': 'fake-model', 'prompt_version': 'day_notes_v1'});
+      final e = (await readLedger(s, person: 'pa')).single;
+      expect([e.cardId, e.date, e.who, e.to, e.think, e.feel, e.mine, e.heavy], [c2, d, ['pb'], ['pa', ledgerMe], '你觉得下次该你请', [(word: '过意不去', said: true, quote: '我挺过意不去的')], true, false]);
+      expect(ledgerLine('f01', e, await ledgerNames(s)), '[f01] $d 分量3 亲历｜老王 → 小张、你｜老王请 小张 和你吃火锅｜你怎么想：你觉得下次该你请｜你的感受：过意不去｜原话：「老王请客」');
+      expect([for (final x in await readHeavy(s, '2026-11-20')) x.cardId], [c0]);
+      expect((await s.q('SELECT dirty_utc_ms, model, prompt_version, dropped_json FROM relation_days WHERE logical_date=?', [d])).single,
+          {'dirty_utc_ms': null, 'model': 'fake-model', 'prompt_version': 'day_notes_v2', 'dropped_json': '[]'});
       expect(await runner.runNext(), isNull);
       await markNoteDayDirty(s, d);
       expect(await runner.runNext(), isNull); // 指纹没变：不重读
-      expect(fake.calls, hasLength(1));
+      expect(fake.calls, hasLength(2));
     });
 
     test('那一天还有没认完人的卡：先等；认完再排', () async {
@@ -183,34 +190,36 @@ void main() {
       expect(await runner.runNext(), isNull);
       expect([fake.calls, await noteDaysLeft(s)], [isEmpty, 1]);
       await markObserved(s, w);
-      fake.replies.add(day(between: [bt('c1', 'P1', 'P2', '小张和老王吵了一架', '小张和老王吵架', tone: 'bad')]));
+      fake.replies.add(day([ev('c1', ['P1'], ['P2'], '小张和老王吵了一架', '小张和老王吵架')]));
       expect(await runner.runNext(), JobRunResult.done);
-      expect([(await notes()).single['card_id'], await noteDaysLeft(s)], [c, 0]);
+      expect([(await notes()).first['card_id'], await noteDaysLeft(s)], [c, 0]);
     });
 
     test('重读：内容相同的留原 id，其余整批替换；划掉过的那张卡、那一对换个说法也不写回（合并后的人也算同一对）', () async {
       final c = await card('小张和老王一起打球，妈妈夸小张。', {'pa': p, 'pb': p, 'pc': m});
-      fake.replies.add(day(between: [bt('c1', 'P1', 'P2', '小张和老王打球', '一起打球'), bt('c1', 'P3', 'P1', '妈妈夸小张', '妈妈夸小张')]));
+      fake.replies.add(day([ev('c1', ['P1'], ['P2'], '小张和老王打球', '一起打球'), ev('c1', ['P3'], ['P1'], '妈妈夸小张', '妈妈夸小张')]));
       await runner.runNext();
-      final before = await noteIds();
+      Future<List<Row>> pairs() => s.q("SELECT id, text, revoked_utc_ms IS NOT NULL AS gone FROM notes WHERE about='pair' ORDER BY rowid");
+      final before = (await pairs()).first['id'];
       await strikePair(s, 'pc', 'pa');
       await s.x("UPDATE people SET merged_into='pa' WHERE id='pa2'");
       await cards.editCard(c, '小张和老王一起打球，妈妈夸小张，老王说小张球技好。', expectedRevision: 1);
       await markObserved(s, c, revision: 2);
       await s.x('UPDATE card_people SET card_revision=2 WHERE card_id=?', [c]);
-      fake.replies.add(day(between: [
-        bt('c1', 'P1', 'P2', '小张和老王打球', '一起打球'),
-        bt('c1', 'P1', 'P3', '妈妈很喜欢小张', '妈妈夸小张'),
-        bt('c1', 'P2', 'P1', '老王夸小张球技好', '老王说小张球技好', relation: '球友', basis: 'said'),
+      fake.replies.add(day([
+        ev('c1', ['P1'], ['P2'], '小张和老王打球', '一起打球'),
+        ev('c1', ['P1'], ['P3'], '妈妈很喜欢小张', '妈妈夸小张'),
+        ev('c1', ['P2'], ['P1'], '老王夸小张球技好', '老王说小张球技好', kind: 'said'),
       ]));
       expect(await runner.runNext(), JobRunResult.done);
-      expect([for (final r in await notes()) '${r['text']}:${r['revoked_utc_ms'] != null}'], ['小张和老王打球:false', '妈妈夸小张:true', '老王夸小张球技好:false']);
-      expect((await noteIds())['小张和老王打球'], before['小张和老王打球']);
+      expect([for (final r in await pairs()) '${r['text']}:${r['gone']}'], ['小张和老王打球:0', '妈妈夸小张:1', '老王夸小张球技好:0']);
+      expect((await pairs()).first['id'], before);
+      expect([for (final e in await readLedger(s)) e.text], ['小张和老王打球', '妈妈很喜欢小张', '老王夸小张球技好'], reason: '划掉的是关系，那件事还在账上');
     });
 
     test('那一天不再有有字的卡：删掉记下的，记成空；漏标的日子全面核对时补上', () async {
       final c = await card('一个人打球。', {}), d = await date(c);
-      fake.replies.add(day(me: [my('c1', '你一个人打了球', '一个人打球')]));
+      fake.replies.add(day([ev('c1', ['我'], [], '你一个人打了球', '一个人打球')]));
       await runner.runNext();
       await cards.deleteCard(c);
       expect(await runner.runNext(), isNull);
@@ -227,41 +236,57 @@ void main() {
       fake.replies.addAll([(error: null, raw: {'evidence': []}), (error: null, raw: [])]);
       expect(await runner.runNext(), JobRunResult.retry);
       expect(fake.calls, hasLength(2));
-      expect(fake.calls.last.last['content'], contains('顶层应是 {"between"'));
+      expect(fake.calls.last.last['content'], contains('顶层应是 {"events"'));
       expect((await s.q("SELECT state FROM processing_jobs WHERE id='old'")).single['state'], 'cancelled');
     });
 
-    test('校验：编号写成"P1 小张"也认；card 漏了或写错时用原文唯一对上；两端不是档案里的人、有"我"、当天没有着落、两端相同、原文对不上、枚举不对的丢掉；"我"的最多 6 条', () async {
-      final c1 = await card('小张和老王一起打球，妈妈打电话来。', {'pa': p, 'pb': p});
-      final c2 = await card('晚上和小李吃饭。', {'pd': p}, minute: 5);
+    test('说得很重的话附近一条都没记：再问一次；第二次反而更差就用第一次的；丢掉的和原因留着能查', () async {
+      const heavy = '中午吃了面。后来又想起工作室那件事，我气得一宿没睡，越想越气，他一直瞒着我。';
+      await card('${'今天天气不错，出门走了走。' * 20}$heavy', {});
+      fake.replies.addAll([
+        day([ev('c1', ['我'], [], '你出门走了走', '今天天气不错，出门走了走'), ev('c1', ['我'], [], '你一直在走', '今天天气不错'), ev('c1', [], [], '', '')]),
+        day([]),
+      ]);
+      expect(await runner.runNext(), JobRunResult.done);
+      expect(fake.calls.last.last['content'], allOf(contains('附近的事一条都没记'), contains('气得一宿没睡'), contains('第 3 条的 what 是空的')));
+      expect([for (final e in await readLedger(s)) e.text], ['你出门走了走', '你一直在走']);
+      expect((await s.q('SELECT dropped_json FROM relation_days')).single['dropped_json'], allOf(contains('没写是什么事'), contains('附近的事一条都没记')));
+    });
+
+    test('校验：编号写成"P1 小张"也认，称呼照写；这一天没说到的人不算；原话抄错换成最像的一句，卡片写错用原文找；只涉及一个人时"他 / 她"按性别写对；刷到的、固定关系封顶', () async {
+      await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('f1','pc','性别','女',0,1)");
+      final c1 = await card('小张和老王一起打球，妈妈打电话来，说他腰疼又犯了。保安不让停车。', {'pa': p, 'pb': p});
+      await card('晚上和小李吃饭，刷到一个讲存钱的。', {'pd': p}, minute: 5);
       final input = (await readNotesInput(s, await date(c1)))!, archive = await readArchive(s, include: input.people);
-      final r = checkNotes({
-        'between': [
-          bt('c1', 'P1 小张', 'P2（老王）', '小张和老王（c1）打球', '一起 打球', relation: '这是一个特别特别长的关系词啊'),
-          bt('c1', 'P2', 'P1', '小张和老王打球', '一起打球'), // 同卡同一对、同一句：重复
-          bt('c9', 'P3', 'P1', '妈妈给小张打电话', '妈妈打电话来'), // 卡片编号写错，原文唯一对上；妈妈是原文里的名字
-          bt('c1', 'P1', 'P9', '不认识的人', '一起打球'),
-          bt('c1', 'ME', 'P1', '和我', '一起打球'),
-          bt('c1', 'P1', 'P1', '自己', '一起打球'),
-          bt('c1', 'P1', 'P2', '去爬山了', '去爬山'),
-          bt('c1', 'P1', 'P2', '猜的', '一起打球', basis: 'guess'),
-          bt('c1', 'P5', 'P1', '张同学今天没出现', '一起打球'),
-          bt('c2', 'P3', 'P1', '两端都在别的卡里', '和小李吃饭'),
-          bt('c2', 'P4', 'P1', '小李说了小张的事', '和小李吃饭'), // 小张在当天另一张卡里
-          'x',
-        ],
-        'me': [
-          my('c2', '你和小李吃了饭', '和小李吃饭', who: ['P4 小李', 'ME']),
-          my('c2', '没有这种类别', '和小李吃饭', kind: 'mood'),
-          for (var i = 0; i < 9; i++) my('c2', '第 $i 条', '和小李吃饭'),
-        ],
-      }, input, archive);
+      final r = checkNotes({'events': [
+        ev('c1', ['P1 小张', 'P5'], ['P2（老王）'], '小张和老王打球', '一起 打球', weight: null),
+        ev('c1', ['P3'], ['我'], '妈妈说他腰疼又犯了，让我“我儿子早点回来”', '妈妈说她腰疼犯了', teller: '妈妈', on: '2026-12-30', known: '听说'), // 原话抄错；日期在以后
+        ev('c1', ['保安'], ['我'], '保安不让你停车', '保安不让停车', on: '2026-11'),
+        ev('c1', ['P2', 'P9'], ['P1'], '老王是小张的教练', '一起打球', kind: 'relation', weight: 5),
+        ev('c1', ['P1'], ['我'], '小张是你同学', '一起打球', kind: 'relation'), // 固定关系只记两个别人之间的
+        ev('c9', ['我'], ['P4'], '你和小李吃了饭', '晚上和小李吃饭'), // 卡片编号写错，原文唯一对上
+        ev('c2', ['我'], [], '刷到讲存钱的', '刷到一个讲存钱的', known: '刷到', weight: 5),
+        ev('c1', [], [], '你梦到老王走了', '一起打球', known: '做梦', weight: 5),
+        ev('c2', ['我'], [], '完全对不上的内容', '不在原文里'),
+        'x',
+      ]}, input, archive);
       expect(r.structural, isEmpty);
-      expect([for (final l in r.notes.where((l) => l.about == 'pair')) '${l.cardId == c1 ? 'c1' : '?'}|${l.a}-${l.b}|${l.label}|${l.text}'],
-          ['c1|pa-pb||小张和老王打球', 'c1|pc-pa||妈妈给小张打电话', '?|pd-pa||小李说了小张的事']);
-      final me = [for (final l in r.notes.where((l) => l.about == 'me')) l];
-      expect([me.length, me.first.cardId, me.first.people], [maxMeNotes, c2, ['pd']]);
-      expect(checkNotes({'between': []}, input, archive).structural, isNotEmpty);
+      expect(r.gaps, ['「小张和老王打球」没有写 weight']);
+      final events = [for (final n in r.notes) if (n.about == 'event') n];
+      expect([for (final n in events) '${n.cardId == c1 ? 'c1' : 'c2'}|${(n.detail['who'] as List).join(',')}→${(n.detail['to'] as List).join(',')}|${n.weight}|${n.text}'], [
+        'c1|pa→pb|2|小张和老王打球', // 张同学（P5）今天没出现
+        'c1|pc→me|2|妈妈说她腰疼又犯了，让你“我儿子早点回来”',
+        'c1|保安→me|2|保安不让你停车',
+        'c1|pb→pa|2|老王是小张的教练',
+        'c2|me→pd|2|你和小李吃了饭',
+        'c2|me→|2|刷到讲存钱的',
+        'c1|me→|3|你梦到老王走了',
+      ]);
+      expect(events.last.people, ['pb'], reason: '正文里写到名字就算和 TA 有关');
+      expect([events[1].quote, events[1].detail['teller'], events[1].detail['on'], events[2].detail['on']], ['小张和老王一起打球，妈妈打电话来，说他腰疼又犯了。', '妈妈', null, '2026-11']);
+      expect([for (final n in r.notes) if (n.about == 'pair') '${n.a}-${n.b}|${n.how}'], ['pa-pb|event', 'pb-pa|said']);
+      expect(r.dropped, hasLength(4));
+      expect(checkNotes({'events': []}, input, archive).structural, isEmpty, reason: '写得少，没什么可记');
     });
   });
 
@@ -272,7 +297,7 @@ void main() {
       await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('f1','pa','关系','大学同学',0,1), ('f2','pa','性别','男',1,1)");
       await card('老王请小张吃火锅。', {'pa': p, 'pb': p}, minute: 1);
       await card('老王介绍小李给我认识。', {'pb': p, 'pd': m}, minute: 2);
-      fake.replies.add(day(between: [bt('c1', 'P2', 'P1', '老王请小张吃火锅', '老王请小张吃火锅', tone: 'good'), bt('c2', 'P2', 'P4', '老王介绍小李给你认识', '老王介绍小李', relation: '熟人')]));
+      fake.replies.add(day([ev('c1', ['P2'], ['P1'], '老王请小张吃火锅', '老王请小张吃火锅'), ev('c2', ['P2'], ['P4', '我'], '老王介绍小李给你认识', '老王介绍小李')]));
       expect(await runner.runNext(), JobRunResult.done);
     }
 
@@ -284,7 +309,7 @@ void main() {
       expect([for (final c in storyFake.calls) c.single['content']], [
         '两个人：\n- 小张｜和"我"：大学同学｜男｜圈子：球队\n- 老王｜圈子：球队\n已经知道的：\n- 两人同在圈子「球队」，那里的人互相是：球友\n条目：\n'
             '[b1] 2026-11-28 老王请小张吃火锅｜原文：「老王请小张吃火锅。」',
-        '两个人：\n- 老王｜圈子：球队\n- 小李\n已经知道的：无\n条目：\n[b1] 2026-11-28 老王介绍小李给你认识（关系：熟人）｜原文：「老王介绍小李给我认识。」',
+        '两个人：\n- 老王｜圈子：球队\n- 小李\n已经知道的：无\n条目：\n[b1] 2026-11-28 老王介绍小李给你认识｜原文：「老王介绍小李给我认识。」',
       ]);
       final t = await told();
       expect([for (final c in const ['label', 'how', 'now', 'tone', 'story', 'note_ids_json', 'model', 'prompt_version']) t['pa|pb']![c]],
@@ -308,20 +333,13 @@ void main() {
       expect((await readStoryInputs(s))['pa|pb']!.items, ['[b1] 2026-11-28 事｜原文：「小张在下面扶梯子，扶了二十分钟。大家都看出来了，就他俩不知道。」', '[b2] 2026-11-28 事｜原文：「小张和老王吵架」']);
     });
 
-    test('"他俩"先认清指谁：两端不在里面、原话里也没点名的丢掉；认清了的两个人都只写在前一张卡里也算有着落', () async {
-      final c1 = await card('小张说老王欠他钱。', {'pa': p, 'pb': m});
-      await card('晚上他俩吵起来了，小李把两个人都赶出去了。', {'pd': p}, minute: 5);
-      final input = (await readNotesInput(s, await date(c1)))!, archive = await readArchive(s, include: input.people);
-      expect(input.userMessage(archive), contains('[c2] 09:05（写了名字的人：P4 小李（在场）；前一张卡说到：P1 小张、P2 老王）\n'));
-      List<Map<String, Object?>> notes() => [bt('c2', 'P1', 'P2', '小张和老王吵架', '他俩吵起来了'), bt('c2', 'P4', 'P2', '小李和老王吵架', '晚上他俩吵起来了'), bt('c2', 'P4', 'P1', '小李把小张赶出去', '小李把两个人都赶出去了')];
-      final who = [{'card': 'c2', 'words': '他俩', 'why': '前一张在说', 'people': ['P1', 'P2']}, {'card': 'c2', 'words': '两个人', 'why': '同上', 'people': ['P1', 'P2']}];
-      List<String> kept(Object? w) => [for (final n in checkNotes({'who': w, 'between': notes(), 'me': []}, input, archive).notes) n.text];
-      expect(kept(who), ['小张和老王吵架', '小李把小张赶出去']);
-      // 认清的结果存下来，写来龙去脉时标在原文里
-      fake.replies.add((error: null, raw: {'who': who, 'between': notes().sublist(2), 'me': []}));
-      expect(await runner.runNext(), JobRunResult.done);
-      expect((await readStoryInputs(s))['pa|pd']!.items.single, endsWith('｜原文：「晚上他俩〔小张、老王〕吵起来了，小李把两个人〔小张、老王〕都赶出去了。」'));
-      expect(kept([]), ['小李和老王吵架', '小李把小张赶出去'], reason: '没说清"他俩"是谁：两个人都不在这张卡里的没有着落');
+    test('原文带上"他们""他"的指代标注，带着标注也对得上原话在哪', () async {
+      final c = await card('小张说老王欠他钱。晚上他俩吵起来了，小李把他们都赶出去了。', {'pa': p, 'pb': m, 'pd': p});
+      for (final (i, (at, name)) in const [(6, '小张'), (11, '小张、老王'), (21, '小张、老王')].indexed) {
+        await s.x("INSERT INTO card_pronouns (card_id, ordinal, card_revision, at, written, person_id, name) VALUES (?,?,1,?,'他',?,?)", [c, i, at, i == 0 ? 'pa' : null, i == 0 ? '' : name]);
+      }
+      await s.x("INSERT INTO notes (id,logical_date,card_id,about,a_person_id,b_person_id,text,how,quote,created_utc_ms) VALUES ('n1','2026-11-28',?,'pair','pa','pb','小张和老王吵架','event','他俩吵起来了',1)", [c]);
+      expect((await readStoryInputs(s))['pa|pb']!.items.single, endsWith('｜原文：「晚上他俩〔小张、老王〕吵起来了，小李把他们〔小张、老王〕都赶出去了。」'));
     });
 
     test('记录都没了：那一段删掉；还有日子在读时先不排', () async {

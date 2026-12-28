@@ -2,10 +2,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "sorted",
     "thinking",
     "words",
     "first",
+    "heavy",
     "person",
     "faces",
     "us",
@@ -15,159 +15,8 @@
     "changed"
   ],
   "properties": {
-    "sorted": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "did",
-        "said",
-        "yours",
-        "others"
-      ],
-      "properties": {
-        "did": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "what",
-              "from"
-            ],
-            "properties": {
-              "what": {
-                "type": "string"
-              },
-              "from": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "said": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "what",
-              "from"
-            ],
-            "properties": {
-              "what": {
-                "type": "string"
-              },
-              "from": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "yours": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "what",
-              "from"
-            ],
-            "properties": {
-              "what": {
-                "type": "string"
-              },
-              "from": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "others": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "who",
-              "what",
-              "from"
-            ],
-            "properties": {
-              "who": {
-                "type": "string"
-              },
-              "what": {
-                "type": "string"
-              },
-              "from": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "thinking": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "when_then",
-        "triggers",
-        "ordinary",
-        "contrast",
-        "wants",
-        "lens"
-      ],
-      "properties": {
-        "when_then": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "triggers": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "ordinary": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "contrast": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "wants": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "lens": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      }
+      "type": "string"
     },
     "words": {
       "type": "array",
@@ -190,6 +39,36 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "heavy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "text",
+          "guess",
+          "from"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "guess": {
+            "type": "string"
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
@@ -377,7 +256,23 @@
       }
     },
     "his_side": {
-      "type": "string"
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "from"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     },
     "unseen": {
       "type": "array",

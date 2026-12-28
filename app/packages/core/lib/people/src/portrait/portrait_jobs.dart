@@ -54,6 +54,7 @@ bool portraitDue(Row? stored, PortraitInput input, int nowMs) {
   if (stored == null || stored['prompt_version'] != personPortraitPromptVersion) return true;
   if (stored['source_hash'] == input.hash) return false;
   final j = jsonDecode(stored['portrait_json'] as String) as Map, seen = (j['seen'] as Map?) ?? const {};
+  if (input.level == PortraitLevel.card || j['level'] != input.level.name) return true; // 直接列出来的不花钱；够写长一点了就重写
   if (j['own'] != input.own || seen.keys.any((c) => !input.revisions.containsKey(c))) return true;
   final fresh = input.revisions.entries.where((c) => seen[c.key] != c.value).length;
   return fresh >= 3 || fresh > 0 && nowMs - (stored['generated_utc_ms'] as int) >= const Duration(days: 14).inMilliseconds;

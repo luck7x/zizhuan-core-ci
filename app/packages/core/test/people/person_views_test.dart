@@ -29,6 +29,7 @@ import 'package:zizhuan_core/people/src/portrait/portrait_check.dart';
 import 'package:zizhuan_core/people/src/portrait/portrait_input.dart';
 import 'package:zizhuan_core/people/src/proof/card_fixes.dart';
 import 'package:zizhuan_core/people/src/proof/respell.dart' show nameProofSinceSetting;
+import 'package:zizhuan_core/people/src/pronouns/pronoun_answers.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_check.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_input.dart';
 import 'package:zizhuan_core/people/src/pronouns/pronoun_jobs.dart';
@@ -43,43 +44,23 @@ void main() {
   setUpAll(tzdata.initializeTimeZones);
 
   group('他 / 她（纯函数）', () {
-    test('认单数的他 / 她：不算其他、吉他、他们、他人、他俩、口头禅"他妈"，"他妈妈"算', () {
-      const t = '其他人弹吉他，他们说他人很好，他俩走了，他妈的，他妈妈来了，她笑了';
-      expect([for (final at in pronounOffsets(t)) t[at]], ['他', '她']);
-      expect(pronounOffsets(t), [t.indexOf('他妈妈'), t.indexOf('她笑')]);
-    });
-
-    test('模型片段以代词结尾：按顺序对位置；同一段两个代词各对各的；结尾不是代词、对不上的丢掉', () {
-      const t = '林晓说完，他发消息给他，她没回。';
-      final got = locatePronouns(t, [
-        {'quote': '林晓说完，他', 'ref': 'a'},
-        {'quote': '他发消息给他', 'ref': 'b'},
-        {'quote': '没回', 'ref': 'x'},
-        {'quote': '不在原文里他', 'ref': 'x'},
-        {'quote': '，她', 'ref': 'c'},
-      ]);
-      expect({for (final MapEntry(:key, :value) in got.entries) key: value['ref']}, {5: 'a', 10: 'b', 12: 'c'});
-    });
-
-    test('标注、去掉标注、写错判断', () {
-      const t = '他说她会来';
-      final a = annotatePronouns(t, {0: '林晓', 2: '苏雨'});
-      expect(a, '他〔林晓〕说她〔苏雨〕会来');
-      expect(stripPronounNotes(a), t);
-      expect(pronounMismatch('她', '男'), isTrue);
-      expect(pronounMismatch('他', '女'), isTrue);
-      expect(pronounMismatch('他', '男'), isFalse);
-      expect(pronounMismatch('她', ''), isFalse);
+    test('认指人的他 / 她、他们、他俩：不算其他、吉他、"关心他人"、口头禅"他妈"；"他妈妈""他人很好"算；连续编号，标注放在"他们"后面', () {
+      const t = '其他人弹吉他，他们关心他人，他俩走了，他妈的，他妈妈来了，她笑了，他人其实很好';
+      expect([for (final at in pronounOffsets(t)) t.substring(at, at + 2)], ['他们', '他俩', '他妈', '她笑', '他人']);
+      expect(numberPronouns('他说他们会来', 3).text, '他<3>说他们<4>会来');
+      expect(annotatePronouns('他说他们会来', {0: '林晓', 2: '苏雨、周默'}), '他〔林晓〕说他们〔苏雨、周默〕会来');
+      expect(stripPronounNotes('他〔林晓〕说他们〔苏雨、周默〕会来'), '他说他们会来');
+      expect([pronounMismatch('她', '男'), pronounMismatch('他', '女'), pronounMismatch('他', '男'), pronounMismatch('她', '')], [true, true, false, false]);
     });
   });
 
   test('随包的提示词与 schema 和 lab/model-contract 逐字一致（改了来源要重新运行 tools/gen_person_network_assets.py）', () {
     String read(String f) => File('../../../lab/model-contract/$f').readAsStringSync();
     for (final (prompt, schema, name) in [
-      (dayPronounsPrompt, dayPronounsSchema, 'day_pronouns_v1'),
+      (dayPronounsPrompt, dayPronounsSchema, 'day_pronouns_v2'),
       (personChatPrompt, personChatSchema, 'person_chat_v1'),
       (personChatCompactPrompt, personChatCompactSchema, 'person_chat_compact_v1'),
-      (personPortraitPrompt, personPortraitSchema, 'person_portrait_v3'),
+      (personPortraitPrompt, personPortraitSchema, 'person_portrait_v4'),
     ]) {
       expect(prompt, read('$name.prompt.md'), reason: name);
       expect(schema, jsonDecode(read('$name.schema.json')), reason: name);
@@ -123,89 +104,72 @@ void main() {
   Future<String> said(String text, Map<String, String> who, {int minute = 0}) async {
     final c = await cards.writeCard(text, inputUtcMs: DateTime.utc(2026, 11, 28, 1, minute).millisecondsSinceEpoch);
     await publishSource(s, c, extraction(text, [for (final MapEntry(:key, :value) in who.entries) person(value, key, '', value)],
-        [[for (final id in who.values) mention(id, 'participant')]]));
+        [for (final _ in text.split('\n')) [for (final id in who.values) mention(id, 'participant')]]));
     return c;
   }
 
   Future<String> date(String c) async => (await s.q('SELECT record_date FROM cards WHERE id=?', [c])).single['record_date'] as String;
 
+  /// 模型的回答：[who] 按编号从 1 开始写指谁（null = 漏了这一号）。
+  Map<String, Object?> who(List<String?> who, {List<Object?> profile = const []}) =>
+      {'talk': [{'from': 1, 'to': 1, 'about': '说话的是林晓'}], 'who': [for (final (i, r) in who.indexed) if (r != null) {'n': i + 1, 'ref': r}], 'profile': profile};
+
   group('一天的"他 / 她和资料线索"', () {
-    test('输入：有代词或认出了人的卡，档案编号、新人物写法；核对：编号、名字、新人物都能对上，说不准和不是人的不记；资料线索只给还没有这项的人', () async {
-      final c1 = await card('早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1);
-      final c2 = await card('下午表姐小禾来看我，他说橘子是外婆家种的。', {'小禾': null}, minute: 2);
+    test('输入：整天的代词从头到尾连着编号；核对：编号、名字、新人物、称呼、几个人、不是人、说不清、漏了的都分得清；资料线索要有称谓撑着', () async {
+      final c1 = await card('早上和林晓、苏雨去图书馆，林晓在旁边笑，她说他们别吵了。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1);
+      final c2 = await card('下午表姐小禾来看我，他说橘子是外婆家种的。我爸打电话，他催我回家。AI 排的表，他排错了。他来了。', {'小禾': null}, minute: 2);
       await card('今天没见到谁。', {}, minute: 3);
       final input = (await readPronounInput(s, await date(c1)))!;
       expect([for (final c in input.cards) c.id], [c1, c2]);
       final msg = input.userMessage();
-      expect(msg, contains('P1 林晓｜性别：男'));
-      expect(msg, contains('这张卡里认出的人：林晓（P1）、苏雨（P2）'));
-      expect(msg, contains('这张卡里认出的人：小禾（新人物）'));
-      final check = checkDayPronouns({
-        'cards': [
-          {'card': 'c1', 'pronouns': [{'quote': '在旁边笑，她', 'ref': 'P1', 'note': '说话的是林晓'}], 'profile': [
-            {'name': '苏雨', 'field': 'gender', 'value': 'female', 'quote': '苏雨'}, // 已经填了：不再记
-          ]},
-          {'card': 'c2', 'pronouns': [{'quote': '来看我，他', 'ref': '小禾', 'note': ''}], 'profile': [
-            {'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '表姐小禾'},
-            {'name': '小禾', 'field': 'to_me', 'value': '表姐', 'quote': '表姐小禾'},
-            {'name': '小禾', 'field': 'to_me', 'value': '表姐', 'quote': '不在原文里'},
-          ]},
-          {'card': 'c9', 'pronouns': []},
-        ],
-      }, input);
-      expect(check.structural, isEmpty);
-      expect(check.pronouns[c1]!.single, (at: '早上和林晓、苏雨去图书馆，林晓在旁边笑，'.length, written: '她', personId: 'pa', name: '', note: '说话的是林晓'));
-      expect(check.pronouns[c2]!.single.name, '小禾');
-      expect(check.profile[c1], isEmpty);
-      expect(check.profile[c2], [(surface: '小禾', field: 'gender', value: '女', quote: '表姐小禾'), (surface: '小禾', field: 'to_me', value: '表姐', quote: '表姐小禾')]);
+      expect(msg, allOf(contains('P1 林晓｜性别：男'), contains('她<1>说他们<2>别吵了'), contains('来看我，他<3>说'), contains('这张卡里认出的人：小禾（新人物）'), endsWith('一共 6 个编号。')));
+      final r = checkDayPronouns(who(['P1', 'P1、苏雨', '小禾', '我爸', 'x', null], profile: [
+        {'name': '苏雨', 'field': 'gender', 'value': 'female', 'quote': '苏雨'}, // 已经填了：不再记
+        {'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '表姐小禾'},
+        {'name': '小禾', 'field': 'to_me', 'value': '表姐', 'quote': '表姐小禾'},
+        {'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '他<3>说橘子是外婆家种的'.replaceAll('外婆', '')}, // 没有称谓、也不在原文里
+      ]), input);
+      expect([r.structural, r.missing], [isEmpty, [6]]);
+      expect([for (final x in r.pronouns[c1]!) (x.personId, x.name)], [('pa', ''), (null, '林晓、苏雨')]);
+      expect(r.pronouns[c1]!.first.note, '说话的是林晓');
+      expect([for (final x in r.pronouns[c2]!) (x.personId, x.name)], [(null, '小禾'), (null, '我爸'), (null, pronounNobody), (null, pronounUnsure)]);
+      expect(r.profile[c2], [(surface: '小禾', field: 'gender', value: '女', quote: '表姐小禾'), (surface: '小禾', field: 'to_me', value: '表姐', quote: '表姐小禾')]);
+      expect(r.profile[c1], isEmpty);
+      // 名字代替编号也认；不在原文里的人、说不准的记成不确定；补来的和原来的合在一起
+      final more = checkDayPronouns({'who': [{'n': 6, 'ref': '林晓'}]}, input, had: who(['P1', '谁也不是的人', '?']));
+      expect([for (final x in [...more.pronouns[c1]!, ...more.pronouns[c2]!]) x.personId ?? x.name], ['pa', '?', '?', '?', '?', 'pa']);
       expect(checkDayPronouns({'x': 1}, input).structural, isNotEmpty);
-      // 名字代替编号也认；"它"、说不准的不记
-      final byName = checkDayPronouns({'cards': [{'card': 'c1', 'pronouns': [{'quote': '在旁边笑，她', 'ref': '林晓', 'note': ''}]},
-        {'card': 'c2', 'pronouns': [{'quote': '来看我，他', 'ref': '它', 'note': ''}]}]}, input);
-      expect(byName.pronouns[c1]!.single.personId, 'pa');
-      expect(byName.pronouns[c2], isEmpty);
     });
 
-    test('执行者：等认人做完才排；发布代词和线索、记下指纹；关系证据等它做完；资料线索在新人物确认后成为建议；标注给下游和卡片详情', () async {
+    test('执行者：等认人做完才排；漏了的号补问一次；写错的字改过来；记账等它做完；资料线索在新人物确认后成为建议；标注给下游', () async {
       final c1 = await said('早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1);
       final c2 = await card('下午表姐小禾来看我，他说橘子是外婆家种的。', {'小禾': null}, minute: 2);
       final day = await date(c1);
       await markPronounDayDirty(s, day);
       await markNoteDayDirty(s, day);
-      expect(await pronounsPending(s, day), isTrue);
+      expect([await pronounsPending(s, day), await pronounsRunning(s, day)], [true, true]);
       await enqueueDayNotes(s);
       expect(await s.q("SELECT 1 FROM processing_jobs WHERE kind='day_relations'"), isEmpty); // 先等"他 / 她"
-      final fake = FakeTaskModel()
-        ..replies.add(reply({
-          'cards': [
-            {'card': 'c1', 'pronouns': [{'quote': '在旁边笑，她', 'ref': 'P1', 'note': ''}], 'profile': []},
-            {'card': 'c2', 'pronouns': [{'quote': '来看我，他', 'ref': '小禾', 'note': ''}], 'profile': [
-              {'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '表姐小禾'},
-            ]},
-          ],
-        }));
+      final fake = FakeTaskModel()..replies.addAll([
+        reply(who(['P1', null], profile: [{'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '表姐小禾'}])),
+        reply(who([null, '小禾'])),
+      ]);
       final runner = dayPronounsRunner(s, fake);
       expect(await runner.runNext(), isNotNull);
+      expect(fake.calls.last.last['content'], contains('这几号漏了：2'));
       // 林晓是男的，写成了"她"：正文改过来，人和位置都跟到新版本；不为这个字再请求一次
       expect((await s.q('SELECT content, revision, heard FROM cards WHERE id=?', [c1])).single, {
         'content': '早上和林晓、苏雨去图书馆，林晓在旁边笑，他说你俩别吵了。', 'revision': 2, 'heard': '早上和林晓、苏雨去图书馆，林晓在旁边笑，她说你俩别吵了。'});
       final fix = (await readCardFixes(s, [c1]))[c1]!.single;
       expect((fix.start, fix.heard, fix.written, fix.kind, fix.personId, fix.state), (20, '她', '他', 'pronoun', 'pa', 'applied'));
       expect(await runner.runNext(), isNull); // 内容没变：不再排
-      expect(fake.calls, hasLength(1));
-      expect(await pronounsPending(s, day), isFalse);
+      expect([fake.calls.length, await pronounsPending(s, day), await pronounsRunning(s, day)], [2, false, false]);
       expect(await s.q('SELECT card_id, at, written, person_id, name FROM card_pronouns ORDER BY card_id'), [
         {'card_id': c1, 'at': 20, 'written': '他', 'person_id': 'pa', 'name': ''},
         {'card_id': c2, 'at': 10, 'written': '他', 'person_id': null, 'name': '小禾'},
       ]);
-      // 卡片详情：新人物还没确认就显示写法
-      final notes = await readCardPronouns(s, [c1, c2]);
-      expect(notes[c1]!.single, (at: 20, written: '他', name: '林晓', personId: 'pa', mismatch: false, note: ''));
-      expect(notes[c2]!.single.name, '小禾');
       expect((await annotatedCardTexts(s, {c1: '早上和林晓、苏雨去图书馆，林晓在旁边笑，他说你俩别吵了。'}))[c1], contains('他〔林晓〕说'));
-      // 每天读一遍的输入带标注；有标注的卡进指纹
-      final rel = (await readNotesInput(s, day))!;
-      expect(rel.cards.first.text, contains('他〔林晓〕'));
+      expect((await readNotesInput(s, day))!.cards.first.text, contains('他〔林晓〕')); // 记账的输入带标注，标注变了就重读
       // 确认面板：待确认的新人物在这张卡里的线索
       await s.x("INSERT INTO pending_confirmations (id, kind, dedupe_key, card_id, card_revision, generation, payload_json, state, created_utc_ms) "
           "VALUES ('q1','new_person','person:x',?,1,1,?,'open',1)", [c2, jsonEncode({'alias': '小禾'})]);
@@ -214,42 +178,61 @@ void main() {
       expect(await syncProfileSuggestions(s), 0);
       await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('pd','小禾',4,9)");
       await s.x("UPDATE card_people SET person_id='pd', pending_key=NULL WHERE surface='小禾'");
-      expect(await syncProfileSuggestions(s), 1);
-      expect(await syncProfileSuggestions(s), 0);
-      expect((await readCardPronouns(s, [c2]))[c2]!.single, (at: 10, written: '他', name: '小禾', personId: 'pd', mismatch: false, note: ''));
+      expect([await syncProfileSuggestions(s), await syncProfileSuggestions(s)], [1, 0]);
       final sug = (await readFieldSuggestions(s, 'pd')).single;
       expect((sug.label, sug.value, sug.quote), ('性别', '女', '表姐小禾'));
       await people.acceptFieldSuggestion(sug.id);
-      expect((await readCardPronouns(s, [c2]))[c2]!.single.mismatch, isTrue); // 填了"女"，写的是"他"
+      final n2 = (await readCardPronouns(s, [c2]))[c2]!.single;
+      expect((n2.name, n2.personId, n2.mismatch), ('小禾', 'pd', true)); // 填了"女"，写的是"他"
       // 改了正文：旧标注随版本失效
       await cards.editCard(c2, '下午表姐小禾来看我。', expectedRevision: 1);
       expect(await readCardPronouns(s, [c2]), isEmpty);
     });
 
-    test('写错的"他 / 她"：改回去以后不再改；旧卡片只提议', () async {
-      const text = '苏雨来了，他带了橘子。';
+    test('写错的"他 / 她"：同一段里有一处认不清就一个字都不改；改回去以后不再改；旧卡片只提议', () async {
+      const text = '苏雨来了，他带了橘子。\n苏雨说他累了，他走了。';
       final c = await said(text, {'苏雨': 'pb'}, minute: 1), day = await date(c);
-      Future<void> run() async {
+      Future<void> run(List<String> refs) async {
         await markPronounDayDirty(s, day);
-        final fake = FakeTaskModel()..replies.add(reply({'cards': [{'card': 'c1', 'pronouns': [{'quote': '来了，他', 'ref': 'P2', 'note': '接着说苏雨'}], 'profile': []}]}));
+        final fake = FakeTaskModel()..replies.add(reply(who(refs)));
         expect(await dayPronounsRunner(s, fake).runNext(), isNotNull);
       }
       Future<List<Object?>> now() async => [
             (await s.q('SELECT content FROM cards WHERE id=?', [c])).single['content'],
             for (final f in (await readCardFixes(s, [c]))[c] ?? const <CardFix>[]) '${f.state} ${f.start} ${f.heard}→${f.written}',
           ];
-      await run();
-      expect(await now(), ['苏雨来了，她带了橘子。', 'applied 5 他→她']);
+      await run(['P2', 'P2', '?']);
+      expect(await now(), ['苏雨来了，她带了橘子。\n苏雨说他累了，他走了。', 'applied 5 他→她']);
       await proofCommands(s).revert([(await readCardFixes(s, [c]))[c]!.single.id]);
-      await run();
+      await run(['P2', '?', 'P2']);
       expect(await now(), [text, 'reverted 5 他→她']);
       expect(await s.q('SELECT person_id FROM card_people WHERE card_id=?', [c]), [{'person_id': 'pb'}], reason: '改的是代词，人没变');
 
       await s.x('DELETE FROM card_fixes');
       await writeSetting(s, nameProofSinceSetting, '${s.now + 1}');
       await s.x('DELETE FROM pronoun_days');
-      await run();
+      await run(['P2', '?', '?']);
       expect(await now(), [text, 'proposed 5 他→她']);
+    });
+
+    test('认不清的问你：点了马上算数、那天重新记账；以后重新认也以你说的为准；都不是也记住', () async {
+      final c = await card('林晓和苏雨都在。后来他先走了，他忘了伞。她又回来了。', {'林晓': 'pa', '苏雨': 'pb'}), day = await date(c);
+      Future<void> run(List<String> refs) async {
+        await markPronounDayDirty(s, day);
+        await s.x('DELETE FROM pronoun_days');
+        await markPronounDayDirty(s, day);
+        await dayPronounsRunner(s, FakeTaskModel()..replies.add(reply(who(refs)))).runNext();
+      }
+      await run(['?', '?', 'P2']);
+      final ask = (await readPronounAsks(s, day)).single;
+      expect([ask.at.length, ask.before, ask.word, for (final p in ask.people) p.name], [2, '林晓和苏雨都在。后来', '他', '苏雨', '林晓']);
+      await s.x('DELETE FROM relation_days');
+      await answerPronouns(s, c, ask.at, 'pa');
+      expect([for (final x in (await readCardPronouns(s, [c]))[c]!) x.name], ['林晓', '林晓', '苏雨']);
+      expect([await readPronounAsks(s, day), (await s.q('SELECT dirty_utc_ms FROM relation_days')).length], [isEmpty, 1]);
+      await answerPronouns(s, c, [ask.at.last], null);
+      await run(['P2', 'P2', 'P2']);
+      expect([for (final x in (await readCardPronouns(s, [c]))[c]!) x.name], ['林晓', '不是认识的人', '苏雨']);
     });
 
     test('一次性补做：有代词或认出了人的日期标改动；没填性别或关系的人，人物资料建议从头再看', () async {
@@ -340,7 +323,7 @@ void main() {
     test('一句话：材料带卡片和画像，对话长了先压缩较早的几轮；回答、记下的、资料建议；模型出错什么都不记；关了压缩就不压', () async {
       await card('和林晓吃饭', {'林晓': 'pa'});
       await s.x("INSERT INTO person_portraits (person_id, portrait_json, source_hash, card_ids_json, generated_utc_ms, model, prompt_version) "
-          "VALUES ('pa', ?, 'h', '[]', 1, 'm', 'v')", [jsonEncode({'v': 3, 'words': ['吃货'], 'first': {'text': '爱吃饭'}, 'person': [{'title': '常约饭', 'text': '一周约三次'}]})]);
+          "VALUES ('pa', ?, 'h', '[]', 1, 'm', 'v')", [jsonEncode({'v': 4, 'words': ['吃货'], 'first': {'text': '爱吃饭'}, 'person': [{'title': '常约饭', 'text': '一周约三次'}]})]);
       final long = 'x' * 1100;
       for (var i = 0; i < 8; i++) {
         clock.advance(const Duration(minutes: 1));

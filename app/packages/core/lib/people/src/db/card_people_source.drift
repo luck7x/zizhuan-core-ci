@@ -70,7 +70,8 @@ CREATE TABLE day_people_batch (
 CREATE INDEX day_people_batch_card ON day_people_batch (card_id);
 
 -- v25（2026-12-19，docs/person-views-plan.md §3）：按天认人时顺带判断的"他 / 她"各指谁。随认人发布整卡替换；card_revision 不是卡片当前版本时不用。
--- at = 代词在原文里的位置（UTF-16）；person_id = 指档案里的人（认人时的人物 id，读时沿合并归到现在的人）；name = 指这一天新出现的人（写法）。
+-- at = 代词在原文里的位置（UTF-16）；person_id = 指档案里的人（认人时的人物 id，读时沿合并归到现在的人）；name = 指这一天新出现的人（写法）、
+-- 称呼（我爸）、几个人（"苏雨、林晓"），空 = 不是认识的人，'?' = 认不清（v30 起每一处都有一行）。
 CREATE TABLE card_pronouns (
   card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
@@ -103,4 +104,13 @@ CREATE TABLE pronoun_days (
   done_utc_ms INTEGER,
   model TEXT,
   CHECK ((done_hash IS NULL) = (done_utc_ms IS NULL))
+);
+
+-- v30（docs/understand-once-plan.md ⑤）：用户答过的"这里的他是谁"。quote = 以这个代词结尾的一小段原文（"她"写成"他"）；person_id 空 = 都不是。
+CREATE TABLE pronoun_answers (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  quote TEXT NOT NULL,
+  person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+  created_utc_ms INTEGER NOT NULL,
+  PRIMARY KEY (card_id, quote)
 );

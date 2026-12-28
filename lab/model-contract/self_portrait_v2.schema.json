@@ -3,6 +3,7 @@
   "additionalProperties": false,
   "required": [
     "now",
+    "heavy",
     "traits",
     "with",
     "voices",
@@ -30,6 +31,40 @@
         }
       }
     },
+    "heavy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "text",
+          "touches",
+          "guess",
+          "ids"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "touches": {
+            "type": "string"
+          },
+          "guess": {
+            "type": "string"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "traits": {
       "type": "array",
       "items": {
@@ -47,7 +82,11 @@
             "enum": [
               "look",
               "want",
-              "dodge"
+              "dodge",
+              "trigger",
+              "loop",
+              "guess",
+              "relief"
             ]
           },
           "title": {

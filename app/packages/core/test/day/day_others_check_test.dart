@@ -63,8 +63,8 @@ void main() {
     final raw = {...base(), 'others': [other()]};
     expect(dayBaseOf(raw).containsKey('others'), isFalse);
     expect(checkDaySummary(dayBaseOf(raw), input()).hard, isEmpty);
-    final good = buildDayItems(dayBaseOf(raw), input(), model: 'm', prompt: 'day_summary_v2', others: checkDayOthers(raw['others'], input()));
-    expect([good['prompt'], (good['others'] as List).single['title'], good['warnings']], ['day_summary_v2', '去深圳实习', isEmpty]);
+    final good = buildDayItems(dayBaseOf(raw), input(), model: 'm', prompt: 'day_summary_v3', others: checkDayOthers(raw['others'], input()));
+    expect([good['prompt'], (good['others'] as List).single['title'], good['warnings']], ['day_summary_v3', '去深圳实习', isEmpty]);
     final bad = buildDayItems(dayBaseOf(raw), input(), model: 'm', others: checkDayOthers([other(sources: const [])], input()));
     expect(bad.containsKey('others'), isFalse);
     expect((bad['warnings'] as List).single, startsWith('"他自己的事"没通过校验'));

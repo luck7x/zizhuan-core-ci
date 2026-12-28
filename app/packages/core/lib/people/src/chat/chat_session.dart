@@ -1,4 +1,4 @@
-// 和 AI 聊聊 TA 的一句话（docs/person-views-plan.md §4）：材料（和画像同一份输入：卡片带"他 / 她"标注、关系网、你的资料与看法、
+// 和 AI 聊聊 TA 的一句话（docs/person-views-plan.md §4）：材料（和画像同一份输入：账本上和 TA 有关的事、关系网、你的资料与看法、
 // 你在聊天里说过的、划掉的结论）+ AI 现在的画像 + 之前对话的摘要 + 最近几轮原话 + 这一句 → 画像模型 → 回答、记下的条目、资料建议。
 // 压缩（默认开）：没压缩的对话超过 [chatCompactChars] 字时，把最近 [chatKeepTurns] 轮以前的压成摘要再发。压缩失败就照原样发，不耽误这一句。
 // 你说一句才调一次模型，不进后台队列、不占每日额度。
@@ -63,6 +63,7 @@ Future<String?> chatDossier(Store s, String personId, {required String tzName}) 
       '\nAI 现在的画像（不一定对，用户可能正想纠正它）：',
       if (v.words.isNotEmpty) '几个词：${v.words.join('、')}',
       if (v.first.isNotEmpty) v.first,
+      for (final x in v.parts('heavy')) '- 最重的事「${x['title']}」：${x['text']}',
       for (final x in v.parts('person')) '- ${x['title']}：${x['text']}',
       for (final x in v.parts('faces')) '- 在${x['who']}面前：${x['text']}',
       if (us is Map && v.shown(us['text'])) '- 你和 TA：${us['text']}',
@@ -80,7 +81,7 @@ Future<String?> selfDossier(Store s, {required String tzName}) async {
   final input = await readSelfInput(s, tzName: tzName), self = await readSelfPortrait(s);
   return [
     input?.message ?? '（日记里还没有记下关于我的条目）',
-    if (self != null) ...['\n现在的自画像（不一定对，我可能正想纠正它）：', ?self.now?.text, for (final t in self.traits) '- ${t.title}：${t.text}', for (final w in self.withPeople) '- 和${w.title}在一起时：${w.text}'],
+    if (self != null) ...['\n现在的自画像（不一定对，我可能正想纠正它）：', ?self.now?.text, for (final h in self.heavy) '- 一直放在心上的「${h.title}」：${h.text}', for (final t in self.traits) '- ${t.title}：${t.text}', for (final w in self.withPeople) '- 和${w.title}在一起时：${w.text}'],
   ].join('\n');
 }
 

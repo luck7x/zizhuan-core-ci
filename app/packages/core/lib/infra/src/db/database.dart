@@ -46,7 +46,7 @@ class AppDb extends _$AppDb {
   final int Function() _nowUtcMs;
 
   /// 当前 schema 版本；备份恢复与测试引用它，升级时只改这里。
-  static const currentSchemaVersion = 29;
+  static const currentSchemaVersion = 30;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -346,6 +346,15 @@ class AppDb extends _$AppDb {
       await m.createIndex(schema.pairWordsLive);
       await m.createTable(schema.peopleChatTurns);
       await m.createIndex(schema.peopleChatTurnsTime);
+    },
+    from29To30: (m, schema) async {
+      // 2026-12-29 账本（docs/understand-once-plan.md）：记下的事带分量、情绪和怎么知道的；关于"我"的旧记录先当成普通的事，升级后每天重读一遍换掉；
+      // 用户答过的"这里的他是谁"。
+      await m.alterTable(TableMigration(schema.notes,
+          newColumns: [schema.notes.weight, schema.notes.detailJson],
+          columnTransformer: {schema.notes.about: const CustomExpression<String>("CASE about WHEN 'me' THEN 'event' ELSE about END")}));
+      await m.addColumn(schema.relationDays, schema.relationDays.droppedJson);
+      await m.createTable(schema.pronounAnswers);
     },
   );
 }

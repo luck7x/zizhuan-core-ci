@@ -3,23 +3,27 @@
 -- 换掉 v22 的 ai_relations 和 v23 的 relation_beliefs。
 import '../../../infra/src/db/schema.drift';
 
--- 每天读一遍日记记下的事：about = 'pair' 是两个别人之间的（两端是抽取时的人物 id，读时沿 merged_into 归到合并后的人）；
--- about = 'me' 是关于"我"自己的（kind 见 day_notes_v1；with_json 是涉及的人；about = 'pair' 时是这张卡里"他俩""两个人"各指谁）。重读某一天时内容一样的留原 id、其余整批替换。
--- 卡片软删后读时不算；彻底删除随卡片级联删掉。用户划掉的（revoked_utc_ms）留着：同一张卡、同一对人以后不再写回。
+-- 账本（v30，docs/understand-once-plan.md ②）：每天读一遍日记，记下一件件事。关系、画像、自画像都从这里取，不再各自重读原文。
+-- about = 'event'：一件事。text 是一两句话（"你" = 用户）；kind 见 day_notes_v2；weight 分量 1～5；with_json 是涉及的人（人物 id，不含"我"）；
+--   detail_json：who / to（'me'、人物 id 或称呼）、known、teller、when、on、strength、why、think、did、now、guess、feel。
+-- about = 'pair'：由程序从涉及两个别人的事拆出来（两端是当时的人物 id，读时沿 merged_into 归到合并后的人），给"他们之间"用。
+-- 重读某一天时内容一样的留原 id、其余整批换。卡片软删后读时不算；彻底删除随卡片级联删掉。用户划掉的（revoked_utc_ms）留着：同一张卡、同一对人以后不再写回。
 CREATE TABLE notes (
   id TEXT PRIMARY KEY,
   logical_date TEXT NOT NULL,
   card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-  about TEXT NOT NULL CHECK (about IN ('me', 'pair')),
+  about TEXT NOT NULL CHECK (about IN ('event', 'pair')),
   a_person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
   b_person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL DEFAULT '',                       -- 只有 me 用：doing / feeling / care / want / decide / held / habit / selfsay / said / toward
+  kind TEXT NOT NULL DEFAULT '',
   label TEXT NOT NULL DEFAULT '',                      -- 只有 pair 用：两个人的关系词，没有就空
-  text TEXT NOT NULL,                                  -- 一句话：发生了什么 / 看出"我"怎样
+  text TEXT NOT NULL,
   how TEXT NOT NULL DEFAULT '' CHECK (how IN ('', 'said', 'event', 'sense')),  -- 只有 pair 用：原文明说 / 发生的事 / 看得出来
   tone TEXT NOT NULL DEFAULT 'plain' CHECK (tone IN ('good', 'bad', 'plain')),
   quote TEXT NOT NULL,
   with_json TEXT NOT NULL DEFAULT '[]',
+  weight INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 5),
+  detail_json TEXT NOT NULL DEFAULT '{}',
   revoked_utc_ms INTEGER,
   created_utc_ms INTEGER NOT NULL,
   CHECK ((about = 'pair') = (a_person_id IS NOT NULL AND b_person_id IS NOT NULL)),
@@ -38,6 +42,7 @@ CREATE TABLE relation_days (
   done_utc_ms INTEGER,
   prompt_version TEXT,
   model TEXT,
+  dropped_json TEXT,                                    -- 上次记账时程序丢掉、改动过的条目和原因（只留在本机，查问题用）
   CHECK ((done_hash IS NULL) = (done_utc_ms IS NULL))
 );
 

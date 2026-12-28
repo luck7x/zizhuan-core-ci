@@ -7,7 +7,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/day/src/ai/day_summarizer.dart';
 import 'package:zizhuan_core/day/src/ai/day_summary_v1_assets.dart';
-import 'package:zizhuan_core/day/src/ai/day_summary_v2_assets.dart';
+import 'package:zizhuan_core/day/src/ai/day_summary_v3_assets.dart';
 import 'package:zizhuan_core/infra/src/ai/envelope.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
 import 'package:zizhuan_core/base/src/clauses.dart';
@@ -49,8 +49,8 @@ void main() {
     expect(daySummaryV1Prompt, File('../../../lab/model-contract/day_summary_v1.prompt.md').readAsStringSync());
     expect(daySummaryV1Schema, jsonDecode(File('../../../lab/model-contract/day_summary_v1.schema.json').readAsStringSync()));
     expect(daySummaryV1Prompt, contains('做到几点为止'));
-    expect(daySummaryV2Prompt, File('../../../lab/model-contract/day_summary_v2.prompt.md').readAsStringSync());
-    expect(daySummaryV2Schema, jsonDecode(File('../../../lab/model-contract/day_summary_v2.schema.json').readAsStringSync()));
+    expect(daySummaryV3Prompt, File('../../../lab/model-contract/day_summary_v3.prompt.md').readAsStringSync());
+    expect(daySummaryV3Schema, jsonDecode(File('../../../lab/model-contract/day_summary_v3.schema.json').readAsStringSync()));
   });
 
   test('钟点换算：复用时间规则；深夜/凌晨算次日；裸钟点按记录时刻取上下午；"多/差不多/快"是大约', () {
@@ -160,8 +160,8 @@ void main() {
       ModelDaySummarizer v2() => ModelDaySummarizer(http, cfg, key: 'secret', model: defaultDaySummaryModel, v2: true);
       http.script.add(ok({..._out([_scene('吃火锅', ['c1.1'])]), 'others': [other(['c1.8'])]}));
       final a = await v2().summarize(input, beforeRequest: () async {});
-      expect([a.items!['prompt'], (a.items!['others'] as List).single['title'], a.items!['warnings']], [daySummaryV2PromptVersion, '搬去杭州', isEmpty]);
-      expect(((http.calls.single.body as Map)['messages'] as List).first, {'role': 'system', 'content': daySummaryV2Prompt});
+      expect([a.items!['prompt'], (a.items!['others'] as List).single['title'], a.items!['warnings']], [daySummaryV3PromptVersion, '搬去杭州', isEmpty]);
+      expect(((http.calls.single.body as Map)['messages'] as List).first, {'role': 'system', 'content': daySummaryV3Prompt});
       http.calls.clear();
       http.script.add(ok({..._out([_scene('吃火锅', ['c1.1'])]), 'others': [other([])]}));
       final b = await v2().summarize(input, beforeRequest: () async {});

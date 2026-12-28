@@ -23,7 +23,7 @@ class PronounCard {
 }
 
 class PronounInput {
-  const PronounInput(this.date, this.hash, this.cards, this.archive);
+  PronounInput(this.date, this.hash, this.cards, this.archive);
   final String date, hash;
   final List<PronounCard> cards;
   final PersonArchive archive;
@@ -31,16 +31,22 @@ class PronounInput {
   /// 这一天待确认的新人物的写法。
   Set<String> get fresh => {for (final c in cards) for (final MapEntry(:key, :value) in c.surfaces.entries) if (value == null) key};
 
+  /// 要认的每一处，按编号的次序（1 号在最前）。
+  late final spots = [for (final c in cards) for (final at in pronounOffsets(c.text)) (card: c, at: at)];
+
   String userMessage() {
     final lines = [archive.text, '', '日期：$date', '卡片：'];
+    var from = 1;
     for (final c in cards) {
+      final numbered = numberPronouns(c.text, from);
+      from += numbered.at.length;
       final who = [
         for (final MapEntry(:key, :value) in c.surfaces.entries)
           if (value == null) '$key（新人物）' else if (archive.byId[value] case final p?) '$key（${p.key}${p.name == key ? '' : ' ${p.name}'}）',
       ];
-      lines.addAll(['[${c.key}] ${c.time}', c.text, '这张卡里认出的人：${who.isEmpty ? '无' : who.join('、')}']);
+      lines.addAll(['[${c.key}] ${c.time}', numbered.text, '这张卡里认出的人：${who.isEmpty ? '无' : who.join('、')}']);
     }
-    return lines.join('\n');
+    return [...lines, '\n一共 ${spots.length} 个编号。'].join('\n');
   }
 }
 

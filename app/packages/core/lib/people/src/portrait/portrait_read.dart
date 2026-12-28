@@ -8,8 +8,8 @@ import 'portrait_jobs.dart';
 
 class PortraitView {
   const PortraitView({required this.portrait, required this.generatedUtcMs, required this.model, required this.revoked, required this.job, this.old = false});
-  final Map<String, Object?>? portrait; // 校验过的画像（v3，卡片已是 id）；还没写过为 null
-  final bool old; // 有一份 0.8 以前写法的：不再显示，等着用新写法重写
+  final Map<String, Object?>? portrait; // 校验过的画像（v4，依据已换成卡片 id）；还没写过为 null
+  final bool old; // 有一份以前写法的：不再显示，等着用新写法重写
   final int? generatedUtcMs;
   final String? model;
   final Map<String, String> revoked; // 划掉的原话 → 记录 id
@@ -24,6 +24,9 @@ class PortraitView {
   String get first => switch (portrait?['first']) { final Map m when shown(m['text']) => m['text'] as String, _ => '' };
   List<String> get words => [for (final w in (portrait?['words'] as List?) ?? const []) if (shown(w)) w as String];
 
+  /// 写到的还少：只列出那几件事（[parts] 'events'），没有别的栏。
+  bool get plain => portrait?['level'] == 'card';
+
   /// 一栏里没划掉的各段。
   List<Map<String, Object?>> parts(String key) => [for (final x in (portrait?[key] as List?) ?? const []) if (x is Map && shown(x['text'])) x.cast<String, Object?>()];
 }
@@ -37,7 +40,7 @@ Future<PortraitView> readPortraitView(Store s, String personId) async {
   final job = last == null || const {'done', 'cancelled'}.contains(last['state'])
       ? null
       : (state: last['state'] as String, error: last['last_error_class'] as String?, nextUtcMs: last['next_attempt_utc_ms'] as int?);
-  final portrait = row == null ? null : (jsonDecode(row['portrait_json'] as String) as Map).cast<String, Object?>(), old = portrait != null && portrait['v'] != 3;
+  final portrait = row == null ? null : (jsonDecode(row['portrait_json'] as String) as Map).cast<String, Object?>(), old = portrait != null && portrait['v'] != 4;
   return PortraitView(
     portrait: old ? null : portrait,
     old: old,

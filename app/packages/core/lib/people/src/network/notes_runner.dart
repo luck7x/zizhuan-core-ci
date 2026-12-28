@@ -85,12 +85,13 @@ class DayNotesRunner {
 
       final archive = await readArchive(s, include: input.people);
       await addCircles(s, archive);
-      final user = {'role': 'user', 'content': input.userMessage(archive)};
+      final user = {'role': 'user', 'content': input.userMessage(archive, before: await readBefore(s, date))};
       var reply = await m.request([user], beforeRequest: before);
       if (await failed(reply.error) case final r?) return r;
       var check = checkNotes(reply.raw, input, archive);
-      if (check.structural.isNotEmpty) {
-        if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
+      if (check.structural.isNotEmpty && job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
+      if (check.structural.isNotEmpty || check.gaps.isNotEmpty && job['repair_used'] != 1) {
+        final first = check;
         Future<void> beforeRepair() async {
           if (!await valid() || !await s.tx(() async => await valid() && await queue.markRepairUsed(job))) throw _Lost();
         }
@@ -98,13 +99,17 @@ class DayNotesRunner {
         reply = await m.request([
           user,
           {'role': 'assistant', 'content': jsonEncode(reply.raw)},
-          {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'},
+          {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${[...check.structural, ...check.gaps].take(8).map((e) => '- $e').join('\n')}'},
         ], beforeRequest: beforeRepair);
-        if (await failed(reply.error) case final r?) return r;
-        check = checkNotes(reply.raw, input, archive);
+        if (first.structural.isNotEmpty || reply.error == null) {
+          if (await failed(reply.error) case final r?) return r;
+          check = checkNotes(reply.raw, input, archive);
+          // 只是有漏的才再问的：第二次反而更差，就用第一次的
+          if (first.structural.isEmpty && (check.structural.isNotEmpty || check.gaps.length > first.gaps.length || check.notes.length < first.notes.length ~/ 2)) check = first;
+        }
         if (check.structural.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
-      return await _publish(job, input, check.notes, m.model, valid);
+      return await _publish(job, input, check, m.model, valid);
     } on _Lost {
       return JobRunResult.lost;
     } catch (e) {
@@ -115,7 +120,7 @@ class DayNotesRunner {
     }
   }
 
-  Future<JobRunResult> _publish(Row job, NotesInput input, List<DayNote> notes, String modelName, Future<bool> Function() valid) => s.tx(() async {
+  Future<JobRunResult> _publish(Row job, NotesInput input, ({List<DayNote> notes, List<String> structural, List<String> gaps, List<String> dropped}) check, String modelName, Future<bool> Function() valid) => s.tx(() async {
         if (!await valid()) return JobRunResult.lost;
         final current = await readNotesInput(s, input.date);
         if (current == null || current.hash != input.hash) {
@@ -130,15 +135,15 @@ class DayNotesRunner {
             struck(r['card_id'], r['a_person_id'], r['b_person_id']),
         };
         // 内容完全相同的旧记录原样留下（id 不变，那一对的来龙去脉就不用重写），其余整批替换
-        const columns = ['card_id', 'about', 'a_person_id', 'b_person_id', 'kind', 'label', 'text', 'how', 'tone', 'quote', 'with_json'];
+        const columns = ['card_id', 'about', 'a_person_id', 'b_person_id', 'kind', 'text', 'how', 'quote', 'with_json', 'weight', 'detail_json'];
         final old = {
           for (final r in await s.q('SELECT * FROM notes WHERE logical_date=? AND revoked_utc_ms IS NULL', [input.date]))
             jsonEncode([for (final c in columns) r[c]]): r['id'] as String,
         };
         final keep = <String>{};
-        for (final n in notes) {
+        for (final n in check.notes) {
           if (n.about == 'pair' && revoked.contains(struck(n.cardId, n.a, n.b))) continue;
-          final values = [n.cardId, n.about, n.a, n.b, n.kind, n.label, n.text, n.how, n.tone, n.quote, jsonEncode(n.extra)];
+          final values = [n.cardId, n.about, n.a, n.b, n.kind, n.text, n.how, n.quote, jsonEncode(n.people), n.weight, jsonEncode(n.detail)];
           final kept = old[jsonEncode(values)];
           if (kept != null && keep.add(kept)) continue;
           await s.x('INSERT INTO notes (id, logical_date, ${columns.join(', ')}, created_utc_ms) VALUES (${List.filled(columns.length + 3, '?').join(',')})',
@@ -148,10 +153,10 @@ class DayNotesRunner {
           if (!keep.contains(id)) await s.x('DELETE FROM notes WHERE id=?', [id]);
         }
         await s.x(
-          'INSERT INTO relation_days (logical_date,dirty_utc_ms,done_hash,done_utc_ms,prompt_version,model) VALUES (?,NULL,?,?,?,?) '
+          'INSERT INTO relation_days (logical_date,dirty_utc_ms,done_hash,done_utc_ms,prompt_version,model,dropped_json) VALUES (?,NULL,?,?,?,?,?) '
           'ON CONFLICT(logical_date) DO UPDATE SET dirty_utc_ms=NULL, done_hash=excluded.done_hash, done_utc_ms=excluded.done_utc_ms, '
-          'prompt_version=excluded.prompt_version, model=excluded.model',
-          [input.date, input.hash, s.now, dayNotesPromptVersion, modelName],
+          'prompt_version=excluded.prompt_version, model=excluded.model, dropped_json=excluded.dropped_json',
+          [input.date, input.hash, s.now, dayNotesPromptVersion, modelName, jsonEncode([...check.dropped, ...check.gaps])],
         );
         await queue.settle(job, 'done');
         return JobRunResult.done;

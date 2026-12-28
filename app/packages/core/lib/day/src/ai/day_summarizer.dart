@@ -6,7 +6,7 @@ import '../day_summary_context.dart';
 import '../day_summary_runner.dart';
 import '../../../infra/src/ai/clients.dart';
 import 'day_summary_v1_assets.dart';
-import 'day_summary_v2_assets.dart';
+import 'day_summary_v3_assets.dart';
 import '../../../infra/src/ai/envelope.dart';
 import '../../../infra/src/ai/model_config.dart';
 import '../../../infra/src/ai/model_route.dart' show ModelEndpoint;
@@ -31,8 +31,8 @@ class ModelDaySummarizer implements DaySummarizer {
   @override
   Future<DaySummaryOutcome> summarize(DayInput input, {required Future<void> Function() beforeRequest}) async {
     final x = ModelCall(http, ModelConfig(baseUrl: cfg.baseUrl, format: cfg.format, model: model),
-        key: key, systemPrompt: v2 ? daySummaryV2Prompt : daySummaryV1Prompt, jsonSchema: v2 ? daySummaryV2Schema : daySummaryV1Schema,
-        schemaName: v2 ? daySummaryV2PromptVersion : daySummaryV1PromptVersion,
+        key: key, systemPrompt: v2 ? daySummaryV3Prompt : daySummaryV1Prompt, jsonSchema: v2 ? daySummaryV3Schema : daySummaryV1Schema,
+        schemaName: v2 ? daySummaryV3PromptVersion : daySummaryV1PromptVersion,
         beforeRequest: beforeRequest, maxTokens: 16384, reasoningEffort: null, timeout: const Duration(seconds: 300), fallbacks: fallbacks); // 实验最长 161 s
     final user = {'role': 'user', 'content': input.userMessage()};
     var reply = await x.request([user]);
@@ -51,7 +51,7 @@ class ModelDaySummarizer implements DaySummarizer {
     if (check.hard.isNotEmpty) return const DaySummaryOutcome(error: ProviderErrorKind.schemaViolation);
     final raw = reply.raw as Map;
     return DaySummaryOutcome(
-        items: buildDayItems(base(raw) as Map, input, model: model, prompt: v2 ? daySummaryV2PromptVersion : daySummaryV1PromptVersion,
+        items: buildDayItems(base(raw) as Map, input, model: model, prompt: v2 ? daySummaryV3PromptVersion : daySummaryV1PromptVersion,
             others: v2 ? checkDayOthers(raw['others'], input) : null),
         model: model);
   }

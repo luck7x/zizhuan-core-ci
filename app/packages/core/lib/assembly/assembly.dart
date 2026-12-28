@@ -83,13 +83,13 @@ DayPeopleRunner dayPeopleRunner(Store s, DayPeopleModel? model) =>
     DayPeopleRunner(s, model, proofText: cardCommands(s).proofText, onSettled: _peopleSettled);
 
 Future<void> _peopleSettled(Store s, String date) async {
-  await dayPeopleSettled(s, date);
   await markPronounDayDirty(s, date);
   await markNoteDayDirty(s, date);
+  await dayPeopleSettled(s, date); // 整理还要等"他 / 她"认完，由下面那一步再通知一次
 }
 
 /// "他 / 她和资料线索"的执行者（模型 = 识别模型；docs/person-views-plan.md §3）。
-DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayPronounsRunner(s, model, proofText: cardCommands(s).proofText);
+DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayPronounsRunner(s, model, proofText: cardCommands(s).proofText, onSettled: dayPeopleSettled);
 
 /// 每天读一遍的执行者（模型 = 识别模型；docs/autobiography-plan.md §7.2）。
 DayNotesRunner dayNotesRunner(Store s, StructuredTaskModel? model) => DayNotesRunner(s, model);

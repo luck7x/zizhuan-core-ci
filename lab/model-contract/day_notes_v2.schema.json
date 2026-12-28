@@ -1,0 +1,134 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "events"
+  ],
+  "properties": {
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card",
+          "kind",
+          "who",
+          "to",
+          "what",
+          "known",
+          "teller",
+          "when",
+          "on",
+          "think",
+          "did",
+          "now",
+          "guess",
+          "feel",
+          "why",
+          "strength",
+          "weight",
+          "quote"
+        ],
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "happen",
+              "plan",
+              "view",
+              "habit",
+              "selfsay",
+              "said",
+              "relation"
+            ]
+          },
+          "who": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "what": {
+            "type": "string"
+          },
+          "known": {
+            "type": "string",
+            "enum": [
+              "亲历",
+              "听说",
+              "我猜",
+              "做梦",
+              "刷到"
+            ]
+          },
+          "teller": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          },
+          "on": {
+            "type": "string"
+          },
+          "think": {
+            "type": "string"
+          },
+          "did": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string"
+          },
+          "guess": {
+            "type": "string"
+          },
+          "feel": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "word",
+                "said",
+                "quote"
+              ],
+              "properties": {
+                "word": {
+                  "type": "string"
+                },
+                "said": {
+                  "type": "boolean"
+                },
+                "quote": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "why": {
+            "type": "string"
+          },
+          "strength": {
+            "type": "integer"
+          },
+          "weight": {
+            "type": "integer"
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -3,7 +3,7 @@
 import 'dart:convert';
 
 /// 写的时候的草稿，校对时不带。
-const portraitDrafts = {'sorted', 'thinking'};
+const portraitDrafts = {'thinking'};
 
 /// 不改的：草稿；别人说过的话（原话，另外一字不差地核对过，改了人称反而对不上）。
 const _untouched = {...portraitDrafts, 'quote'};
@@ -66,7 +66,7 @@ List<String> oddWords(Map<String, Object?> raw) {
     } else if (v is List) {
       v.forEach(walk);
     } else if (v is String) {
-      for (final m in RegExp(r'[^。！？\n]*(材料|用户|卡片里|日记里|记录里|条目)[^。！？\n]*').allMatches(v)) {
+      for (final m in RegExp(r'[^。！？\n]*(材料|用户|卡片里|日记里|记录里|账上|账里|条目)[^。！？\n]*').allMatches(v)) {
         out.add('正文里有"${m[1]}"这样的说法：${m[0]!.trim()}');
       }
     }
@@ -74,4 +74,35 @@ List<String> oddWords(Map<String, Object?> raw) {
 
   walk(raw);
   return out.take(8).toList();
+}
+
+final _marks = RegExp(r'[\s，。、；：！？“”"「」…—（）()|｜\-]'), _sentences = RegExp(r'[^。！？!?\n]+');
+Set<String> _grams(String t) {
+  final x = t.replaceAll(_marks, '');
+  return {for (var i = 0; i + 1 < x.length; i++) x.substring(i, i + 2)};
+}
+
+/// 用字几乎在材料里找不到的句子（两个字两个字地比，重合不到两成）：多半是写顺了手自己发挥的，交给校对的逐句核对。
+/// 猜的、还没看清的、几个词本来就不是照抄，不查；[material] 里的上一版画像不算材料。
+List<String> thinSentences(Map<String, Object?> raw, String material) {
+  final known = _grams(material.split('\n上一版').first), out = <String>[];
+  void walk(Object? v, String key) {
+    if (v is Map) {
+      for (final MapEntry(:key, :value) in v.entries) {
+        if (!_untouched.contains(key) && !const {'words', 'title', 'guess', 'unseen', 'unsure', 'changed', 'his_side'}.contains(key)) walk(value, key as String);
+      }
+    } else if (v is List) {
+      for (final x in v) {
+        walk(x, key);
+      }
+    } else if (v is String) {
+      for (final m in _sentences.allMatches(v)) {
+        final g = _grams(m[0]!);
+        if (g.length >= 8 && g.intersection(known).length < g.length * .2) out.add('「${m[0]!.trim()}」这句在材料里几乎找不到影子：没有依据就删掉');
+      }
+    }
+  }
+
+  walk(raw, '');
+  return out.take(12).toList();
 }

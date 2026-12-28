@@ -17,6 +17,7 @@ import 'package:zizhuan_core/day/src/day_summary_runner.dart';
 import 'package:zizhuan_core/infra/src/db/store.dart';
 
 import '../people/day_people_runner_test.dart' show FakePeople;
+import '../support/fake_task_model.dart';
 import '../support/people_source.dart';
 import 'package:zizhuan_core/infra/src/jobs/job_queue.dart';
 import 'package:zizhuan_core/infra/src/jobs/service_pause.dart';
@@ -363,6 +364,19 @@ void main() {
       expect(await job(), waitingUntil(clock.ms + dayPeopleWaitMs));
       expect(await waits(), [{'logical_date': day, 'since_utc_ms': clock.ms}]);
       expect(fake.calls, isEmpty);
+    });
+
+    test('写了"他""她"的日子：认完人还要等认清指谁，看完马上整理', () async {
+      await cmd.writeCard('上午和小郝去医院，他说没事。');
+      at(12, 30);
+      expect(await runner.runNext(), JobRunResult.waiting);
+      expect(await dayPeopleRunner(s, FakePeople()).runNext(), JobRunResult.done);
+      await drain();
+      expect(fake.calls, isEmpty);
+      final who = FakeTaskModel()..replies.add((error: null, raw: {'who': [{'n': 1, 'ref': '小郝'}]}));
+      expect(await dayPronounsRunner(s, who).runNext(), JobRunResult.done);
+      await drain();
+      expect(fake.calls.single.clauses.last.shown, contains('他〔小郝〕说没事'));
     });
 
     test('一天分几批认：有整理在等就马上排下一批（不等到期），全部认完才整理', () async {

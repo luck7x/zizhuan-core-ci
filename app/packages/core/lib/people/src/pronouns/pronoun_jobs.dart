@@ -1,5 +1,5 @@
 // "他 / 她和资料线索"的调度（docs/person-views-plan.md §3，照按天抽关系的调度）：那一天认人结束时标改动；等那一天认人做完、
-// 内容指纹与上次成功不同才排任务。关系证据等它做完再抽（用得上标注）；全天整理不等它，有标注就用。
+// 内容指纹与上次成功不同才排任务。记账和全天整理都等它做完（docs/understand-once-plan.md ①）。
 // 每晚和升级时全面核对一遍（catchUpPronounDays）：确认新人物、填了性别后指纹变了的日期都会补上。
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
@@ -41,6 +41,17 @@ Future<void> pronounDayDone(Store s, String date, String hash, String model) => 
 Future<bool> pronounsPending(Store s, String date) async {
   if ((await s.q('SELECT 1 FROM pronoun_days WHERE logical_date=? AND dirty_utc_ms IS NOT NULL', [date])).isNotEmpty) return true;
   return (await dayPronounsQueue(s).jobsFor(date)).any((j) => _active.contains(j['state']));
+}
+
+/// 这一天的"他 / 她"马上就要看、或正在看（整理先等它）；正在出错重试的不算，不耽误整理。
+Future<bool> pronounsRunning(Store s, String date) async {
+  final input = await readPronounInput(s, date);
+  if (input == null || input.spots.isEmpty) return false; // 这一天没写"他""她"
+  final active = [for (final j in await dayPronounsQueue(s).jobsFor(date)) if (_active.contains(j['state'])) j];
+  if (active.isNotEmpty) return active.any((j) => j['state'] == 'queued' || j['state'] == 'running');
+  final d = (await s.q('SELECT done_hash FROM pronoun_days WHERE logical_date=? AND dirty_utc_ms IS NOT NULL', [date])).firstOrNull;
+  if (d == null || input.hash == d['done_hash']) return false; // 内容没变
+  return !(await dayPronounsQueue(s).jobsFor(date)).any((j) => j['state'] == 'dead' && j['stage'] == input.hash);
 }
 
 /// 自动入口：标过改动、那一天认人已做完、内容与上次成功不同的日期排任务。返回新排的个数。

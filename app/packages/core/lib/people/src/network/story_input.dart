@@ -7,7 +7,9 @@ import '../../../base/src/content_hash.dart';
 import '../../../infra/src/db/store.dart';
 import '../ai/person_network_assets.dart';
 import '../domain/model_refs.dart';
+import '../domain/pronouns.dart' show stripPronounNotes;
 import '../knowledge/archive.dart';
+import '../pronouns/pronoun_read.dart' show annotatedCardTexts;
 import 'circles.dart';
 import 'pair_edit.dart' show readPairWords;
 import 'person_network.dart' show canonicalPeople;
@@ -49,6 +51,8 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
     pairs.putIfAbsent(k, () => []);
   }
   if (pairs.isEmpty) return const {};
+  // 原文带上"他 / 她""他们"的指代标注
+  final shown = await annotatedCardTexts(s, {for (final l in pairs.values) for (final r in l) r['card_id'] as String: r['content'] as String});
   final archive = await readArchive(s, include: {for (final k in pairs.keys) ...k.split('|')});
   await addCircles(s, archive);
   final circles = await readCircles(s);
@@ -71,7 +75,7 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
         ],
         [
           for (final (i, r) in rows.indexed)
-            '[b${i + 1}] ${r['record_date']} ${r['text']}${(r['label'] as String).isEmpty ? '' : '（关系：${r['label']}）'}｜原文：「${_pointed(_around(r['content'] as String, r['quote'] as String), r['with_json'] as String, (id) => archive.byId[canon[id] ?? id]?.name)}」',
+            '[b${i + 1}] ${r['record_date']} ${r['text']}${(r['label'] as String).isEmpty ? '' : '（关系：${r['label']}）'}｜原文：「${_around(shown[r['card_id']] ?? r['content'] as String, r['quote'] as String)}」',
         ],
         [for (final x in words[pair]?.says ?? const []) '- ${x.date} ${x.text}'],
         {for (final (i, r) in rows.indexed) 'b${i + 1}': r['id'] as String},
@@ -81,7 +85,7 @@ Future<Map<String, StoryInput>> readStoryInputs(Store s, {String? only}) async {
 
 /// 原话所在的整句和后一句：要紧的话常跟在原话后面（"大家都看出来了，就他俩不知道"）。再多就会带进同一张卡里别人的事，模型会安错人。
 String _around(String text, String quote) {
-  final at = text.indexOf(quote);
+  final at = stripPronounNotes(text) == text ? text.indexOf(quote) : _marked(text, quote);
   if (at < 0) return quote; // 原话里的空白和正文不一样时对不上，就只给原话
   final ends = [for (final m in _sentenceEnd.allMatches(text)) m.end], from = ends.where((e) => e <= at).lastOrNull ?? 0, last = at + quote.length;
   final after = [for (final e in ends) if (e >= last) e];
@@ -89,14 +93,14 @@ String _around(String text, String quote) {
   return part.length > quote.length + 160 ? quote : part; // 一口气说到底没有句号的，只给原话
 }
 
-/// 原文里的"他俩""两个人"后面标上第一步认清的人名。
-String _pointed(String text, String withJson, String? Function(String id) nameOf) {
-  var out = text;
-  for (final w in (jsonDecode(withJson) as List).whereType<Map>()) {
-    final words = w['words'] as String, names = [for (final id in (w['people'] as List).cast<String>()) ?nameOf(id)];
-    if (names.isNotEmpty && !out.contains('$words〔')) out = out.replaceFirst(words, '$words〔${names.join('、')}〕');
+/// 原话在带标注的原文里从哪开始（标注里的字不算）。
+int _marked(String text, String quote) {
+  final want = stripPronounNotes(text).indexOf(quote);
+  if (want < 0) return -1;
+  for (var i = text.indexOf(quote[0]); i >= 0; i = text.indexOf(quote[0], i + 1)) {
+    if (stripPronounNotes(text.substring(0, i)).length == want) return i;
   }
-  return out;
+  return -1;
 }
 
 final _sentenceEnd = RegExp(r'[。！？!?\n]+[”"」』]?');

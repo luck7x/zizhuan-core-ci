@@ -7,6 +7,7 @@ import '../../cards/src/day_cards.dart';
 import '../../infra/src/db/store.dart';
 import '../../infra/src/jobs/job_queue.dart';
 import '../../people/src/pipeline/day_people_jobs.dart' show activeDayPeopleJob, startDayPeople;
+import '../../people/src/pronouns/pronoun_jobs.dart' show pronounsRunning;
 
 const dayDirtyPrefix = 'day_dirty:';
 const dayCheckpointHours = [12, 17, 23];
@@ -27,14 +28,14 @@ List<int> dayCheckpoints(String date, String tzName) => wallCheckpoints(date, tz
 bool dayTimeDue(int lastChangedMs, int nowMs, List<int> checkpointsMs) =>
     dueAfterChange(lastChangedMs, nowMs, delayMs: daySummaryDelayMs, checkpointsMs: checkpointsMs);
 
-/// 整理前要不要先等这一天认人（docs/extraction-retire-plan.md §3.4）：返回等到什么时候；null = 不等了，直接整理。
+/// 整理前要不要先等这一天认人、认清"他 / 她"（docs/extraction-retire-plan.md §3.4）：返回等到什么时候；null = 不等了，直接整理。
 /// 没有认人任务就先排上，判断和排队在调用方的同一个事务里。"现在整理"也一样会等。
 /// 起点按"日期 + 内容"记一次：重启、重排、反复点都不重新计时；内容变了才重新开始。
 Future<int?> waitForDayPeople(Store s, String date, String hash) async {
   // 认人正在出错重试（服务不可用、模型用不了……）：不等它，先整理，人物可能不全（2026-12-12：原来会干等到 2 小时）
   final people = await activeDayPeopleJob(s, date);
   if (people != null && people['state'] == 'retry_wait' && !const {null, 'quota'}.contains(people['last_error_class'])) return null;
-  if (!await startDayPeople(s, date)) return null;
+  if (!await startDayPeople(s, date) && !await pronounsRunning(s, date)) return null;
   await s.x(
     'INSERT INTO day_summary_waits (logical_date, source_hash, since_utc_ms) VALUES (?1, ?2, ?3) ON CONFLICT(logical_date) DO UPDATE '
     'SET source_hash=?2, since_utc_ms=CASE WHEN source_hash=?2 THEN since_utc_ms ELSE ?3 END',
@@ -45,12 +46,12 @@ Future<int?> waitForDayPeople(Store s, String date, String hash) async {
   return s.now < until ? until : null;
 }
 
-/// 这一天的一个认人任务结束了（在它结算的同一个事务里，由装配注入）：有整理在等时，还有要认的就接着排下一批，
+/// 这一天的一个认人任务、或"他 / 她"看完了（在它结算的同一个事务里，由装配注入）：有整理在等时，还有要认的就接着排下一批，
 /// 没有了就让整理马上开始。没有整理在等就不管，按认人自己的到期规则走。
 Future<void> dayPeopleSettled(Store s, String date) async {
   final waiting = await s.q(
       "SELECT id FROM processing_jobs WHERE kind='day_summary' AND subject_id=? AND state='retry_wait' AND last_error_class='$dayPeopleWaitError'", [date]);
-  if (waiting.isEmpty || await startDayPeople(s, date)) return;
+  if (waiting.isEmpty || await startDayPeople(s, date) || await pronounsRunning(s, date)) return;
   for (final job in waiting) {
     await KindJobQueue(s, kind: 'day_summary').retryNow(job['id'] as String);
   }

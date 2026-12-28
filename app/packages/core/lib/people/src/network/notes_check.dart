@@ -1,117 +1,163 @@
-// 每天读一遍的输出校验（docs/autobiography-plan.md §7.2 N1）：结构不对（不是 {between: [...], me: [...]}）要返修；单条不合格直接丢掉——
-// 两端不是档案里的人、有一端是"我"、两端相同、枚举不对、原文对不上。中转不执行 strict，card 漏了或写错时用原文在当天的卡里找，唯一对上才算。
-// 两端都要有着落（代码能判定的就不交给模型）：卡片认出了 TA，或原文（含"他 / 她"的标注）里有 TA 的名字或别名，或认清了的"他俩"里有 TA。至少一端在这张卡里；
-// 另一端可以在这一天别的卡里（"晚上他俩吵起来了"，是谁写在下午那张）。没有着落的丢掉。
-// 原话里是"他俩""两个人"的，模型要先在 who 里说清指谁；两端都得在里面、或者在原话里点了名，不然多半是拿旁边的人凑的，丢掉。
+// 每天读一遍的输出校验（docs/understand-once-plan.md ②）：一件件事 → 账本的行。结构不对要返修；单条能救就救（原话抄错了，换成卡片里最像的那一句），
+// 救不了的丢掉并记下原因（存在 relation_days.dropped_json，只留在本机）。
+// 代码能判定的不交给模型：人要是档案里的、这一天确实说到的；"我"统一写成"你"；正文里写到名字的人都算有关；只涉及一个人时"他 / 她"按性别写对；刷到的、梦、固定关系的分量封顶。
+// 是什么事没写的、没给分量的、写着很重的话却没有一条事从那附近来的：列出来返修一次（[gaps]），返修过还这样就算了。
 import '../domain/model_refs.dart';
-import '../domain/pronouns.dart' show stripPronounNotes;
+import '../domain/pronouns.dart' show pronounPattern, stripPronounNotes;
 import '../knowledge/archive.dart';
+import 'ledger.dart' show knownKinds, ledgerMe;
 import 'notes_input.dart';
 
-/// 记下的一条（notes 一行）。[a]、[b] 只有两个别人之间的才有；[about] 关于"我"的才用 [kind] 和 [people]。
-/// [pointed]：这张卡里"他俩""两个人"各指谁（写来龙去脉时标在原文里，不让模型再猜一遍）。
+/// 记下的一条（notes 一行）。[a]、[b] 只有两个别人之间的才有。
 class DayNote {
-  const DayNote.pair({required this.cardId, required String this.a, required String this.b, required this.label, required this.text, required this.how,
-      required this.tone, required this.quote, this.pointed = const []})
-      : about = 'pair', kind = '', people = const [];
-  const DayNote.me({required this.cardId, required this.kind, required this.text, required this.people, required this.quote})
-      : about = 'me', a = null, b = null, label = '', how = '', tone = 'plain', pointed = const [];
-  final String cardId, about, kind, label, text, how, tone, quote;
+  const DayNote.pair({required this.cardId, required String this.a, required String this.b, required this.text, required this.how, required this.quote})
+      : about = 'pair', kind = '', people = const [], weight = 2, detail = const {};
+  const DayNote.event({required this.cardId, required this.kind, required this.text, required this.people, required this.quote, required this.weight, required this.detail})
+      : about = 'event', a = null, b = null, how = '';
+  final String cardId, about, kind, text, how, quote;
   final String? a, b;
   final List<String> people;
-  final List<({String words, List<String> people})> pointed;
-
-  /// 存进 with_json 的内容。
-  Object get extra => about == 'me' ? people : [for (final p in pointed) {'words': p.words, 'people': p.people}];
+  final int weight;
+  final Map<String, Object?> detail;
 }
 
-/// "我"的记录一天最多这么多条（提示词里也这么说，多出来的不要）。
-const maxMeNotes = 6;
-
-const _how = {'said', 'event', 'sense'}, _tones = {'good', 'bad', 'plain'};
-const meKinds = {'doing', 'feeling', 'care', 'want', 'decide', 'held', 'habit', 'selfsay', 'said', 'toward'};
+/// 一天最多记这么多条（提示词里说 25 条）。
+const maxDayEvents = 40;
+const eventKinds = {'happen', 'plan', 'view', 'habit', 'selfsay', 'said', 'relation'};
 
 // 去掉空白和"他 / 她"的指代标注再比（原文带了标注，模型照抄时可能带也可能不带）
 String _bare(String s) => stripPronounNotes(s).replaceAll(RegExp(r'\s'), '');
 String _str(Object? x) => x is String ? x.trim() : '';
 
-({List<DayNote> notes, List<String> structural, List<String> dropped}) checkNotes(Object? raw, NotesInput input, PersonArchive archive) {
-  if (raw is! Map || raw['between'] is! List || raw['me'] is! List) {
-    return (notes: const [], structural: const ['顶层应是 {"between": [...], "me": [...]}'], dropped: const []);
+/// 不在引号里的"我"写成"你"（"自我"除外）。
+String asYou(String t) => t.replaceAllMapped(RegExp(r'“[^”]*”|「[^」]*」|"[^"]*"|(?<!自)我'), (m) => m[0] == '我' ? '你' : m[0]!);
+
+final _date = RegExp(r'^\d{4}(-\d{2}(-\d{2})?)?$'), _sentence = RegExp(r'[^。！？!?\n]+[。！？!?]*');
+
+final _code = RegExp(r'(?<![A-Za-z0-9])P\d{1,3}(?![A-Za-z0-9])'); // 漏写成编号的人：换成名字
+
+/// 说得很重的话：附近一条事都没记，多半是漏了。
+final _loud = RegExp('气得|越想越|睡不着|没睡着|一宿没睡|一夜没睡|一晚上没睡|哭了|骗我|骗了我|瞒着|没法再?信|很难再|再也不|放不下|害怕|感动|愧疚|过意不去|对不起');
+
+({List<DayNote> notes, List<String> structural, List<String> gaps, List<String> dropped}) checkNotes(Object? raw, NotesInput input, PersonArchive archive) {
+  if (raw is! Map || raw['events'] is! List) {
+    return (notes: const [], structural: const ['顶层应是 {"events": [...]}'], gaps: const [], dropped: const []);
   }
-  final byKey = {for (final c in input.cards) c.key: c};
-  final pairs = <DayNote>[], me = <DayNote>[], dropped = <String>[], seen = <String>{};
-  String? person(Object? raw) => archive.byKey[refOf(raw)]?.id;
-  bool present(String id, NotesCard c) {
-    if (c.people.containsKey(id)) return true;
+  final byKey = {for (final c in input.cards) c.key: c}, byName = {for (final p in archive.people) for (final n in [p.name, ...p.aliases]) n: p.id};
+  final dropped = <String>[], gaps = <String>[], events = <DayNote>[], pairs = <DayNote>[], seen = <String>{}, covered = <String, List<int>>{};
+  bool today(String id) {
     final p = archive.byId[id]!;
-    return [p.name, ...p.aliases].any((n) => n.isNotEmpty && c.text.contains(n));
+    return input.cards.any((c) => c.people.containsKey(id) || [p.name, ...p.aliases].any((n) => n.isNotEmpty && c.text.contains(n)));
   }
 
-  bool today(String id) => input.cards.any((c) => present(id, c));
-
-  // who：没点名的说法 → 指的那几个人（认清了的才算）
-  final who = [
-    for (final w in raw['who'] is List ? raw['who'] as List : const [])
-      if (w is Map && w['people'] is List)
-        (card: refOf(w['card'], prefix: 'c'), words: _bare(_str(w['words'])), people: {for (final p in w['people'] as List) ?person(p)}),
-  ];
-  Iterable<Set<String>> pointed(NotesCard c, String quote) =>
-      [for (final w in who) if (w.card == c.key && w.words.isNotEmpty && w.people.isNotEmpty && _bare(quote).contains(w.words)) w.people];
-  bool here(String id, NotesCard c, String quote) => present(id, c) || pointed(c, quote).any((p) => p.contains(id));
-  bool meant(String id, NotesCard c, String quote) {
-    final said = pointed(c, quote);
-    final p = archive.byId[id]!;
-    return said.isEmpty || said.any((s) => s.contains(id)) || [p.name, ...p.aliases].any((n) => n.isNotEmpty && quote.contains(n));
+  /// 参与的人："我"、这一天说到的档案里的人、称呼；对不上返回 null。
+  String? person(Object? x) {
+    final t = _str(x);
+    if (t.isEmpty) return null;
+    if (t == '我' || t == '你') return ledgerMe;
+    final id = archive.byKey[refOf(t)]?.id ?? byName[t];
+    if (id != null) return today(id) ? id : null;
+    return refOf(t).startsWith(RegExp(r'P\d')) || t.length > 12 ? null : asYou(t);
   }
 
-  /// 这条说的是哪张卡：原话要在那张卡里一字不差；对不上返回 null。
-  NotesCard? cardOf(Map<Object?, Object?> e, String quote) {
-    final q = _bare(quote);
-    if (q.isEmpty) return null;
-    final c = byKey[refOf(e['card'], prefix: 'c')];
-    if (c != null && _bare(c.text).contains(q)) return c;
-    final hits = [for (final x in input.cards) if (_bare(x.text).contains(q)) x];
-    return hits.length == 1 ? hits.single : null;
-  }
-
-  for (final e in raw['between'] as List) {
-    if (e is! Map) {
-      dropped.add('不是对象');
+  for (final (i, e) in (raw['events'] as List).indexed) {
+    if (e is! Map || events.length >= maxDayEvents) {
+      dropped.add('第 ${i + 1} 条：${e is Map ? '太多了' : '不是对象'}');
       continue;
     }
-    final quote = _str(e['quote']), c = cardOf(e, quote), a = person(e['a']), b = person(e['b']), text = withoutRefs(_str(e['what']));
-    if (c == null) {
-      dropped.add('${e['card']} 的原文片段对不上');
-    } else if (a == null || b == null || a == b) {
-      dropped.add('${c.key} 的两端不对 ${e['a']}-${e['b']}');
-    } else if (!(here(a, c, quote) && today(b) || here(b, c, quote) && today(a))) {
-      dropped.add('${c.key} 的一端没有着落 ${e['a']}-${e['b']}');
-    } else if (!meant(a, c, quote) || !meant(b, c, quote)) {
-      dropped.add('${c.key} 的"他俩"不是这两个人 ${e['a']}-${e['b']}');
-    } else if (text.isEmpty || !_how.contains(e['basis']) || !_tones.contains(e['tone'])) {
-      dropped.add('${c.key} 的内容或枚举不对');
-    } else if (seen.add('${c.id}|${pairKeyOf(a, b)}|$text')) {
-      final label = withoutRefs(_str(e['relation']));
-      pairs.add(DayNote.pair(cardId: c.id, a: a, b: b, label: label.length > 12 ? '' : label, text: text, how: e['basis'] as String,
-          tone: e['tone'] as String, quote: stripPronounNotes(quote).trim(),
-          pointed: [for (final w in who) if (w.card == c.key && w.words.isNotEmpty && w.people.isNotEmpty) (words: w.words, people: w.people.toList())]));
+    final kind = eventKinds.contains(e['kind']) ? e['kind'] as String : 'happen';
+    List<String> refs(Object? l) => {for (final x in l is List ? l : const []) ?person(x)}.toList();
+    final who = refs(e['who']), to = [for (final x in refs(e['to'])) if (!who.contains(x)) x], ids = {for (final x in [...who, ...to]) if (archive.byId.containsKey(x)) x};
+    final gender = ids.length == 1 && [...who, ...to].every((x) => x == ledgerMe || ids.contains(x)) ? archive.byId[ids.single]!.gender : '';
+    String text(Object? x) {
+      final t = asYou(stripPronounNotes(_str(x)).replaceAllMapped(_code, (m) => archive.byKey[m[0]]?.name ?? ''));
+      return gender == '男' || gender == '女' ? t.replaceAllMapped(pronounPattern, (m) => m[2] == null ? (gender == '男' ? '他' : '她') : m[0]!) : t;
     }
-  }
-  for (final e in raw['me'] as List) {
-    if (e is! Map || me.length >= maxMeNotes) {
-      dropped.add('"我"的记录多出来的');
+
+    final what = text(e['what']);
+    if (what.isEmpty || kind == 'relation' && ids.length < 2) {
+      dropped.add('第 ${i + 1} 条：${what.isEmpty ? '没写是什么事' : '固定关系只记两个别人之间的'} $what');
+      if (what.isEmpty) gaps.add('第 ${i + 1} 条的 what 是空的${_str(e['quote']).isEmpty ? '' : '（原话「${_str(e['quote'])}」）'}，写清楚是什么事');
       continue;
     }
-    final quote = _str(e['quote']), c = cardOf(e, quote), text = withoutRefs(_str(e['text']));
-    if (c == null) {
-      dropped.add('${e['card']} 的原文片段对不上');
-    } else if (text.isEmpty || !meKinds.contains(e['kind'])) {
-      dropped.add('${c.key} 的内容或类别不对');
-    } else if (seen.add('${c.id}|me|$text')) {
-      me.add(DayNote.me(cardId: c.id, kind: e['kind'] as String, text: text, quote: stripPronounNotes(quote).trim(),
-          people: {for (final p in e['with'] is List ? e['with'] as List : const []) ?person(p)}.toList()));
+    // 原话：在哪张卡里；抄错了就换成那张卡里和这件事最像的一句
+    var quote = _str(e['quote']), card = byKey[refOf(e['card'], prefix: 'c')];
+    bool has(NotesCard c, String q) => q.isNotEmpty && _bare(c.text).contains(_bare(q));
+    if (card == null || !has(card, quote)) {
+      final hits = [for (final c in input.cards) if (has(c, quote)) c];
+      if (hits.length == 1) {
+        card = hits.single;
+      } else {
+        final near = _nearest(what, card == null ? input.cards : [card]);
+        if (near == null) {
+          dropped.add('第 ${i + 1} 条：原话对不上 $what');
+          continue;
+        }
+        dropped.add('第 ${i + 1} 条：原话抄错了，换成最像的一句 $quote');
+        (card, quote) = near;
+      }
+    }
+    if (!seen.add('${card.id}|$what')) continue;
+    if (e['weight'] is! int) gaps.add('「${what.length > 24 ? what.substring(0, 24) : what}」没有写 weight');
+    final known = knownKinds.contains(e['known']) ? e['known'] as String : '亲历';
+    final most = known == '刷到' || kind == 'relation' ? 2 : known == '做梦' ? 3 : 5, // 梦只是线索，重的是它牵出来的那件事
+         weight = (e['weight'] is int ? e['weight'] as int : 2).clamp(1, most);
+    final on = _str(e['on']), feel = <Map<String, Object?>>[];
+    for (final f in e['feel'] is List ? e['feel'] as List : const []) {
+      if (f is! Map || _str(f['word']).isEmpty || !has(card, _str(f['quote']))) continue; // 情绪没有原话撑着的不要
+      feel.add({'word': _str(f['word']), 'said': f['said'] == true, 'quote': stripPronounNotes(_str(f['quote']))});
+    }
+    for (final q in [quote, for (final f in feel) f['quote'] as String]) {
+      final at = _bare(card.text).indexOf(_bare(q));
+      if (at >= 0) (covered[card.id] ??= []).add(at);
+    }
+    final plain = stripPronounNotes(quote);
+    // 模型常漏写参与的人：正文里写到名字的都算有关；一个人都没写的，写到"你"就是你
+    if (who.isEmpty && to.isEmpty && what.contains('你')) who.add(ledgerMe);
+    final named = {...ids, for (final p in archive.people) if (!ids.contains(p.id) && [p.name, ...p.aliases].any((n) => n.length >= 2 && what.contains(n)) && today(p.id)) p.id};
+    events.add(DayNote.event(cardId: card.id, kind: kind, text: what, people: named.toList(), quote: plain, weight: weight, detail: {
+      'who': who, 'to': to, 'known': known,
+      for (final k in const ['teller', 'when', 'think', 'did', 'now', 'guess', 'why'])
+        if (k == 'teller' ? switch (person(e[k])) { null => '', final id => archive.byId[id]?.name ?? (id == ledgerMe ? '' : id) } : text(e[k]) case final t when t.isNotEmpty) k: t,
+      if (_date.hasMatch(on) && (kind == 'plan' || on.compareTo(input.date) <= 0)) 'on': on,
+      if (e['strength'] is int) 'strength': (e['strength'] as int).clamp(1, 5),
+      if (feel.isNotEmpty) 'feel': feel,
+    }));
+    // 涉及两个别人的：他们之间也算一条。人多的只算"谁对谁"
+    final all = ids.toList(), few = all.length <= 3;
+    for (var x = 0; x < all.length; x++) {
+      for (var y = x + 1; y < all.length; y++) {
+        if (!few && who.contains(all[x]) == who.contains(all[y])) continue;
+        pairs.add(DayNote.pair(cardId: card.id, a: all[x], b: all[y], text: what, how: kind == 'relation' ? 'said' : 'event', quote: plain));
+      }
     }
   }
-  return (notes: [...pairs, ...me], structural: const [], dropped: dropped);
+  if (events.isEmpty && input.cards.fold(0, (n, c) => n + c.text.length) >= 60) {
+    return (notes: const [], structural: const ['events 是空的：这一天写了不少，至少把发生的事和打算记下来'], gaps: const [], dropped: dropped);
+  }
+  for (final c in input.cards) {
+    final t = _bare(c.text), at = covered[c.id] ?? const <int>[];
+    var last = -300;
+    for (final m in _loud.allMatches(t)) {
+      if (m.start - last < 200 || at.any((x) => (x - m.start).abs() < 200)) continue;
+      last = m.start;
+      gaps.add('[${c.key}]「${t.substring((m.start - 24).clamp(0, t.length), (m.end + 16).clamp(0, t.length))}」附近的事一条都没记，看看是不是漏了');
+    }
+  }
+  return (notes: [...events, ...pairs], structural: const [], gaps: gaps, dropped: dropped);
+}
+
+/// 和 [what] 用字最像的一句（按两个字两个字地比）；太不像返回 null。
+(NotesCard, String)? _nearest(String what, List<NotesCard> cards) {
+  Set<String> grams(String t) => {for (var i = 0; i + 1 < t.length; i++) t.substring(i, i + 2)};
+  final want = grams(_bare(what));
+  (NotesCard, String)? best;
+  var most = 2;
+  for (final c in cards) {
+    for (final m in _sentence.allMatches(c.text)) {
+      final n = grams(_bare(m[0]!)).intersection(want).length;
+      if (n > most) (most, best) = (n, (c, m[0]!.trim()));
+    }
+  }
+  return best;
 }

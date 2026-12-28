@@ -1,42 +1,38 @@
-// "他 / 她"指谁（docs/person-views-plan.md §3）的纯函数：代码认哪些字是单数代词、模型给的片段对到哪一处、给下游的原文加标注。
-// 实验 lab/pronoun-exp 用同一个规则计分。
+// "他 / 她"指谁（docs/person-views-plan.md §3；0.12 改成编号，docs/understand-once-plan.md ①）的纯函数：代码认哪些字是指人的代词、
+// 给每一处放上编号让模型逐个填、给下游的原文加标注。实验 lab/understand-exp 用同一条规则（world.py 的 PRONOUN）。
 //
-// 认的是单数的"他""她"：不算"其他""吉他""他们""她们""他人""他乡""他俩"，也不算口头禅"他妈"（"他妈妈"算）。
-final pronounPattern = RegExp(r'(?<![其吉])(他|她)(?!们|人|乡|俩|妈(?!妈))');
+// 认"他""她"和"他们""他俩"：不算"其他""吉他""他乡""关心他人"（"他人很好"算），也不算口头禅"他妈"（"他妈妈"算）。
+final pronounPattern = RegExp(r'(?<![其吉])(他|她)(们|俩)?(?!人(?!其实|挺|很|真|还|不|特别|好|呢|也|在|都|是)|乡|妈(?!妈))');
 
-/// 原文里每个单数代词的位置（UTF-16）。
+/// 原文里每一处代词的位置（UTF-16）。
 List<int> pronounOffsets(String text) => [for (final m in pronounPattern.allMatches(text)) m.start];
 
-/// 模型给的条目（quote 以代词结尾，按原文顺序）→ 代词位置 → 条目。按顺序往后找，找不到再从头找；结尾不是代词、对不上代词位置、
-/// 同一处给了两次的都丢掉。
-Map<int, Map> locatePronouns(String text, List<Map> items) {
-  final occ = pronounOffsets(text).toSet(), out = <int, Map>{};
-  var cursor = 0;
-  for (final it in items) {
-    final q = it['quote'] is String ? (it['quote'] as String).trim() : '';
-    if (q.isEmpty || !(q.endsWith('他') || q.endsWith('她'))) continue;
-    var i = text.indexOf(q, cursor);
-    if (i < 0) i = text.indexOf(q);
-    if (i < 0) continue;
-    final at = i + q.length - 1;
-    if (!occ.contains(at) || out.containsKey(at)) continue;
-    out[at] = it;
-    cursor = at + 1;
-  }
-  return out;
+/// "他们""他俩"。
+bool isPlural(String text, int at) => at + 1 < text.length && (text[at + 1] == '们' || text[at + 1] == '俩');
+
+/// 指的不是认识的人（AI、机器、博主、泛指）；认不清。存在 card_pronouns.name 里，读出来换成给模型看的说法。
+const pronounNobody = '', pronounUnsure = '?';
+
+/// 每一处后面放上编号 <1>、<2>……，从 [from] 接着数。
+({String text, List<int> at}) numberPronouns(String text, int from) {
+  final at = pronounOffsets(text);
+  return (text: _after(text, {for (final (i, a) in at.indexed) a: '<${from + i}>'}), at: at);
 }
 
 /// 给原文加指代标注：在代词后面插"〔名字〕"（[names]：代词位置 → 名字）。给模型看的原文都这样标，模型照抄片段时用 [stripPronounNotes] 去掉。
-String annotatePronouns(String text, Map<int, String> names) {
-  if (names.isEmpty) return text;
+String annotatePronouns(String text, Map<int, String> names) => _after(text, {for (final MapEntry(:key, :value) in names.entries) key: '〔$value〕'});
+
+String _after(String text, Map<int, String> marks) {
+  if (marks.isEmpty) return text;
   final b = StringBuffer();
   var last = 0;
-  for (final at in names.keys.toList()..sort()) {
+  for (final at in marks.keys.toList()..sort()) {
     if (at < last || at >= text.length) continue;
+    final end = at + (isPlural(text, at) ? 2 : 1);
     b
-      ..write(text.substring(last, at + 1))
-      ..write('〔${names[at]}〕');
-    last = at + 1;
+      ..write(text.substring(last, end))
+      ..write(marks[at]);
+    last = end;
   }
   b.write(text.substring(last));
   return b.toString();
@@ -54,3 +50,6 @@ bool pronounMismatch(String written, String gender) {
   if (g == '女') return written == '他';
   return false;
 }
+
+/// 以 [at] 这个代词结尾的一小段原文（"他""她"看成一样）：用户答过的"这里是谁"靠它认回同一处，前后改了别的字也还在。
+String pronounContext(String text, int at) => text.substring(at < 12 ? 0 : at - 12, at + 1).replaceAll('她', '他');

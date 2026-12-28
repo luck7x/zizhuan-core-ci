@@ -11,6 +11,7 @@ import '../../../infra/src/jobs/service_pause.dart';
 import '../ai/person_network_model.dart';
 import '../proof/pronoun_fixes.dart';
 import '../proof/respell.dart' show ProofText;
+import 'pronoun_answers.dart';
 import 'pronoun_check.dart';
 import 'pronoun_input.dart';
 import 'pronoun_jobs.dart';
@@ -19,10 +20,13 @@ import 'pronoun_read.dart' show syncProfileSuggestions;
 class _Lost implements Exception {}
 
 class DayPronounsRunner {
-  DayPronounsRunner(this.s, this.model, {required this.proofText, this.renewEvery = const Duration(seconds: 20)}) : queue = dayPronounsQueue(s);
+  DayPronounsRunner(this.s, this.model, {required this.proofText, this.onSettled, this.renewEvery = const Duration(seconds: 20)}) : queue = dayPronounsQueue(s);
 
   /// 写错的"他 / 她"怎么改进正文（装配注入卡片命令）。
   final ProofText proofText;
+
+  /// 这一天看完了（同一个事务里）：整理在等它的就开始（装配注入）。
+  final Future<void> Function(Store s, String date)? onSettled;
   final Store s;
   final StructuredTaskModel? model;
   final KindJobQueue queue;
@@ -86,8 +90,9 @@ class DayPronounsRunner {
       var reply = await m.request([user], beforeRequest: before);
       if (await failed(reply.error) case final r?) return r;
       var check = checkDayPronouns(reply.raw, input);
-      if (check.structural.isNotEmpty) {
-        if (job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
+      if (check.structural.isNotEmpty && job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
+      if (check.structural.isNotEmpty || check.missing.isNotEmpty && job['repair_used'] != 1) {
+        final first = reply.raw;
         Future<void> beforeRepair() async {
           if (!await valid() || !await s.tx(() async => await valid() && await queue.markRepairUsed(job))) throw _Lost();
         }
@@ -95,10 +100,16 @@ class DayPronounsRunner {
         reply = await m.request([
           user,
           {'role': 'assistant', 'content': jsonEncode(reply.raw)},
-          {'role': 'user', 'content': '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'},
+          {'role': 'user', 'content': check.structural.isNotEmpty
+              ? '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'
+              : '这几号漏了：${check.missing.join('、')}。同样的格式再输出一次，who 里只写这几号，talk、profile 写空数组。'},
         ], beforeRequest: beforeRepair);
-        if (await failed(reply.error) case final r?) return r;
-        check = checkDayPronouns(reply.raw, input);
+        final had = check.structural.isEmpty ? first : null;
+        if (had == null || reply.error == null) {
+          if (await failed(reply.error) case final r?) return r;
+          check = checkDayPronouns(reply.raw, input, had: had); // 补来的和原来的合在一起；补问没成就用原来的，漏的记成不确定
+          if (check.structural.isNotEmpty && had != null) check = checkDayPronouns(had, input);
+        }
         if (check.structural.isNotEmpty) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
       }
       return await s.tx(() async {
@@ -109,13 +120,15 @@ class DayPronounsRunner {
           return JobRunResult.superseded;
         }
         for (final c in input.cards) {
-          final (revision, refs) = await proofPronouns(s, proofText, input.archive, cardId: c.id, revision: c.revision, text: c.text, refs: check.pronouns[c.id] ?? const []);
+          final said = await withAnswers(s, c.id, c.text, check.pronouns[c.id] ?? const []); // 用户答过的为准
+          final (revision, refs) = await proofPronouns(s, proofText, input.archive, cardId: c.id, revision: c.revision, text: c.text, refs: said);
           await writeCardPronouns(s, c.id, revision, refs, check.profile[c.id] ?? const []);
         }
         // 改了字，卡片换了版本：按改好以后的样子记指纹，不为这几个字再请求一次
         await pronounDayDone(s, date, (await readPronounInput(s, date))?.hash ?? input.hash, m.model);
         await queue.settle(job, 'done');
         await syncProfileSuggestions(s);
+        await onSettled?.call(s, date);
         return JobRunResult.done;
       });
     } on _Lost {

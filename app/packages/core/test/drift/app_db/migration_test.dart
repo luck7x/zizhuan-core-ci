@@ -33,6 +33,7 @@ import 'generated/schema_v25.dart' as v25;
 import 'generated/schema_v26.dart' as v26;
 import 'generated/schema_v27.dart' as v27;
 import 'generated/schema_v28.dart' as v28;
+import 'generated/schema_v29.dart' as v29;
 
 void main() {
   setUpAll(() {
@@ -919,6 +920,32 @@ void main() {
       for (final (sql, n) in const [('SELECT 1 FROM redo_days', 0), ('SELECT 1 FROM pair_words', 0), ('SELECT 1 FROM people_chat_turns', 0), ('SELECT 1 FROM user_relations', 1)]) {
         expect(await db.customSelect(sql).get(), hasLength(n), reason: sql);
       }
+    } finally { await db.close(); }
+  });
+
+  test('v29 升级 v30：关于"我"的旧记录当成普通的事留着，两个人之间的、划掉过的原样；账本多了分量和细节；建出你答过的"他是谁"', () async {
+    final verifier = SchemaVerifier(GeneratedHelper()), schema = await verifier.schemaAt(29);
+    final old = v29.DatabaseAtV29(schema.newConnection());
+    for (final sql in [
+      "INSERT INTO cards (id, content, revision, input_utc_ms, input_tz, input_offset_min, day_boundary_min, record_date, created_utc_ms, updated_utc_ms) "
+          "VALUES ('c1','程野来了。',1,1,'Asia/Shanghai',480,240,'2026-12-20',1,1)",
+      "INSERT INTO people (id, display_name, palette_id, is_self, confirmed_utc_ms) VALUES ('pa','程野',1,0,1), ('pb','周航',2,0,1)",
+      "INSERT INTO notes (id, logical_date, card_id, about, kind, text, quote, with_json, created_utc_ms) VALUES ('n1','2026-12-20','c1','me','feeling','你有点累','程野来了','[\"pa\"]',5)",
+      "INSERT INTO notes (id, logical_date, card_id, about, a_person_id, b_person_id, label, text, how, quote, revoked_utc_ms, created_utc_ms) VALUES ('n2','2026-12-20','c1','pair','pa','pb','朋友','一起来的','event','程野来了',7,5)",
+      "INSERT INTO relation_days (logical_date, done_hash, done_utc_ms) VALUES ('2026-12-20','h',1)",
+    ]) {
+      await old.customStatement(sql);
+    }
+    await old.close();
+    final db = assembledDb(schema.newConnection());
+    try {
+      await verifier.migrateAndValidate(db, 30);
+      Future<List<Map<String, Object?>>> all(String sql) async => [for (final r in await db.customSelect(sql).get()) r.data];
+      expect(await all('SELECT id, about, a_person_id, label, text, weight, detail_json, revoked_utc_ms FROM notes ORDER BY id'), [
+        {'id': 'n1', 'about': 'event', 'a_person_id': null, 'label': '', 'text': '你有点累', 'weight': 2, 'detail_json': '{}', 'revoked_utc_ms': null},
+        {'id': 'n2', 'about': 'pair', 'a_person_id': 'pa', 'label': '朋友', 'text': '一起来的', 'weight': 2, 'detail_json': '{}', 'revoked_utc_ms': 7},
+      ]);
+      expect([await all('SELECT * FROM pronoun_answers'), await all('SELECT done_hash, dropped_json FROM relation_days')], [isEmpty, [{'done_hash': 'h', 'dropped_json': null}]]);
     } finally { await db.close(); }
   });
 }

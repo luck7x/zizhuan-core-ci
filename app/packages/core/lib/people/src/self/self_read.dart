@@ -6,19 +6,22 @@ import '../../../infra/src/db/store.dart';
 /// 依据：[card] 是哪张卡片（你亲口说的为空），[quote] 是原话。
 typedef SelfBasis = ({String? card, String date, String quote});
 
-/// 自画像里的一条。[kind]：look / want / dodge（你的样子、在意的、躲着的），别的栏为空；[title]：小标题，或人名、谁说的。
+/// 自画像里的一条。[kind]：look / want / dodge / trigger / loop / guess / relief（你的样子、在意的、躲着的、碰到什么会起反应、说的和做的、怎么猜别人、
+/// 怎么缓过来），别的栏为空；[title]：小标题，或人名、谁说的；[touches]、[guess] 只有"一直放在心上的"用：后来哪些事连着它、哪些只是你猜的。
 class SelfPart {
-  const SelfPart({this.kind = '', this.title = '', required this.text, this.personId, this.basis = const []});
-  final String kind, title, text;
+  const SelfPart({this.kind = '', this.title = '', required this.text, this.touches = '', this.guess = '', this.personId, this.basis = const []});
+  final String kind, title, text, touches, guess;
   final String? personId;
   final List<SelfBasis> basis;
 
   static SelfPart of(Object? v) {
     final m = (v as Map).cast<String, Object?>();
-    return SelfPart(kind: m['kind'] as String? ?? '', title: m['title'] as String? ?? '', text: m['text'] as String, personId: m['person'] as String?, basis: basisOf(m['basis']));
+    return SelfPart(kind: m['kind'] as String? ?? '', title: m['title'] as String? ?? '', text: m['text'] as String, touches: m['touches'] as String? ?? '', guess: m['guess'] as String? ?? '',
+        personId: m['person'] as String?, basis: basisOf(m['basis']));
   }
 
-  Map<String, Object?> toJson() => {if (kind.isNotEmpty) 'kind': kind, if (title.isNotEmpty) 'title': title, 'text': text, 'person': ?personId, 'basis': basisJson(basis)};
+  Map<String, Object?> toJson() => {if (kind.isNotEmpty) 'kind': kind, if (title.isNotEmpty) 'title': title, 'text': text, if (touches.isNotEmpty) 'touches': touches, if (guess.isNotEmpty) 'guess': guess,
+        'person': ?personId, 'basis': basisJson(basis)};
 }
 
 List<SelfBasis> basisOf(Object? v) =>
@@ -33,12 +36,12 @@ class SelfChange {
 }
 
 class SelfPortrait {
-  const SelfPortrait({required this.month, required this.atUtcMs, required this.now, required this.traits, required this.withPeople, required this.voices, required this.changes,
+  const SelfPortrait({required this.month, required this.atUtcMs, required this.now, required this.heavy, required this.traits, required this.withPeople, required this.voices, required this.changes,
       required this.unsure});
   final String month; // YYYY-MM
   final int atUtcMs;
   final SelfPart? now; // 划掉了为空
-  final List<SelfPart> traits, withPeople, voices; // voices：title = 谁说的，text = 原话
+  final List<SelfPart> heavy, traits, withPeople, voices; // heavy：一直放在心上的事（0.12 起）；voices：title = 谁说的，text = 原话
   final List<SelfChange> changes;
   final List<String> unsure;
 }
@@ -52,11 +55,12 @@ Future<SelfPortrait?> readSelfPortrait(Store s, {String? month}) async {
   final row = (await s.q('SELECT * FROM self_portraits ${month == null ? '' : 'WHERE month = ?'} ORDER BY month DESC LIMIT 1', [?month])).firstOrNull;
   if (row == null) return null;
   final struck = await _struck(s), j = (jsonDecode(row['portrait_json'] as String) as Map).cast<String, Object?>(), now = SelfPart.of(j['now']);
-  List<SelfPart> parts(String k) => [for (final x in j[k] as List) if (!struck.contains((x as Map)['text'])) SelfPart.of(x)];
+  List<SelfPart> parts(String k) => [for (final x in j[k] as List? ?? const []) if (!struck.contains((x as Map)['text'])) SelfPart.of(x)];
   return SelfPortrait(
     month: row['month'] as String,
     atUtcMs: row['generated_utc_ms'] as int,
     now: struck.contains(now.text) ? null : now,
+    heavy: parts('heavy'),
     traits: parts('traits'),
     withPeople: parts('with'),
     voices: parts('voices'),
