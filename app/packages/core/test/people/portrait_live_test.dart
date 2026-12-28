@@ -115,7 +115,7 @@ void main() {
     /// 写自画像和三个人的画像，存成文件，返回写出来的行。
     Future<Map<String, List<Row>>> write(Store s, String model, String name) async {
       final http = ModelHttp(), cfg = config(model), bad = <String>[], times = <int>[];
-      final runner = personPortraitRunner(s, personPortraitModel(http, cfg, key: key, model: model), selfModel: selfPortraitModel(http, cfg, key: key, model: model), tzName: _tz);
+      final runner = personPortraitRunner(s, portraitModel(http, cfg, key: key, model: model), selfModel: selfPortraitModel(http, cfg, key: key, model: model), tzName: _tz);
       expect(await enqueueSelfPortrait(s, tzName: _tz, force: true), isTrue, reason: '$name 自画像没排上');
       final ids = {for (final r in await s.q('SELECT id, display_name FROM people WHERE is_self = 0')) if (_people.contains(r['display_name'])) r['id'] as String: r['display_name'] as String};
       await enqueuePortraits(s, tzName: _tz, force: true, people: ids.keys.toList());
