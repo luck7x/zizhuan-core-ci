@@ -26,7 +26,20 @@ final _whoMark = RegExp('〔[^〕]*〕');
 String withoutKeys(String text, Set<String> keys) => withoutCodes(text.replaceAll(_whoMark, '').replaceAllMapped(_group,
         (m) => RegExp(r'[a-zA-Z]\d+').allMatches(m[1]!).every((k) => keys.contains(k[0]!.toLowerCase())) ? '' : m[0]!))
     .replaceAllMapped(_ownKey, (m) => keys.contains(m[1]!.toLowerCase()) ? '' : m[0]!)
+    .replaceAll(_ledgerTalk, '')
+    .tidy()
     .trim();
+
+/// "账上没有他说过"这样的半句：读的人不知道有这本账，提示词和校对都拦过，漏下的在这里去掉。只认"账上写着 / 没有他……"，不碰"账上没钱"。
+final _ledgerTalk = RegExp('[^，。！？；\\n]*(?:账|材料)[上里](?:也|都|只|并)?(?:没有?(?:他|她|写|记|说|提|看)|写着|提到)[^，。！？；\\n]*');
+
+extension TidyText on String {
+  /// 去掉半句以后理顺标点：开头的、句号后面多出来的去掉，"，。"变"。"。
+  String tidy() => replaceFirst(RegExp('^[，、。；：]+'), '')
+      .replaceAllMapped(RegExp('([。！？；])[，、；：。]+'), (m) => m[1]!)
+      .replaceAllMapped(RegExp('[，、；：]+([。！？])'), (m) => m[1]!)
+      .replaceAllMapped(RegExp('([，、])[，、]+'), (m) => m[1]!);
+}
 
 /// 有的中转不强制模型按格式交（2026-12-27 实测：四段都没写依据、后面几栏干脆没写）：照 [schema] 查缺的、类型不对的，返修时告诉它。草稿不查。
 List<String> schemaGaps(Object? raw, Map<String, dynamic> schema, {String at = ''}) {

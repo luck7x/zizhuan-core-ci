@@ -2,6 +2,8 @@
 // 交回同一个模型，只要它交出要改的句子（原句、为什么、改成什么；空 = 删掉），由程序换进去——没点到的句子一个字都不会动。
 import 'dart:convert';
 
+import 'portrait_check.dart' show TidyText;
+
 /// 写的时候的草稿，校对时不带。
 const portraitDrafts = {'thinking'};
 
@@ -42,8 +44,7 @@ String proofMessage(String material, Map<String, Object?> raw, List<String> hint
       out.write(x.now);
       last = x.to;
     }
-    // 删掉一句以后，它后面的逗号不留在开头、句号后面
-    return (out..write(text.substring(last))).toString().replaceFirst(RegExp('^[，、。；：]+'), '').replaceAllMapped(RegExp('([。！？；])[，、；：。]+'), (m) => m[1]!);
+    return (out..write(text.substring(last))).toString().tidy();
   }
 
   Object? walk(Object? v) => switch (v) {
