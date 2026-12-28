@@ -160,3 +160,9 @@ Future<void> _relationsFirst(Store s) async {
 Future<bool> relationsPending(Store s) async => (await s.q(
         "SELECT 1 FROM processing_jobs WHERE kind IN ('day_pronouns','day_relations','relation_reconcile') AND state IN ('queued','running') LIMIT 1"))
     .isNotEmpty;
+
+/// 正在写自画像：别人的画像要用它，等它写完（几件一起做时）。
+Future<bool> selfWriting(Store s) async => (await s.q(
+        "SELECT 1 FROM processing_jobs j JOIN people p ON p.id=j.subject_id WHERE j.kind='$personPortraitKind' AND j.state='running' AND j.lease_until_utc_ms>=? AND p.is_self=1 LIMIT 1",
+        [s.now]))
+    .isNotEmpty;

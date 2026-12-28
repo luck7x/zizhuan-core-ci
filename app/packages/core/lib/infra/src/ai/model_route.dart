@@ -26,7 +26,7 @@ void Function(ModelAttempt attempt)? modelAttemptListener;
 const breakerWindow = Duration(seconds: 60);
 /// 被限流后，这个服务地址的并发降到 1 的时长。
 const throttleWindow = Duration(minutes: 2);
-const defaultConcurrency = 2;
+const defaultConcurrency = 4; // 并发数量：设置里能改（docs/progress-plan.md §7，用户 2026-12-28 定的默认）
 
 class _Route {
   final _openUntil = <String, DateTime>{};
@@ -34,7 +34,18 @@ class _Route {
   final _waiting = <String, Queue<Completer<void>>>{};
   final _throttledUntil = <String, DateTime>{};
   DateTime Function() now = DateTime.now;
-  int concurrency = defaultConcurrency; // 只有真实模型测试会放宽
+  int _concurrency = defaultConcurrency;
+  int get concurrency => _concurrency;
+
+  /// 改并发数量：调大了，正在排队的马上放行。
+  set concurrency(int n) {
+    _concurrency = n < 1 ? 1 : n;
+    for (final q in _waiting.values) {
+      while (q.isNotEmpty) {
+        q.removeFirst().complete(); // 各自回到 [slot] 里再看一眼有没有名额，没有就接着排
+      }
+    }
+  }
 
   bool skipped(ModelEndpoint e) => (_openUntil[e.id]?.isAfter(now())) ?? false;
   void trip(ModelEndpoint e) => _openUntil[e.id] = now().add(breakerWindow);
@@ -57,7 +68,10 @@ class _Route {
     } finally {
       _active[host] = (_active[host] ?? 1) - 1;
       final q = _waiting[host];
-      if (q != null && q.isNotEmpty) q.removeFirst().complete();
+      // 空出几个名额就放行几个：限流刚过去时一次放回到原来的并发，不是一个接一个
+      for (var free = _limit(host) - _active[host]!; free > 0 && q != null && q.isNotEmpty; free--) {
+        q.removeFirst().complete();
+      }
     }
   }
 

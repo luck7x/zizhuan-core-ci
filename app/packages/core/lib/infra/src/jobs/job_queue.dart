@@ -1,6 +1,7 @@
 // 通用任务队列（06 §8.1、§8.3）：按种类（kind）领取、续租、结算与退避重试。排什么任务、失败对业务意味着什么由各模块自己定。
 // 由原 pipeline/queue.dart（租约、退避）与 pipeline/thread_jobs.dart、thread_resolver.dart（原 ThreadJobQueue、ThreadRunResult）拆出，SQL 不变（architecture §4.1）。
 import '../db/store.dart';
+import 'workers.dart' show JobScope;
 
 const leaseMs = 60000;
 
@@ -25,17 +26,20 @@ class KindJobQueue {
   /// 正在跑的任务是什么时候开始的（任务 id → 时刻）：给界面看"已经多久了"，只在内存里。
   static final startedMs = <String, int>{};
 
-  Future<Row?> claim() => s.tx(() async {
+  Future<Row?> claim() async {
     final token = s.newId();
-    final job = (await s.xr(
+    final job = await s.tx(() async => (await s.xr(
       "UPDATE processing_jobs SET state='running',lease_token=?1,lease_until_utc_ms=?2+$leaseMs WHERE id=("
       "SELECT id FROM processing_jobs WHERE kind=?3 AND (state='queued' OR (state='retry_wait' AND next_attempt_utc_ms<=?2) "
       "OR (state='running' AND lease_until_utc_ms<?2)) ORDER BY created_utc_ms,rowid LIMIT 1) RETURNING *",
       [token, s.now, kind],
-    )).firstOrNull;
-    if (job != null) startedMs[job['id'] as String] = s.now;
+    )).firstOrNull);
+    if (job != null) {
+      startedMs[job['id'] as String] = s.now;
+      JobScope.current?.claimed(job['id'] as String); // 领到了：看看还能不能再叫一个人手
+    }
     return job;
-  });
+  }
   Future<bool> holds(Row job) async => (await s.q(
     'SELECT 1 FROM processing_jobs WHERE id=? AND lease_token=? AND lease_until_utc_ms>=?',
     [job['id'], job['lease_token'], s.now],

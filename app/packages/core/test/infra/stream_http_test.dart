@@ -73,8 +73,13 @@ void main() {
     addTearDown(() => modelAttemptListener = null);
     final sub = liveCalls.changes.listen((_) => phases.addAll([for (final c in liveCalls.now) '${c.task} ${c.phase.name}']));
     final done = ask(call(ApiFormat.chat));
-    await Future<void>.delayed(const Duration(milliseconds: 170));
-    expect(liveCalls.now.single.chars, greaterThan(0));
+    // 还没写完就看得到收了多少字（机器忙时多等一会儿）
+    var seen = 0;
+    for (var i = 0; i < 200 && seen == 0 && liveCalls.now.isNotEmpty; i++) {
+      seen = liveCalls.now.single.chars;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(seen, greaterThan(0));
     expect((await done).raw, {'a': '你好'});
     await sub.cancel();
     expect(phases, ['person_portrait waiting', 'person_portrait sent', 'person_portrait thinking', 'person_portrait writing']);

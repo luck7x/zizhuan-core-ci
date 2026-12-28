@@ -2,6 +2,7 @@
 // 人物虚构。环境变量同 name_proof_live_test，用 tools/windows/proof_live.ps1 -Test control_live_test.dart 跑；十来次请求。
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
@@ -11,6 +12,8 @@ import 'package:zizhuan_core/base/src/clock.dart';
 import 'package:zizhuan_core/infra/src/ai/clients.dart';
 import 'package:zizhuan_core/infra/src/ai/live_calls.dart';
 import 'package:zizhuan_core/infra/src/ai/model_config.dart';
+import 'package:zizhuan_core/infra/src/ai/model_route.dart' show modelRoute;
+import 'package:zizhuan_core/infra/src/jobs/workers.dart';
 import 'package:zizhuan_core/people/src/ai/person_network_model.dart';
 import 'package:zizhuan_core/people/src/chat/people_chat.dart';
 import 'package:zizhuan_core/people/src/network/pair_edit.dart';
@@ -60,7 +63,20 @@ void main() {
     }
     await say('他俩以前合开过咖啡馆，后来亏了钱闹掰了，去年又和好', about: (ids['程野']!, ids['杜衡']!));
     final stories = pairStoryRunner(s, pairStoryModel(http, cfg, key: key, model: name));
-    await Future.wait([for (var w = 0; w < 2; w++) () async { for (var r = await stories.runNext(); r != null; r = await stories.runNext()) { print('[proof] 来龙去脉 $r'); } }()]);
+    // 按并发数量一起写（docs/progress-plan.md §7）
+    final all = Stopwatch()..start(), workers = Workers(open: () => true, after: () async {}, limit: modelRoute.concurrency);
+    var going = 0, most = 0, sum = 0;
+    workers.start('network', () async {
+      final sw = Stopwatch()..start();
+      most = math.max(most, ++going);
+      final r = await stories.runNext();
+      going--;
+      if (r != null) sum += sw.elapsedMilliseconds;
+      if (r != null) print('[proof] 来龙去脉 $r ${sw.elapsedMilliseconds} 毫秒');
+      return r != null;
+    });
+    await workers.drain();
+    print('[proof] 并发 ${modelRoute.concurrency}：一起写用了 ${all.elapsedMilliseconds} 毫秒，一个个写要 $sum 毫秒，最多同时 $most 件');
     final net = await readNetwork(s, today: '2026-12-21'), words = await readPairWords(s);
     for (final l in net.links) {
       print('[proof] ${net.names[l.a]}、${net.names[l.b]}：${l.label}｜${l.now}｜${l.story}｜说过 ${[for (final w in words[l.id]?.says ?? const []) w.text]}');

@@ -1,6 +1,7 @@
 // 正在进行的模型请求，给界面看（docs/progress-plan.md §2、§4）：到了哪一步、收到多少字、第几次发。只在内存里，请求结束就没了。
 import 'dart:async';
 
+import '../jobs/workers.dart' show JobScope;
 import 'envelope.dart';
 
 enum LivePhase {
@@ -15,6 +16,7 @@ class LiveCall {
   LiveCall(this.task, this.startedMs);
   final String task; // 哪种任务：schemaName 去掉版本号（day_people、person_portrait、portrait_proof …）
   final int startedMs;
+  String? jobId; // 替哪个后台任务发的（几件一起做时分得清）；聊天等不是后台任务的为空
   LivePhase phase = LivePhase.waiting;
   String model = '';
   bool backup = false; // 换到备用服务了
@@ -34,7 +36,7 @@ class LiveCalls {
   Stream<void> get changes => _changes.stream;
 
   LiveCall begin(String schemaName) {
-    final c = LiveCall(schemaName.replaceFirst(RegExp(r'_v\d+$'), ''), DateTime.now().millisecondsSinceEpoch);
+    final c = LiveCall(schemaName.replaceFirst(RegExp(r'_v\d+$'), ''), DateTime.now().millisecondsSinceEpoch)..jobId = JobScope.current?.jobId;
     _now.add(c);
     _changes.add(null);
     return c;

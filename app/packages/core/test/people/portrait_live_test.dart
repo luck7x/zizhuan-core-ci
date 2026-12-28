@@ -37,7 +37,7 @@ void main() {
   test('真实模型：画像和"我"', () async {
     tzdata.initializeTimeZones();
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-    modelRoute.concurrency = 5; // 几份同时写；App 里同一个服务最多同时 2 个
+    modelRoute.concurrency = 5; // 几份同时写
     addTearDown(modelRoute.reset);
     // 每次实际请求的结果（哪个模型、错在哪、几秒、出了多少 token）：看失败率用
     final attempts = <String>[];

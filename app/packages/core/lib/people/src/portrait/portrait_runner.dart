@@ -33,7 +33,7 @@ class PersonPortraitRunner {
   final Duration renewEvery;
 
   Future<JobRunResult?> runNext() async {
-    if (await servicePaused(s) || await relationsPending(s)) return null;
+    if (await servicePaused(s) || await relationsPending(s) || await selfWriting(s)) return null;
     final job = await queue.claim();
     if (job == null) return null;
     var lost = false, renewing = false;
