@@ -33,17 +33,76 @@ bool pronounClash(String text, int at, Iterable<String> names) {
   }
   final before = text.substring(from, at), after = text.substring(at + 1, to);
   return !_own.hasMatch(after) && RegExp('(?:$who)(?:师兄|师姐|师弟|师妹|老师|学长|学姐|哥|姐)?[^我你他她们人的]{0,5}[问找叫喊约追打亲抱骂教陪送跟和对给帮]\$').hasMatch(before) ||
-      RegExp('^[^我你他她们的]{0,8}[坐跟和找问追教陪给对帮](?:$who)').hasMatch(after);
+      RegExp('^[^我你他她们的]{0,8}(?:[坐跟和找问追教陪给对帮]|知道|觉得|认为|以为|笃定|相信|希望|猜)(?:$who)').hasMatch(after) ||
+      before.endsWith('不是') && RegExp('^[^，]{0,4}，是(?:$who)').hasMatch(text.substring(at + 1));
+}
+
+/// 同一张卡里说某个人时几乎都写一个字，写成另一个字的那几处（编号）：多半是语音转错，也可能说的本来就是另一个人。
+/// 换成 TA 以后这个线索没了：真实卡片里梦见打了那个男的，每一遍都认成了对象（2026-12-29）。只要零星冒出来的：连着一串都写那个字，是那一段语音都转错了。
+List<int> oddSpots(PronounInput input, Map<String, List<PronounRef>> pronouns) {
+  final out = <int>[];
+  var base = 0;
+  for (final c in input.cards) {
+    final refs = pronouns[c.id]!, by = <String, List<int>>{};
+    for (final (i, r) in refs.indexed) {
+      if (r.personId case final id?) (by[id] ??= []).add(i);
+    }
+    for (final at in by.values) {
+      final she = [for (final i in at) if (refs[i].written == '她') i], he = [for (final i in at) if (refs[i].written == '他') i];
+      final (few, many) = she.length < he.length ? (she, he) : (he, she);
+      if (many.length < 5 || many.length < few.length * 2) continue;
+      for (final i in few) {
+        var from = i, to = i;
+        while (from > 0 && refs[from - 1].written == refs[i].written) {
+          from--;
+        }
+        while (to + 1 < refs.length && refs[to + 1].written == refs[i].written) {
+          to++;
+        }
+        if (few.where((x) => x >= from && x <= to).length <= 2) out.add(base + i + 1);
+      }
+    }
+    base += refs.length;
+  }
+  return out..sort();
+}
+
+/// "他们""他俩"只写了一个人（"陈可他们"写陈可的不算）。[one]：那个人的名字和别名。
+bool _onlyOne(String text, int at, Iterable<String> one) =>
+    RegExp('^[们俩]').hasMatch(text.substring(at + 1)) && !one.any((n) => n.isNotEmpty && text.substring(0, at).endsWith(n));
+
+/// 按现在的规矩，这一天认好的（[pronouns]，存着的那份）有没有该再看的：突然换了字的、"他们"只写了一个人的。升级时挑日子用。
+bool needsSecondLook(PronounInput input, Map<String, List<PronounRef>> pronouns) =>
+    oddSpots(input, pronouns).isNotEmpty ||
+    input.cards.any((c) => pronouns[c.id]!.any((r) => switch (input.archive.byId[r.personId]) { final p? => _onlyOne(c.text, r.at, [p.name, ...p.aliases]), _ => false }));
+
+/// 照原来的字又认了一遍（[second]）：[odd] 这几处认出了别人，而且性别和写的字对得上，才换过来；别的都用第一遍的。
+Map<String, Object?> takeSecond(Map<Object?, Object?> first, Object? second, List<int> odd, PronounInput input) {
+  final a = checkDayPronouns(first, input), b = checkDayPronouns(second, input);
+  final before = [for (final c in input.cards) ...a.pronouns[c.id]!], after = [for (final c in input.cards) ...b.pronouns[c.id]!];
+  bool fits(PronounRef r) {
+    final gender = r.personId != null ? input.archive.byId[r.personId]!.gender : r.name.contains('女') ? '女' : r.name.contains('男') ? '男' : '';
+    return gender != (r.written == '他' ? '女' : '男');
+  }
+
+  final swap = {
+    for (final n in odd)
+      if (b.structural.isEmpty && !b.clash.containsKey(n))
+        if (after[n - 1] case final r when r.name != pronounUnsure && (r.personId != null || r.name.isNotEmpty) && !r.name.contains('、') && r.personId != before[n - 1].personId && fits(r)) n,
+  };
+  if (swap.isEmpty) return first.cast();
+  Object? ref(int n) => ((second as Map)['who'] as List).lastWhere((w) => w is Map && w['n'] == n);
+  return {...first.cast<String, Object?>(), 'who': [for (final w in first['who'] as List) if (w is! Map || !swap.contains(w['n'])) w, for (final n in swap) ref(n)]};
 }
 
 final _own = RegExp('^(?:的(?!时候)|自己|家|爸|妈|哥|姐|弟|妹|爷|奶|外婆|外公|对象|女朋友|男朋友|前男友|前女友|前对象|老公|老婆|室友|导师|老师|领导|同学|朋友|们)');
 
-/// [missing]：没填的编号（补问用）。[clash]：填了，但和同一句里写着的名字自相矛盾的编号 → 填的是谁。[had]：上一次已经填好的，和这次的合在一起。
-({Map<String, List<PronounRef>> pronouns, Map<String, List<ProfileHint>> profile, List<String> structural, List<int> missing, Map<int, String> clash}) checkDayPronouns(
+/// [missing]：没填的编号（补问用）。[clash]：填了，但和同一句里写着的名字自相矛盾的编号 → 填的是谁。[single]："他们""他俩"只写了一个人的。[had]：上一次已经填好的，和这次的合在一起。
+({Map<String, List<PronounRef>> pronouns, Map<String, List<ProfileHint>> profile, List<String> structural, List<int> missing, Map<int, String> clash, Map<int, String> single}) checkDayPronouns(
     Object? raw, PronounInput input, {Object? had}) {
   final pronouns = <String, List<PronounRef>>{for (final c in input.cards) c.id: []}, profile = <String, List<ProfileHint>>{for (final c in input.cards) c.id: []};
   if (raw is! Map || raw['who'] is! List) {
-    return (pronouns: pronouns, profile: profile, structural: const ['顶层应是 {"talk": [...], "who": [{"n": 1, "ref": "P1"}, ...], "profile": [...]}'], missing: const [], clash: const {});
+    return (pronouns: pronouns, profile: profile, structural: const ['顶层应是 {"talk": [...], "who": [{"n": 1, "ref": "P1"}, ...], "profile": [...]}'], missing: const [], clash: const {}, single: const {});
   }
   final archive = input.archive, fresh = input.fresh, all = _bare(input.cards.map((c) => c.text).join('\n'));
   // 名字或别名 → 档案里的人（模型有时不写编号、直接写名字）
@@ -82,7 +141,7 @@ final _own = RegExp('^(?:的(?!时候)|自己|家|爸|妈|哥|姐|弟|妹|爷|�
       }
     }
   }
-  final clash = <int, String>{};
+  final clash = <int, String>{}, single = <int, String>{};
   for (final (i, spot) in input.spots.indexed) {
     var (id, name) = refs.containsKey(i + 1) ? who(refs[i + 1]!) : (null, pronounUnsure);
     final twice = name.split('、'), one = id == null ? [if (twice.length == 1) name] : [archive.byId[id]!.name, ...archive.byId[id]!.aliases];
@@ -90,6 +149,8 @@ final _own = RegExp('^(?:的(?!时候)|自己|家|爸|妈|哥|姐|弟|妹|爷|�
       clash[i + 1] = id == null ? name : archive.byId[id]!.name;
       (id, name) = (null, pronounUnsure); // 再问一次还这样，就是不确定
     }
+    // "陈可他们"是陈可那边的人，只写陈可也行；单说"他们""他俩"，至少两个
+    if (id != null && _onlyOne(spot.card.text, spot.at, one)) single[i + 1] = archive.byId[id]!.name;
     pronouns[spot.card.id]!.add((at: spot.at, written: spot.card.text[spot.at], personId: id, name: name, note: notes[i + 1] ?? ''));
   }
   final seen = <String>{};
@@ -116,5 +177,5 @@ final _own = RegExp('^(?:的(?!时候)|自己|家|爸|妈|哥|姐|弟|妹|爷|�
     };
     if (v != null && seen.add('${c.id}|$surface|$field')) profile[c.id]!.add((surface: surface, field: field as String, value: v, quote: like.stringMatch(c.text) ?? quote));
   }
-  return (pronouns: pronouns, profile: profile, structural: const [], missing: [for (var n = 1; n <= input.spots.length; n++) if (!refs.containsKey(n)) n], clash: clash);
+  return (pronouns: pronouns, profile: profile, structural: const [], missing: [for (var n = 1; n <= input.spots.length; n++) if (!refs.containsKey(n)) n], clash: clash, single: single);
 }

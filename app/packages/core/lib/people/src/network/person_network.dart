@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import '../../../infra/src/db/store.dart';
+import '../ai/person_network_assets.dart' show peopleWebPromptVersion;
 import '../knowledge/archive.dart' show UserPairRelation, UserPairText, pairKeyOf, userRelationName;
 import '../read/current_people.dart';
 import 'circles.dart';
@@ -21,7 +22,7 @@ enum PairLine { solid, dashed, faint }
 /// 一对人之间现在的说法（[a] < [b]，合并后的人物 id）。
 class PairLink {
   const PairLink({required this.a, required this.b, required this.label, required this.line, this.mine = '', this.labels = const [], this.own = false, this.said = 0, this.bond = '', this.circle = '',
-      this.told = '', this.how = '', this.now = '', this.tone = 'plain', this.story = '', this.cards = const [], this.last, this.together = 0});
+      this.told = '', this.how = '', this.now = '', this.tone = 'plain', this.story = '', this.cards = const [], this.last, this.together = 0, this.web = false});
   final String a, b, label; // label：写在线上的字
   final PairLine line;
   final String mine; // 你标的（"老王 是 小张 的老师"；几个的用顿号并在一起），没标为空
@@ -33,6 +34,7 @@ class PairLink {
   final List<String> cards; // 依据的卡片（去重，按时间）
   final String? last; // 最近一件事的日期
   final int together; // 两人都在场的卡片数
+  final bool web; // AI 看了全部人的资料主动连上的（people_web.dart），[story] 是凭什么
   String get id => '$a|$b';
   String other(String id) => id == a ? b : a;
 }
@@ -171,7 +173,7 @@ Future<List<PairLink>> _readLinks(Store s, Map<String, String> canon, Map<String
   }
   final cardOf = {
     for (final r in await s.q("SELECT n.id, n.card_id, c.record_date FROM notes n JOIN cards c ON c.id = n.card_id AND c.deleted_utc_ms IS NULL "
-        "WHERE n.about = 'pair' AND n.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, n.rowid"))
+        "WHERE n.about IN ('pair', 'event') AND n.revoked_utc_ms IS NULL ORDER BY c.record_date, c.input_utc_ms, n.rowid"))
       r['id'] as String: (card: r['card_id'] as String, date: r['record_date'] as String),
   };
   final told = {
@@ -218,6 +220,7 @@ Future<List<PairLink>> _readLinks(Store s, Map<String, String> canon, Map<String
           cards: {...?t?.at.map((x) => x.card)}.toList(),
           last: dates.lastOrNull,
           together: together[pairOf(a, b)] ?? 0,
+          web: row?['prompt_version'] == peopleWebPromptVersion,
         );
       }(),
   ];

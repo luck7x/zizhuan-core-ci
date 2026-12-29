@@ -61,6 +61,12 @@ ModelStructuredTask pairStoryModel(ModelHttp http, ModelConfig cfg, {required St
     ModelStructuredTask(http, cfg,
         key: key, model: model, prompt: pairStoryPrompt, schema: pairStorySchema, schemaName: pairStoryPromptVersion, maxTokens: 8192, fallbacks: fallbacks);
 
+/// 把全部人主动连一遍（输入是全部人的资料和账，可能几万字；输出几十对）。
+ModelStructuredTask peopleWebModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
+    ModelStructuredTask(http, cfg,
+        key: key, model: model, prompt: peopleWebPrompt, schema: peopleWebSchema, schemaName: peopleWebPromptVersion, maxTokens: 16000,
+        timeout: const Duration(seconds: 300), fallbacks: fallbacks);
+
 /// 自画像和一路走来：输入是逐日条目（可能几万字），输出和人物画像差不多长。
 ModelStructuredTask selfPortraitModel(ModelHttp http, ModelConfig cfg, {required String key, required String model, List<ModelEndpoint> fallbacks = const []}) =>
     ModelStructuredTask(http, cfg,

@@ -1,4 +1,4 @@
-// 由 tools/gen_person_network_assets.py 生成，不要手改。来源：lab/model-contract/day_people_v4.*、day_notes_v2.*、pair_story_v2.*、person_portrait_v5.*、self_portrait_v3.*、portrait_proof_v2.*、day_pronouns_v3.*、person_chat_v1.*、person_chat_compact_v1.*、self_chat_v1.*、people_chat_v1.*。
+// 由 tools/gen_person_network_assets.py 生成，不要手改。来源：lab/model-contract/day_people_v4.*、day_notes_v2.*、pair_story_v2.*、people_web_v1.*、person_portrait_v5.*、self_portrait_v3.*、portrait_proof_v2.*、day_pronouns_v3.*、person_chat_v1.*、person_chat_compact_v1.*、self_chat_v1.*、people_chat_v1.*。
 import 'dart:convert';
 
 const dayPeoplePromptVersion = 'day_people_v4';
@@ -235,6 +235,54 @@ const _pairStorySchemaB64 =
     'cGUiOiJzdHJpbmciLCJlbnVtIjpbInNhaWQiLCJldmVudCIsInNlbnNlIl19LCJub3ciOnsidHlwZSI6InN0cmluZyJ9LCJ0b25l'
     'Ijp7InR5cGUiOiJzdHJpbmciLCJlbnVtIjpbImdvb2QiLCJtaXhlZCIsImJhZCIsInBsYWluIl19LCJzdG9yeSI6eyJ0eXBlIjoi'
     'c3RyaW5nIn0sImlkcyI6eyJ0eXBlIjoiYXJyYXkiLCJpdGVtcyI6eyJ0eXBlIjoic3RyaW5nIn19fX0='
+;
+
+const peopleWebPromptVersion = 'people_web_v1';
+final String peopleWebPrompt = utf8.decode(base64Decode(_peopleWebPromptB64));
+final Map<String, dynamic> peopleWebSchema = jsonDecode(utf8.decode(base64Decode(_peopleWebSchemaB64))) as Map<String, dynamic>;
+
+const _peopleWebPromptB64 =
+    '5L2g5Zyo5biu55So5oi35oqK5LuW6K6k6K+G55qE5Lq65b285q2k5LmL6Ze06L+e6LW35p2l44CC55So5oi35bCx5piv5YaZ5pel'
+    '6K6w55qE5Lq677yM5p2Q5paZ6YeM55qEIuS9oCIi5ZKM5L2gIumDveaYr+S7luOAguimgeWGmeeahOaYryoq5Lik5Liq5Yir5Lq6'
+    '5LmL6Ze0KirmmK/ku4DkuYjlhbPns7vvvIzkuI3mmK/ku5bku6zlkoznlKjmiLfnmoTlhbPns7vjgIIKCui+k+WFpeacieS4ieag'
+    't++8mgotIOS6uueJqe+8mlAx44CBUDLigKbigKbvvIzmr4/ooYzmmK/nlKjmiLfoh6rlt7HloavnmoTotYTmlpnvvIzlhbbkuK0i'
+    '5ZKM5L2gIuaYr+i/meS4quS6uuWSjOeUqOaIt+eahOWFs+ezu+OAggotIOW3sue7j+efpemBk+eahO+8mui/meS6m+WvueS4jeeU'
+    'qOWGjeWGmeOAggotIOi0pu+8muaXpeiusOmHjOiusOS4i+eahOS6i++8jGUx44CBZTLigKbigKbvvIwi5L2gIuaYr+eUqOaIt+OA'
+    'ggoK5oqK5q+P5Liq5Lq66YO96L+H5LiA6YGN77yM5Yeh5piv55yL5b6X5Ye65Lik5Liq5Lq65LmL6Ze05pyJ5YWz57O755qE77yM'
+    '6YO95Li75Yqo5YaZ5Ye65p2l77yM5LiN6KaB562J5pel6K6w5piO6K+044CC5LuO6L+Z5Yeg5aSE5om+77yaCjEuIOi1hOaWmemH'
+    'jOWGmeWIsOS6huWPpuS4gOS4quS6uuOAguS+i++8miLlkozkvaDvvJrlr7nosaHvvIjoi4/pm6jvvInnmoTlr7zluIgi77yM6K+0'
+    '55qE5piv6L+Z5Liq5Lq65piv6IuP6Zuo55qE5a+85biI4oCU4oCU5ZKM6IuP6Zuo6L+e5LiK77ybIuaIkeihqOWTpeeahOiAgeWp'
+    'hiLvvIzlsLHlkozooajlk6Xov57kuIrjgIIqKui1hOaWmemHjOavj+S4gOWkhOWGmeWIsOWIq+S6uueahO+8jOmDveW/hemhu+i/'
+    'nuS4iuOAgioqCjIuIOS7juS4pOS4quS6uuWQhOiHquWSjOeUqOaIt+eahOWFs+ezu+aOqOW+l+WHuuadpeeahOOAguS+i++8muS4'
+    'gOS4quaYr+S9oOeIuOOAgeS4gOS4quaYr+S9oOWmiO+8jOS7luS7rOaYr+Wkq+Wmu++8m+S4gOS4quaYr+S9oOWls+aci+WPi+OA'
+    'geS4gOS4quaYr+S9oOWls+aci+WPi+eahOWupOWPi++8jOWlueS7rOaYr+WupOWPi+OAguaOqOW+l+WHuuOAgeS9huayoeS6uuaY'
+    'juivtOeahO+8jGhvdyDlhpkgc2Vuc2XjgIIKMy4g6LSm6YeM55qE5LqL55yL5b6X5Ye65p2l55qE44CC5L6L77ya6LCB57uZ6LCB'
+    '5biD572u5Lu75Yqh44CB6LCB5bim6LCB5YGa6aG555uu44CB6LCB6L+96LCB44CB6LCB5ZKM6LCB5piv5LiA5a+544CC5LiA5qyh'
+    '5ZCM5qGM5ZCD6aWt44CB5LiA6LW36KKr5o+Q5Yiw44CB5Zyo5ZCM5LiA5Liq5Zy65ZCI77yM5LiN566X5YWz57O744CCCgrkuI3l'
+    'hpnnmoTvvJoKLSDlj6rmmK/pg73orqTor4bnlKjmiLfjgIHpg73lnKjkuIDkuKrlrabmoKHmiJbkuIDkuKrnvqTph4znmoTkuKTk'
+    'uKrkurrjgIIKLSDkuInkuKrku6XkuIrnmoTkurrlj6rmmK8i5LqS55u46YO95piv5ZCM6ZeoIiLkupLnm7jpg73mmK/lkIzkuosi'
+    '77yM5LiN6KaB5LiA5a+55LiA5a+55Zyw5YaZ77yM6YKj5piv5ZyI5a2Q77yM5Y+m5aSW5aSE55CG44CC5YW25Lit5p+Q5Lik5Liq'
+    '5Lq65Y+m5pyJ5pu05YW35L2T55qE5YWz57O777yM5omN5Y2V54us5YaZ44CCCi0g5rKh5pyJ5L6d5o2u55qE54yc5rWL44CC5ou/'
+    '5b6X5YeG5bCx5YaZ77yM5ou/5LiN5YeG5Y+I5rKh5pyJ5L6d5o2u55qE5LiN5YaZ44CCCgrmr4/kuIDlr7nlhpnvvJoKLSBh44CB'
+    'Yu+8muS4pOS4quS6uueahOe8luWPt+OAggotIGxhYmVs77ya5YaZ5Zyo5Lik5Lq66L+e57q/5LiK55qE5a2X77yMMiDliLAgOCDk'
+    'uKrlrZfvvIzlubPluLjnmoTlj6vms5XvvIzor7TnmoTmmK/kuKTkuKrkurrkuYvpl7TvvIzkvovlpoIi5a+85biI5ZKM5a2m55Sf'
+    'IiLlpKvlprsiIuWupOWPiyIi5biI5YWE5aa5IiLlnKjov73msYIi44CC5LiN5YaZ5Lq65ZCN77yM5LiN55SoIuS7liIi5aW5Iu+8'
+    'jOS4jeWKoCLnlpHkvLwiIuWPr+iDvSLjgIIKLSBob3fvvJpzYWlkIOi1hOaWmeaIluaXpeiusOmHjOaYjuivtOS6hiAvIGV2ZW50'
+    'IOS7juWPkeeUn+eahOS6i+eci+WHuuadpSAvIHNlbnNlIOaOqOW+l+WHuuadpeOAgeayoeS6uuaYjuivtOOAggotIHdoee+8muS4'
+    'gOWPpeivneWRiuivieeUqOaIt+WHreS7gOS5iOi/meS5iOivtO+8jOWGmeWQjeWtl++8jOeUqOaIt+WGmeaIkCLkvaAi77yM5LiN'
+    '55SoIuS7liIi5aW5Iu+8jOS4jeWGmee8luWPt+OAguS+i++8miLkvaDlnKjnjovlroHnmoTotYTmlpnph4zlhpnov4fvvIznjovl'
+    'roHmmK/oi4/pm6jnmoTlr7zluIjvvJsxMiDmnIggMyDml6XkuZ/lhpnliLDnjovlroHnu5noi4/pm6jluIPnva7ku7vliqHjgIIi'
+    'Ci0gZnJvbe+8muS+neaNruOAgui0puWGmee8luWPt++8m+eUqOWIsOi1hOaWmeeahOWGmSLotYTmlpki44CCCgrmsqHmnInlj6/l'
+    'hpnnmoTvvIxsaW5rcyDlhpnnqbrmlbDnu4TjgILlj6rovpPlh7rkuIDkuKogSlNPTiDlr7nosaHvvIzkuI3opoHop6Pph4rjgIIK'
+;
+
+const _peopleWebSchemaB64 =
+    'eyJ0eXBlIjoib2JqZWN0IiwiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJyZXF1aXJlZCI6WyJsaW5rcyJdLCJwcm9wZXJ0'
+    'aWVzIjp7ImxpbmtzIjp7InR5cGUiOiJhcnJheSIsIml0ZW1zIjp7InR5cGUiOiJvYmplY3QiLCJhZGRpdGlvbmFsUHJvcGVydGll'
+    'cyI6ZmFsc2UsInJlcXVpcmVkIjpbImEiLCJiIiwibGFiZWwiLCJob3ciLCJ3aHkiLCJmcm9tIl0sInByb3BlcnRpZXMiOnsiYSI6'
+    'eyJ0eXBlIjoic3RyaW5nIn0sImIiOnsidHlwZSI6InN0cmluZyJ9LCJsYWJlbCI6eyJ0eXBlIjoic3RyaW5nIn0sImhvdyI6eyJ0'
+    'eXBlIjoic3RyaW5nIiwiZW51bSI6WyJzYWlkIiwiZXZlbnQiLCJzZW5zZSJdfSwid2h5Ijp7InR5cGUiOiJzdHJpbmcifSwiZnJv'
+    'bSI6eyJ0eXBlIjoiYXJyYXkiLCJpdGVtcyI6eyJ0eXBlIjoic3RyaW5nIn19fX19fX0='
 ;
 
 const personPortraitPromptVersion = 'person_portrait_v5';

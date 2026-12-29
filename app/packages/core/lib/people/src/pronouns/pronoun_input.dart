@@ -36,8 +36,9 @@ class PronounInput {
   /// 要认的每一处，按编号的次序（1 号在最前）。
   late final spots = [for (final c in cards) for (final at in pronounOffsets(c.text)) (card: c, at: at)];
 
-  String userMessage() {
-    final lines = [archive.text, '', '日期：$date', '卡片：'];
+  /// [asWritten]：照原来写的"他""她"，不带档案里的性别——给突然换了字的那几处看第二遍用（[oddSpots]）。平时一律换成 TA。
+  String userMessage({bool asWritten = false}) {
+    final lines = [asWritten ? archive.text.replaceAll(RegExp('｜性别：[男女]'), '') : archive.text, '', '日期：$date', '卡片：'];
     var from = 1;
     for (final c in cards) {
       final numbered = numberPronouns(c.text, from);
@@ -47,7 +48,7 @@ class PronounInput {
           if (value == null) '$key（新人物）' else if (archive.byId[value] case final p?) '$key（${p.key}${p.name == key ? '' : ' ${p.name}'}）',
       ];
       // "他""她"换成 TA：语音把"她"都转成"他"，提示词说了不算也没用，模型照样往男的身上认（同一天跑 9 遍：照原文 7 遍错一整段，换成 TA 一遍没错，2026-12-29）
-      lines.addAll(['[${c.key}] ${c.time}', numbered.text.replaceAll(_shown, 'TA'), '这张卡里认出的人：${who.isEmpty ? '无' : who.join('、')}']);
+      lines.addAll(['[${c.key}] ${c.time}', asWritten ? numbered.text : numbered.text.replaceAll(_shown, 'TA'), '这张卡里认出的人：${who.isEmpty ? '无' : who.join('、')}']);
     }
     return [...lines, '\n一共 ${spots.length} 个编号。'].join('\n');
   }

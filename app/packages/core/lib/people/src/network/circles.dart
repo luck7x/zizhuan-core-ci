@@ -33,17 +33,22 @@ final _kinds = [
   (name: '大学同学', bond: '大学同学', words: RegExp('大学同学|本科同学')),
 ];
 
+/// 写的是和别人的关系："对象（苏雨）的导师""女朋友的室友"。
+final _others = RegExp('(?:对象|女朋友|男朋友|女友|男友|老婆|老公|妻子|丈夫|朋友|同学|同事|室友|舍友|同门|师[兄姐弟妹]|[爸妈哥姐弟妹])\\s*(?:[（(][^）)]*[）)])?\\s*的.');
+
 /// 分好的圈子，用户点了"不用"：以后不再给。
 const circleDraftsOffSetting = 'circle_drafts_off';
 
-/// 按"和你的关系"把还不在任何圈子里的人分好；一个圈子至少两个人才列。已有的圈子不动，同名的不重复给。
+/// 按"和你的关系"把人分好；一个圈子至少两个人才列。已有的圈子不动，同名的不重复给。已经在圈子里、但那个圈子没写"互相是什么"的
+/// （一个学校放了所有人），照样分：不然他们之间一条线都推不出来。"对象的导师"说的是别人的关系，不算。
 Future<List<CircleDraft>> suggestCircles(Store s) async {
   if (await readSetting(s, circleDraftsOffSetting) == '1') return const [];
-  final circles = await readCircles(s), placed = {for (final c in circles) ...c.members}, names = {for (final c in circles) c.name};
+  final circles = await readCircles(s), placed = {for (final c in circles) if (c.bond.isNotEmpty) ...c.members}, names = {for (final c in circles) c.name};
   final found = <String, List<String>>{};
   for (final r in await s.q('SELECT f.person_id, f.value FROM person_fields f JOIN people p ON p.id = f.person_id AND p.archived_utc_ms IS NULL '
       'AND p.merged_into IS NULL AND p.is_self = 0 WHERE f.label = ? AND f.revoked_utc_ms IS NULL ORDER BY p.confirmed_utc_ms, p.id, f.position, f.created_utc_ms', [relationLabel])) {
-    final id = r['person_id'] as String, k = placed.contains(id) ? null : _kinds.where((k) => k.words.hasMatch((r['value'] as String).trim())).firstOrNull;
+    final id = r['person_id'] as String, value = (r['value'] as String).trim();
+    final k = placed.contains(id) || _others.hasMatch(value) ? null : _kinds.where((k) => k.words.hasMatch(value)).firstOrNull;
     if (k != null && !(found[k.name] ??= []).contains(id)) found[k.name]!.add(id); // 又是同门又是对象：两边都算
   }
   return [

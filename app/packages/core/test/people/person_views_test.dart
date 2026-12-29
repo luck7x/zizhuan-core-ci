@@ -150,6 +150,28 @@ void main() {
       final r = checkDayPronouns(who(['P1', 'P1、林晓']), input);
       expect([r.clash, for (final x in r.pronouns[c]!) x.name], [{1: '林晓', 2: '林晓、林晓'}, '?', '?']);
       expect(checkDayPronouns(who(['P2', 'P1、P2']), input).clash, isEmpty);
+      expect([for (final t in const ['他也觉得林晓会去。', '要么不是他买，是林晓买的。']) clash(t)], everyElement(isTrue));
+    });
+
+    test('"他们"只写了一个人的再问；"林晓他们"写林晓也行', () async {
+      final c = await card('他们都来了。林晓他们也来了。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1), input = (await readPronounInput(s, await date(c)))!;
+      expect([checkDayPronouns(who(['P1', 'P1']), input).single, checkDayPronouns(who(['P1、P2', 'P1']), input).single], [{1: '林晓'}, isEmpty]);
+    });
+
+    test('说一个人几乎都写"她"，零星一处写"他"：照原来的字再认一遍，性别和字对得上才换；连着一串的不看', () async {
+      await s.x("INSERT INTO people (id, display_name, palette_id, confirmed_utc_ms) VALUES ('pm','周默',5,9)");
+      await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('gm','pm','性别','男',0,1)");
+      final c = await card('${'她笑了。' * 3}周默说行，他真好。${'她笑了。' * 7}他说他不想他来。她走了。', {'苏雨': 'pb', '周默': 'pm'}, minute: 1), input = (await readPronounInput(s, await date(c)))!;
+      expect([input.userMessage().contains('性别：男'), input.userMessage(asWritten: true).contains('性别'), input.userMessage(asWritten: true).contains('他<4>真好')], [true, false, true]);
+      Map<String, Object?> all(String ref) => who(List.filled(15, ref));
+      final one = all('P2'), boss = [for (final p in input.archive.people) if (p.id == 'pm') p.key].single;
+      expect(oddSpots(input, checkDayPronouns(one, input).pronouns), [4], reason: '后面连着三处，是那一段都转错了');
+      Object? at(Object? second, int n) => checkDayPronouns(takeSecond(one, second, [4], input), input).pronouns[c]![n - 1].personId;
+      expect([at(all(boss), 4), at(all(boss), 5)], ['pm', 'pb'], reason: '只换那一处');
+      expect([at(all('?'), 4), at('坏了', 4)], ['pb', 'pb'], reason: '第二遍说不清、没成，都用第一遍');
+      await s.x("UPDATE person_fields SET value='女' WHERE id='gm'");
+      final girl = (await readPronounInput(s, await date(c)))!;
+      expect(checkDayPronouns(takeSecond(one, all(boss), [4], girl), girl).pronouns[c]![3].personId, 'pb', reason: '周默要是女的，就和"他"对不上');
     });
 
     test('执行者：等认人做完才排；漏了的号补问一次；写错的字改过来；记账等它做完；资料线索在新人物确认后成为建议；标注给下游', () async {

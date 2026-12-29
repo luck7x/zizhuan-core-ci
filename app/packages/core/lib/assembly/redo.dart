@@ -23,7 +23,10 @@ import '../people/src/pipeline/person_info_runner.dart' show enqueuePersonInfo;
 import '../people/src/portrait/portrait_jobs.dart' show cancelPortraits, enqueuePortraits, enqueueSelfPortrait, isSelfPerson, personPortraitKind;
 import '../people/src/projection/card_people_rebuild.dart' show rebuildCardPeople;
 import '../people/src/projection/card_people_source.dart' show clearServiceFailures, keepObservedPeople, peopleGivenUpSql, peopleWantedSql, requestCardPeople;
+import '../people/src/pronouns/pronoun_check.dart' show needsSecondLook;
+import '../people/src/pronouns/pronoun_input.dart' show readPronounInput;
 import '../people/src/pronouns/pronoun_jobs.dart' show dayPronounsKind, markPronounDayDirty;
+import '../people/src/pronouns/pronoun_read.dart' show CardPronounNote, readCardPronouns;
 import '../people/src/read/current_people.dart';
 import '../time/src/ai/day_events_assets.dart' show dayEventsPromptVersion;
 import '../time/src/jobs/day_events_jobs.dart' show dayEventsKind;
@@ -90,20 +93,35 @@ Future<int> requestRedo(Store s, Iterable<String> dates, Set<RedoPart> parts, {r
 Future<void> upgradeUnderstanding(Store s, {required String tzName}) async {
   if (await readSetting(s, 'understand_once') != null) return;
   await writeSetting(s, 'understand_once', '1');
-  await writeSetting(s, 'understand_fix', '1'); // 按新的读一遍，下面那次就不用了
+  await writeSetting(s, 'understand_fix', '2'); // 按新的读一遍，下面那次就不用了
   final days = await redoableDays(s);
   if (days.isNotEmpty) await requestRedo(s, days, const {RedoPart.notes, RedoPart.day, RedoPart.self, RedoPart.portraits}, tzName: tzName);
 }
 
-/// 0.12.1：重读写过"他 / 她"的日子（认法换了，docs/understand-once-plan.md §9），和一条账里塞了几件不同时候的重事的；画像和自画像都重写（只做一次）。
+/// 0.12.1、0.13（docs/understand-once-plan.md §9、§10）：重读写过"他 / 她"的日子（认法换了）和一条账里塞了几件不同时候的重事的，画像和自画像都重写。
+/// 已经按 0.12.1 读过的，只重读按现在的规矩还要再看的那几天。各只做一次。
 Future<void> fixUnderstanding(Store s, {required String tzName}) async {
-  if (await readSetting(s, 'understand_fix') != null) return;
-  await writeSetting(s, 'understand_fix', '1');
-  final days = {
-    for (final r in await s.q('SELECT record_date, content FROM cards WHERE deleted_utc_ms IS NULL')) if (pronounOffsets(r['content'] as String).isNotEmpty) r['record_date'] as String,
-  };
-  for (final r in await s.q("SELECT c.record_date, n.detail_json FROM notes n JOIN cards c ON c.id=n.card_id WHERE c.deleted_utc_ms IS NULL AND n.revoked_utc_ms IS NULL AND n.about='event' AND n.weight>=$heavyWeight")) {
-    if (whens((jsonDecode(r['detail_json'] as String) as Map)['when']).length >= 3) days.add(r['record_date'] as String);
+  final had = await readSetting(s, 'understand_fix');
+  if (had == '2') return;
+  await writeSetting(s, 'understand_fix', '2');
+  final days = <String>{};
+  for (final date in await redoableDays(s)) {
+    final input = await readPronounInput(s, date);
+    if (input == null || input.spots.isEmpty) continue;
+    if (had == null) {
+      days.add(date);
+      continue;
+    }
+    final marks = await readCardPronouns(s, [for (final c in input.cards) c.id]);
+    final kept = {for (final c in input.cards) c.id: [for (final m in marks[c.id] ?? const <CardPronounNote>[]) (at: m.at, written: m.written, personId: m.personId, name: m.name, note: m.note)]};
+    if (input.cards.any((c) => kept[c.id]!.length != pronounOffsets(c.text).length) || needsSecondLook(input, kept)) days.add(date);
+  }
+  if (had == null) {
+    for (final r in await s.q("SELECT c.record_date, n.detail_json FROM notes n JOIN cards c ON c.id=n.card_id WHERE c.deleted_utc_ms IS NULL AND n.revoked_utc_ms IS NULL AND n.about='event' AND n.weight>=$heavyWeight")) {
+      if (whens((jsonDecode(r['detail_json'] as String) as Map)['when']).length >= 3) days.add(r['record_date'] as String);
+    }
+  } else if (days.isEmpty) {
+    return;
   }
   if (days.isNotEmpty) await requestRedo(s, days, const {RedoPart.notes, RedoPart.day}, tzName: tzName);
   if (await redoableDays(s) case final all when all.isNotEmpty) await requestRedo(s, all, const {RedoPart.self, RedoPart.portraits}, tzName: tzName);

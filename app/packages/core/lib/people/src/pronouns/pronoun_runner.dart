@@ -91,20 +91,28 @@ class DayPronounsRunner {
       if (await failed(reply.error) case final r?) return r;
       var check = checkDayPronouns(reply.raw, input);
       if (check.structural.isNotEmpty && job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
-      if (check.structural.isNotEmpty || (check.missing.isNotEmpty || check.clash.isNotEmpty) && job['repair_used'] != 1) {
-        final first = reply.raw;
+      var first = reply.raw;
+      // 突然换了字的那几处：照原来的字再认一遍，对得上才换（没成就用第一遍的）
+      if (check.structural.isEmpty) {
+        if (oddSpots(input, check.pronouns) case final odd when odd.isNotEmpty) {
+          final again = await m.request([{'role': 'user', 'content': input.userMessage(asWritten: true)}], beforeRequest: before);
+          if (again.error == null) check = checkDayPronouns(first = takeSecond(first as Map, again.raw, odd, input), input);
+        }
+      }
+      if (check.structural.isNotEmpty || (check.missing.isNotEmpty || check.clash.isNotEmpty || check.single.isNotEmpty) && job['repair_used'] != 1) {
         Future<void> beforeRepair() async {
           if (!await valid() || !await s.tx(() async => await valid() && await queue.markRepairUsed(job))) throw _Lost();
         }
 
         reply = await m.request([
           user,
-          {'role': 'assistant', 'content': jsonEncode(reply.raw)},
+          {'role': 'assistant', 'content': jsonEncode(first)},
           {'role': 'user', 'content': check.structural.isNotEmpty
               ? '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'
               : [
                   if (check.missing.isNotEmpty) '这几号漏了：${check.missing.join('、')}。',
                   if (check.clash.isNotEmpty) '这几号填得不对：${check.clash.entries.map((e) => '${e.key} 填的是${e.value}').join('，')}。同一句里已经写了这个人的名字，这个 TA 是跟 TA 说话、见面的另一个人——可能是没有名字的（前男友、那个男的），照原文的称呼写；说不清就写 ?。',
+                  if (check.single.isNotEmpty) '这几号是"TA们""TA俩"，说的是几个人，却只写了一个：${check.single.entries.map((e) => '${e.key} 填的是${e.value}').join('，')}。把每个人都写上，用顿号连起来。',
                   '同样的格式再输出一次，who 里只写这几号，talk、profile 写空数组。',
                 ].join('\n')},
         ], beforeRequest: beforeRepair);

@@ -95,7 +95,7 @@ DayPronounsRunner dayPronounsRunner(Store s, StructuredTaskModel? model) => DayP
 DayNotesRunner dayNotesRunner(Store s, StructuredTaskModel? model) => DayNotesRunner(s, model);
 
 /// 每一对写一次来龙去脉的执行者（模型 = 识别模型）。
-PairStoryRunner pairStoryRunner(Store s, StructuredTaskModel? model) => PairStoryRunner(s, model);
+PairStoryRunner pairStoryRunner(Store s, StructuredTaskModel? model, {StructuredTaskModel? web}) => PairStoryRunner(s, model, web: web);
 
 /// 人物画像与自画像的执行者（模型 = 设置里的"画像模型"，没填用识别模型；两套提示词）。
 PersonPortraitRunner personPortraitRunner(Store s, StructuredTaskModel? model, {StructuredTaskModel? selfModel, StructuredTaskModel? proof, required String tzName}) =>

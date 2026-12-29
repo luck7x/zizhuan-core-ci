@@ -18,7 +18,11 @@ const selfMaxNotes = 400;
 const selfMinNotes = 10, selfMinDays = 3;
 
 /// 一条能当依据的：账上的（[card]、[quote] 是原话），或你亲口说的（[card] 为空）。[heavy] = 分量够重、必须写到的；[guessed] = 有你猜的成分。
-typedef SelfLine = ({String date, String text, String quote, String? card, bool heavy, bool guessed});
+typedef SelfLine = ({String date, String text, String quote, String? card, int weight, bool guessed});
+
+extension SelfLineWeight on SelfLine {
+  bool get heavy => weight >= heavyWeight;
+}
 
 class SelfInput {
   const SelfInput({required this.selfId, required this.hash, required this.own, required this.message, required this.lines, required this.names, required this.days,
@@ -52,14 +56,14 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
       : ([...rows]..sort((x, y) => x.heavy != y.heavy ? (x.heavy ? -1 : 1) : y.date.compareTo(x.date))).take(selfMaxNotes).toSet();
   final used = [for (final e in rows) if (kept.contains(e)) e];
   for (final (i, e) in used.indexed) {
-    lines['m${i + 1}'] = (date: e.date, text: e.text, quote: e.quote, card: e.cardId, heavy: e.heavy, guessed: e.guessed);
+    lines['m${i + 1}'] = (date: e.date, text: e.text, quote: e.quote, card: e.cardId, weight: e.weight, guessed: e.guessed);
     diary.add(ledgerLine('m${i + 1}', e, name));
   }
   final said = <String>[];
   for (final (i, r) in (await s.q('SELECT n.text, n.created_utc_ms FROM person_chat_notes n JOIN person_chat_turns t ON t.id = n.turn_id AND t.revoked_utc_ms IS NULL '
       'JOIN person_chats c ON c.id = t.chat_id AND c.revoked_utc_ms IS NULL WHERE n.person_id = ? AND n.revoked_utc_ms IS NULL ORDER BY n.created_utc_ms, n.ordinal, n.id', [selfId])).indexed) {
     final w = utcMsToWall(tzName, r['created_utc_ms'] as int), date = '${w.year}-${'${w.month}'.padLeft(2, '0')}-${'${w.day}'.padLeft(2, '0')}';
-    lines['u${i + 1}'] = (date: date, text: r['text'] as String, quote: r['text'] as String, card: null, heavy: false, guessed: false);
+    lines['u${i + 1}'] = (date: date, text: r['text'] as String, quote: r['text'] as String, card: null, weight: 0, guessed: false);
     said.add('[u${i + 1}] $date ${r['text']}');
   }
   final wrong = [for (final r in await s.q('SELECT text FROM portrait_revocations WHERE person_id = ? ORDER BY created_utc_ms', [selfId])) r['text'] as String];

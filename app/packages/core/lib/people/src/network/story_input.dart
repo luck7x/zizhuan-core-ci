@@ -109,6 +109,9 @@ final _sentenceEnd = RegExp(r'[。！？!?\n]+[”"」』]?');
 typedef PairStory = ({String label, String how, String now, String tone, String story, List<String> notes});
 
 const maxPairLabel = 12;
+
+/// 写着写着自己承认"两人之间看不出什么关系"：那就是没有。
+bool nothingBetween(String story) => RegExp('(?:看不出|没有|没)[^，。；]{0,6}(?:什么|更?具体|直接)[^，。；]{0,4}关系').hasMatch(story);
 const _how = {'said', 'event', 'sense'}, _tones = {'good', 'mixed', 'bad', 'plain'};
 final _codes = RegExp(r'\s*[（(\[【]?\s*(?<![A-Za-z0-9])b\d{1,3}(?:\s*[、,，]\s*b\d{1,3})*(?![A-Za-z0-9])\s*[）)\]】]?');
 
@@ -116,7 +119,7 @@ final _codes = RegExp(r'\s*[（(\[【]?\s*(?<![A-Za-z0-9])b\d{1,3}(?:\s*[、,，
 ({PairStory? story, List<String> structural}) checkStory(Object? raw, StoryInput input) {
   if (raw is! Map) return (story: null, structural: const ['顶层应是一个对象 {"label": ...}']);
   String text(Object? x) => x is String ? withoutRefs(x.replaceAll(_codes, '')) : '';
-  final label = text(raw['label']), story = text(raw['story']);
+  final story = text(raw['story']), label = nothingBetween(story) ? '' : text(raw['label']);
   final ids = {for (final k in raw['ids'] is List ? raw['ids'] as List : const []) ?input.notes[refOf(k, prefix: 'b')]}.toList();
   final errors = [
     if (raw['label'] is! String) 'label 要写（看不出关系就写空字符串）',

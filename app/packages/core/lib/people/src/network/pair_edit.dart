@@ -7,12 +7,15 @@ import '../../../infra/src/commands/command_log.dart';
 import '../../../infra/src/db/store.dart';
 import '../../../infra/src/jobs/job_queue.dart';
 import '../knowledge/archive.dart' show pairKeyOf;
+import '../ai/person_network_assets.dart' show peopleWebPromptVersion;
+import 'people_web.dart' show rejectWeb;
 import 'person_network.dart' show canonicalPeople;
 import 'story_input.dart' show maxPairLabel;
 import 'story_runner.dart' show pairStoryKind;
 
 /// 撤回用的快照：划掉的记录、删掉的来龙去脉。
-typedef StruckPair = ({List<String> notes, List<Row> stories});
+/// [web]：里面有 AI 主动连上的那一对（记着，以后不再连）。
+typedef StruckPair = ({List<String> notes, List<Row> stories, String? web});
 
 /// 划掉两个人（合并后的 id）之间从日记里看出来的关系。
 Future<StruckPair> strikePair(Store s, String x, String y) => s.tx(() async {
@@ -29,10 +32,13 @@ Future<StruckPair> strikePair(Store s, String x, String y) => s.tx(() async {
       for (final r in stories) {
         await s.x('DELETE FROM pair_stories WHERE pair_key=?', [r['pair_key']]);
       }
-      return (notes: notes, stories: stories);
+      final web = stories.any((r) => r['prompt_version'] == peopleWebPromptVersion) ? pair : null;
+      if (web != null) await rejectWeb(s, web, no: true);
+      return (notes: notes, stories: stories, web: web);
     });
 
 Future<void> undoStrikePair(Store s, StruckPair struck) => s.tx(() async {
+      if (struck.web case final pair?) await rejectWeb(s, pair, no: false);
       for (final id in struck.notes) {
         await s.x('UPDATE notes SET revoked_utc_ms=NULL WHERE id=?', [id]);
       }

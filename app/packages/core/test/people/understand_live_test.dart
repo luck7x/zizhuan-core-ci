@@ -60,7 +60,7 @@ void main() {
       '认人': dayPeopleRunner(s, ModelDayPeople(http, cfg, key: key)).runNext,
       '他她': dayPronounsRunner(s, pronounsModel(http, cfg, key: key, model: name)).runNext,
       '记账': dayNotesRunner(s, dayNotesModel(http, cfg, key: key, model: name)).runNext,
-      '来龙去脉': pairStoryRunner(s, pairStoryModel(http, cfg, key: key, model: name)).runNext,
+      '来龙去脉': pairStoryRunner(s, pairStoryModel(http, cfg, key: key, model: name), web: peopleWebModel(http, cfg, key: key, model: name)).runNext,
       '当天': DaySummaryRunner(s, ModelDaySummarizer(http, cfg, key: key, model: name, v2: true)).runNext,
       '画像': personPortraitRunner(s, portraitModel(http, cfg, key: key, model: name), selfModel: selfPortraitModel(http, cfg, key: key, model: name),
           proof: portraitProofModel(http, cfg, key: key, model: name), tzName: _tz).runNext,

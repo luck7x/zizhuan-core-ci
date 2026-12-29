@@ -30,15 +30,28 @@ String withoutKeys(String text, Set<String> keys) => withoutCodes(text.replaceAl
     .tidy()
     .trim();
 
-/// "账上没有他说过"这样的半句：读的人不知道有这本账，提示词和校对都拦过，漏下的在这里去掉。只认"账上写着 / 没有他……"，不碰"账上没钱"。
-final _ledgerTalk = RegExp('[^，。！？；\\n]*(?:账|材料)[上里](?:也|都|只|并)?(?:没有?(?:他|她|写|记|说|提|看)|写着|提到)[^，。！？；\\n]*');
+/// "账上没有他说过"这样的半句：读的人不知道有这本账，提示词和校对都拦过，漏下的在这里去掉。只认"账上写着 / 没有他……""账里只写到……"，不碰"账上没钱"。
+final _ledgerTalk = RegExp('[^，。！？；\\n]*(?:账|材料)[上里](?:也|都|只|并)?(?:没有?(?:他|她|写|记|说|提|看)|写着|提到|只?写到|只?记着)[^，。！？；\\n]*');
 
 extension TidyText on String {
   /// 去掉半句以后理顺标点：开头的、句号后面多出来的去掉，"，。"变"。"。
   String tidy() => replaceFirst(RegExp('^[，、。；：]+'), '')
       .replaceAllMapped(RegExp('([。！？；])[，、；：。]+'), (m) => m[1]!)
       .replaceAllMapped(RegExp('[，、；：]+([。！？])'), (m) => m[1]!)
-      .replaceAllMapped(RegExp('([，、])[，、]+'), (m) => m[1]!);
+      .replaceAllMapped(RegExp('([，、])[，、]+'), (m) => m[1]!)
+      .once();
+
+  /// 一段里又说了一遍的句子去掉（校对补句子时会重复）：字面大半一样的算同一句，留先出现的。
+  String once() {
+    final kept = <String>[], seen = <Set<String>>[];
+    for (final m in RegExp('[^。！？\\n]*[。！？\\n]+|[^。！？\\n]+\$').allMatches(this)) {
+      final t = m[0]!.replaceAll(RegExp('[\\s，。、；：！？“”「」]'), ''), g = {for (var i = 0; i + 1 < t.length; i++) t.substring(i, i + 2)};
+      if (g.length >= 12 && seen.any((x) => g.intersection(x).length >= g.length * .8)) continue;
+      kept.add(m[0]!);
+      seen.add(g);
+    }
+    return kept.join();
+  }
 }
 
 /// 最重的事写得让人看不懂的两种：开头就是"这些事"，没说是什么事；把几天的事写成了"同一天"。[dates]：引的那几条各是哪天。
@@ -46,6 +59,13 @@ List<String> muddles(String title, String text, Iterable<String> dates) => [
       if (RegExp('^(?:这些事|这件事|那件事|这事|那事|那次)').hasMatch(text)) '「$title」开头没说是什么事：第一句先写清谁做了什么、你怎么知道的',
       if (RegExp('同一天|当天|这天又|那天又').hasMatch(text) && dates.toSet().length > 1) '「$title」把 ${(dates.toSet().toList()..sort()).join('、')} 的事写成了同一天：不是一件事就拆开，是一件事就写清各是哪天',
     ];
+
+/// 最重的排前面（按引的账里最高的分量；一样重的照模型给的次序）。提示词写了也常不照做：真实自画像里最重的那件排在散光和域名后面。
+List<T> heaviestFirst<T>(List<(T, List<int>)> items) {
+  int top((T, List<int>) x) => x.$2.fold(0, (a, b) => a > b ? a : b);
+  final order = [for (final (i, x) in items.indexed) (i, x)]..sort((a, b) => top(a.$2) != top(b.$2) ? top(b.$2) - top(a.$2) : a.$1 - b.$1);
+  return [for (final (_, x) in order) x.$1];
+}
 
 /// 猜的那一栏只留真的在猜的话："怎么想的没写"这种不要。
 String realGuess(String t) => RegExp('没写|没记|没提|没说').hasMatch(t) && !RegExp('猜|估计|觉得|怀疑|可能|大概|应该|好像|像是|以为').hasMatch(t) ? '' : t;
@@ -104,7 +124,7 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
   List<Map> maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x];
   final deeds = {for (final MapEntry(:key, :value) in input.events.entries) if (value.who.contains(input.personId) && value.known != '我猜') key, ...input.words.keys};
   final first = part(raw['first'], '一眼', needs: false);
-  final heavy = <Map<String, Object?>>[], muddled = <String>[];
+  final heavy = <(Map<String, Object?>, List<int>)>[], muddled = <String>[];
   for (final e in maps(raw['heavy'])) {
     final ks = from(e['from']), title = text(e['title']);
     if (ks.isNotEmpty && ks.every((k) => (input.events[k]?.weight ?? 5) < 3)) continue; // 都是小事：不算最要紧的
@@ -114,7 +134,7 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
     }
     muddled.addAll(muddles(title, text(e['text']), [for (final k in ks) ?input.events[k]?.date]));
     final guess = ks.any((k) => input.events[k]?.guessed ?? false) ? realGuess(text(e['guess'])) : '';
-    if (part(e, '最重的事', more: {'title': title, if (guess.isNotEmpty) 'guess': guess}) case final x? when title.isNotEmpty && heavy.length < 4) heavy.add(x);
+    if (part(e, '最重的事', more: {'title': title, if (guess.isNotEmpty) 'guess': guess}) case final x? when title.isNotEmpty && heavy.length < 4) heavy.add(({...x}, [for (final k in ks) input.events[k]?.weight ?? 0]));
   }
   final person = <Map<String, Object?>>[];
   for (final e in maps(raw['person'])) {
@@ -166,7 +186,7 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
       'events': [for (final e in input.events.values) e.text],
       'words': [for (final w in lines(raw['words'])) if (w.length <= 8) w].take(5).toList(),
       'first': first,
-      'heavy': heavy,
+      'heavy': heaviestFirst(heavy),
       'person': person,
       'faces': [
         if (!short)

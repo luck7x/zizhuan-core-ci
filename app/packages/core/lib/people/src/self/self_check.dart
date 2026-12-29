@@ -5,7 +5,7 @@
 // 一路走来：从接着写的起点开始，按开头的日子排好、首尾相接（结束的日子由下一段的开头定，不用模型写的），起点之前、最近一条之后的不要；写了别的日子的事，记下来让校对去改。
 import 'dart:convert' show jsonEncode;
 
-import '../portrait/portrait_check.dart' show muddles, realGuess, withoutKeys;
+import '../portrait/portrait_check.dart' show heaviestFirst, muddles, realGuess, withoutKeys;
 import 'chapters.dart';
 import 'self_input.dart';
 import 'self_read.dart';
@@ -46,12 +46,12 @@ bool _saidOfMe(String who, String quote, SelfLine line) =>
   ];
   
   // 一直放在心上的事
-  final heavy = <SelfPart>[], muddled = <String>[];
+  final heavy = <(SelfPart, List<int>)>[], muddled = <String>[];
   for (final h in maps(raw['heavy'])) {
     final ks = ids(h['ids']), body = text(h['text']), title = text(h['title']);
     if (gone(body) || title.isEmpty || ks.isEmpty || heavy.length >= 4) continue;
     muddled.addAll(muddles(title, body, [for (final k in ks) input.lines[k]!.date]));
-    heavy.add(SelfPart(title: title, text: body, touches: text(h['touches']), guess: ks.any((k) => input.lines[k]!.guessed) ? realGuess(text(h['guess'])) : '', basis: basis(ks)));
+    heavy.add((SelfPart(title: title, text: body, touches: text(h['touches']), guess: ks.any((k) => input.lines[k]!.guessed) ? realGuess(text(h['guess'])) : '', basis: basis(ks)), [for (final k in ks) input.lines[k]!.weight]));
   }
   final used = {for (final m in RegExp(r'"([mu]\d{1,4})"').allMatches(jsonEncode(raw))) m[1]!};
   dropped.addAll(muddled);
@@ -99,7 +99,7 @@ bool _saidOfMe(String who, String quote, SelfLine line) =>
         'v': 2,
         'own': input.own,
         'now': SelfPart(text: nowText, basis: basis(ids((now as Map)['ids']))).toJson(),
-        'heavy': [for (final h in heavy) h.toJson()],
+        'heavy': [for (final h in heaviestFirst(heavy)) h.toJson()],
         'traits': [for (final t in traits) t.toJson()],
         'with': [for (final w in people) w.toJson()],
         'voices': [for (final v in voices) v.toJson()],

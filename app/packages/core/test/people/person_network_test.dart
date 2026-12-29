@@ -438,6 +438,10 @@ void main() {
       await s.x("INSERT INTO person_fields (id,person_id,label,value,position,created_utc_ms) VALUES ('f1','pa','关系','师弟',0,1), ('f2','pb','关系','导师',0,1), "
           "('f3','pc','关系','妈妈',0,1), ('f4','pa2','关系','同门',0,1), ('f5','pd','关系','房东',0,1)");
       expect([for (final d in await suggestCircles(s)) '${d.name}/${d.bond}/${d.members}'], ['实验室/同门/[pa, pb]']);
+      // 圈子没写"互相是什么"的不算分好；"对象的导师"说的是别人的关系
+      await c.editGroup((await readGroups(s)).single.id, bond: '');
+      await s.x("UPDATE person_fields SET value='对象（小李）的导师' WHERE id='f2'");
+      expect([for (final d in await suggestCircles(s)) '${d.name}/${d.members}'], ['实验室/[pa, pa2]']);
     });
   });
 }
