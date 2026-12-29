@@ -88,14 +88,17 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
       : ([...ledger]..sort((x, y) => x.weight != y.weight ? y.weight - x.weight : y.date.compareTo(x.date))).take(portraitMaxEvents).toSet();
   final used = [for (final e in ledger) if (kept.contains(e)) e], width = used.length >= 100 ? 3 : 2, name0 = await ledgerNames(s);
   final events = {for (final (i, e) in used.indexed) 'f${(i + 1).toString().padLeft(width, '0')}': e}, days = {for (final e in ledger) e.date};
-  final level = portraitLevelOf({for (final e in ledger) e.text: e.weight}.values.toList(), days.length);
+  // 写多长只看 TA 真在里面的事；别人的事里提到一句 TA，不能拿来撑一篇
+  final called = [name, for (final r in await s.q('SELECT DISTINCT alias FROM person_aliases WHERE revoked_utc_ms IS NULL AND person_id IN (${ph(mine.length)})', mine)) r['alias'] as String];
+  final theirs = [for (final e in ledger) if (e.acts(personId, called)) e];
+  final level = portraitLevelOf({for (final e in theirs) e.text: e.weight}.values.toList(), {for (final e in theirs) e.date}.length);
   final body = <String>[
     '账（按日期${used.length < ledger.length ? '；分量轻的 ${ledger.length - used.length} 条没有放进来' : ''}）：',
     if (used.isEmpty) ...[
       '（还没有记到和 $name 有关的事${seenIn.isEmpty ? '' : '，先给写到 TA 的原文'}）',
       for (final r in ([...seenIn]..sort((x, y) => (y['input_utc_ms'] as int) - (x['input_utc_ms'] as int))).take(8)) '${r['record_date']} ${r['content']}',
     ],
-    for (final MapEntry(:key, :value) in events.entries) ledgerLine(key, value, name0),
+    for (final MapEntry(:key, :value) in events.entries) ledgerLine(key, value, name0, about: personId),
   ];
   // TA 和别人的关系
   final m = net.metrics(personId)!;
@@ -185,7 +188,7 @@ Future<PortraitInput?> readPortraitInput(Store s, String personId, PersonNetwork
   // 只供参考、不进指纹的：用户的自画像、上一版画像
   final before = withPrevious ? await _previous(s, personId, events, words, revoked.toSet()) : const <String>[];
   final message = [...head, ...body, ...own, ...await _aboutUser(s, name), ...before].join('\n');
-  return PortraitInput(personId: personId, name: name, hash: hash, own: ownHash, message: message, level: level, again: before.isNotEmpty, events: events,
+  return PortraitInput(personId: personId, name: name, hash: hash, own: ownHash, message: message, level: level, again: before.isNotEmpty, events: level == PortraitLevel.card && theirs.isNotEmpty ? {for (final MapEntry(:key, :value) in events.entries) if (theirs.contains(value)) key: value} : events,
       revisions: all, words: words, names: {for (final MapEntry(:key, :value) in net.names.entries) if (key != personId) value: key});
 }
 

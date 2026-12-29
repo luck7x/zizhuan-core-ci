@@ -107,7 +107,7 @@ class PersonPortraitRunner {
         final draft = (reply.raw as Map).cast<String, Object?>(), hints = [...task.hints(), ...oddWords(draft), ...thinSentences(draft, task.message)];
         final edits = await p.request([{'role': 'user', 'content': proofMessage(task.message, draft, hints)}], beforeRequest: before);
         // 校对没成（服务出错、改完反而不合格）不算失败：用校对前那份（再核对一遍，把它换回来）
-        if (edits.error == null && task.check(applyEdits(draft, edits.raw).raw).isNotEmpty) task.check(draft);
+        if (edits.error == null && task.check(applyEdits(draft, edits.raw, material: task.message).raw).isNotEmpty) task.check(draft);
       }
       return await s.tx(() async {
         if (!await valid()) return JobRunResult.lost;

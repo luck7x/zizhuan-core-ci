@@ -11,7 +11,10 @@ import '../infra/src/db/settings_kv.dart';
 import '../infra/src/db/store.dart';
 import '../infra/src/jobs/job_queue.dart';
 import '../infra/src/jobs/service_pause.dart';
+import '../people/src/domain/pronouns.dart' show pronounOffsets;
 import '../people/src/ai/person_network_assets.dart' show dayNotesPromptVersion, dayPeoplePromptVersion;
+import '../people/src/network/ledger.dart' show heavyWeight;
+import '../people/src/network/notes_check.dart' show whens;
 import '../people/src/network/notes_jobs.dart' show dayNotesKind;
 import '../people/src/network/pair_edit.dart' show rewriteStoriesOf;
 import '../people/src/network/person_network.dart' show canonicalPeople;
@@ -87,8 +90,23 @@ Future<int> requestRedo(Store s, Iterable<String> dates, Set<RedoPart> parts, {r
 Future<void> upgradeUnderstanding(Store s, {required String tzName}) async {
   if (await readSetting(s, 'understand_once') != null) return;
   await writeSetting(s, 'understand_once', '1');
+  await writeSetting(s, 'understand_fix', '1'); // 按新的读一遍，下面那次就不用了
   final days = await redoableDays(s);
   if (days.isNotEmpty) await requestRedo(s, days, const {RedoPart.notes, RedoPart.day, RedoPart.self, RedoPart.portraits}, tzName: tzName);
+}
+
+/// 0.12.1：重读写过"他 / 她"的日子（认法换了，docs/understand-once-plan.md §9），和一条账里塞了几件不同时候的重事的；画像和自画像都重写（只做一次）。
+Future<void> fixUnderstanding(Store s, {required String tzName}) async {
+  if (await readSetting(s, 'understand_fix') != null) return;
+  await writeSetting(s, 'understand_fix', '1');
+  final days = {
+    for (final r in await s.q('SELECT record_date, content FROM cards WHERE deleted_utc_ms IS NULL')) if (pronounOffsets(r['content'] as String).isNotEmpty) r['record_date'] as String,
+  };
+  for (final r in await s.q("SELECT c.record_date, n.detail_json FROM notes n JOIN cards c ON c.id=n.card_id WHERE c.deleted_utc_ms IS NULL AND n.revoked_utc_ms IS NULL AND n.about='event' AND n.weight>=$heavyWeight")) {
+    if (whens((jsonDecode(r['detail_json'] as String) as Map)['when']).length >= 3) days.add(r['record_date'] as String);
+  }
+  if (days.isNotEmpty) await requestRedo(s, days, const {RedoPart.notes, RedoPart.day}, tzName: tzName);
+  if (await redoableDays(s) case final all when all.isNotEmpty) await requestRedo(s, all, const {RedoPart.self, RedoPart.portraits}, tzName: tzName);
 }
 
 /// 往前推一步：轮到的开始，做完的记上。有新开始的返回 true（各执行者该看一眼）。没有要求重新整理的日子时只有一次查询。

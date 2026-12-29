@@ -231,4 +231,30 @@ void main() {
     await work();
     expect(log, contains('people'));
   });
+
+  test('0.12.1 升级：重读写过"他 / 她"的日子、一条塞了几件不同时候的重事的日子，画像都重写；只做一次；从更早的版本来的不另外重读', () async {
+    await card('和小郝打球，他赢了。', 26);
+    await card('小郝请客。', 27);
+    await card('歇了一天。', 25);
+    clock.ms += 3 * 3600000;
+    await work();
+    Future<List<Object?>> asked() async => [for (final r in await s.q("SELECT DISTINCT logical_date FROM redo_days WHERE part='notes' ORDER BY logical_date")) r['logical_date']];
+    await fixUnderstanding(s, tzName: tz);
+    expect(await asked(), ['2026-11-26']);
+    expect((await s.q("SELECT DISTINCT logical_date FROM redo_days WHERE part='portraits'")).length, 3);
+    await stopRedo(s);
+    await s.x('DELETE FROM redo_days');
+    await fixUnderstanding(s, tzName: tz);
+    expect(await asked(), isEmpty, reason: '只做一次');
+    await s.x("DELETE FROM settings WHERE name='understand_fix'");
+    await s.x("UPDATE notes SET weight=4, detail_json=json_set(detail_json, '\$.when', '今天；暑假；上周六') WHERE rowid=(SELECT MIN(rowid) FROM notes WHERE logical_date='2026-11-27' AND about='event')");
+    await fixUnderstanding(s, tzName: tz);
+    expect(await asked(), ['2026-11-26', '2026-11-27']);
+    await stopRedo(s);
+    await s.x('DELETE FROM redo_days');
+    await s.x("DELETE FROM settings WHERE name IN ('understand_fix','understand_once')");
+    await upgradeUnderstanding(s, tzName: tz);
+    await fixUnderstanding(s, tzName: tz);
+    expect((await asked()).length, 3, reason: '全读一遍时已经按新的读了');
+  });
 }

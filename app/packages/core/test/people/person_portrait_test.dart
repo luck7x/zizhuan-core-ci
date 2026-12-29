@@ -123,6 +123,31 @@ void main() {
     }.values, ['他遇事先扛着。', '他很细心，话不多', '那条记录提到他买单', '在那几条记录里都提过钱', '你说过他"靠得住"', 'C919 首飞那天他在 B12 楼，用 USB3 拷了 c1 文件']);
   });
 
+  test('最重的事写含糊了：开头没说是什么事、几天的事写成同一天，都列出来；猜的只留真在猜的', () {
+    expect(muddles('暑假那次', '这些事你一直没放下。', const ['2026-11-20']).single, contains('第一句先写清'));
+    expect(muddles('店门口', '你们在店门口被赶。同一天你又做了那个梦。', const ['2026-11-20', '2026-12-27']).single, contains('2026-11-20、2026-12-27'));
+    expect(muddles('店门口', '你们在店门口被赶，当天晚上她还在气。', const ['2026-11-20', '2026-11-20']), isEmpty);
+    expect([realGuess('怎么想的没写。'), realGuess('你猜他是故意的，他没说过。')], ['', '你猜他是故意的，他没说过。']);
+  });
+
+  test('只被提到的事：不标 ★，写长写短也不算它；一小句从 TA 开头的算在里面', () async {
+    final c = [for (var i = 0; i < 4; i++) await card('小张、老王。', {'pa': p, 'pb': p})];
+    await catchUpPronounDays(s);
+    await drainNotes();
+    Future<void> put(String card, String text, List<String> who) => s.x("INSERT INTO notes (id,logical_date,card_id,about,kind,text,quote,with_json,weight,detail_json,created_utc_ms) VALUES (?,'2026-11-28',?,'event','happen',?,?,'[\"pa\"]',4,?,1)",
+        ['e${++n}', card, text, text, jsonEncode({'who': who, 'to': <String>[], 'known': '亲历'})]);
+    await put(c[0], '老王去参加小张的婚礼', ['pb']);
+    await put(c[1], '你和老王提过想拉小张一起拼车', ['me', 'pb']);
+    await put(c[2], '小张答应了，你很高兴', ['me']);
+    var x = (await input('pa'))!;
+    expect([x.level, for (final e in x.events.values) e.text], [PortraitLevel.card, '小张答应了，你很高兴']);
+    await put(c[3], '小张帮你搬家', ['pa']);
+    await put(c[3], '小张请你吃饭', ['pa']);
+    x = (await input('pa'))!;
+    expect([x.level, x.events.length], [PortraitLevel.short, 5]);
+    expect(x.message, allOf(contains('2026-11-28 只提到小张 亲历'), contains('分量4★ 亲历')));
+  });
+
   test('漏出来的"账上没有……"半句去掉，标点理顺；"账上没钱"这样的正经话不动', () {
     expect([
       for (final t in const ['你猜他是故意的，这个只是你的估计，账上没有他说过。', '面试邀请来了，你先列会被追问的地方，。', '材料里没写他怎么想。', '店里账上没钱，他先垫了。']) withoutKeys(t, const {}),
@@ -196,10 +221,12 @@ void main() {
         id: card, cardId: card, date: '2026-11-20', kind: 'happen', text: text, quote: '', weight: weight, who: who, to: to, known: known, teller: '', think: '', did: '', now: '', guess: guess, feel: const []);
     PortraitInput x({PortraitLevel level = PortraitLevel.full}) => PortraitInput(personId: 'pa', name: '小张', hash: 'h', own: 'o', message: '', level: level, revisions: const {'A': 1, 'B': 1}, events: {
           'f01': e('A', ['pa'], ['me'], '小张说他来帮你搬家'), 'f02': e('B', ['pb'], ['pa'], '老王拉小张去打牌'), 'f03': e('C', ['pa'], ['me'], '小张借走两万', weight: 5, guess: '他是故意的'), 'f04': e('D', ['pa'], ['me'], '小张爱赖账', known: '我猜'),
+          'f05': e('E', ['me'], ['pb'], '你和老王吵了一架，小张的婚礼没去', weight: 5),
         }, words: const {'u1': (text: '他是我表哥', date: '2026-11-20', mine: false), 'n1': (text: '靠得住', date: '2026-11-21', mine: true)}, names: const {'老王': 'pb', '妈妈': 'pc'});
     final raw = portrait(heavy: [
       {...part('他借走你两万。', ['f03'], title: '两万块'), 'guess': '他是故意的（f03）'},
       {...part('他来帮你搬家。', ['f01'], title: '搬家'), 'guess': '模型自己猜的'},
+      part('你和老王吵了一架。', ['f05'], title: '只是提到他'),
     ], person: [
       part('你一开口，他就来了（f01、n1）。戴着 N95。', ['f01', 'n1', 'f09'], title: '叫一声就到'),
       part('他是你表哥。', ['u1'], title: '自家人'),
@@ -334,6 +361,12 @@ void main() {
       {'old': '细', 'why': '', 'new': '细心'},
       {'old': '再轻轻摇头', 'why': '', 'new': ''},
     ]});
+    // 最重的事里，材料撑得住的句子不让删；撑不住的照删，别的栏照删
+    final h = applyEdits({'heavy': [{'title': '钱', 'text': '去年他瞒着你把客户接走了。他站在门口抽烟。这件事你没放下。'}], 'us': {'text': '去年他瞒着你把客户接走了。你们很好。'}}, {'edits': [
+      {'old': '去年他瞒着你把客户接走了。', 'why': '', 'new': ''},
+      {'old': '他站在门口抽烟。', 'why': '', 'new': ''},
+    ]}, material: '[f01] 2026-11-20 去年韩磊瞒着你把最大的客户接走了，你气得一宿没睡').raw;
+    expect([((h['heavy'] as List).single as Map)['text'], (h['us'] as Map)['text']], ['去年他瞒着你把客户接走了。这件事你没放下。', '你们很好。']);
     expect([(r.raw['first'] as Map)['text'], (r.raw['us'] as Map)['text']], ['他带你看铺面。半个月后他带你看铺面。', '他先问价钱。']);
     expect([(r.raw['voices'] as List).single['quote'], r.raw['words'], r.raw['thinking']], ['我终于像要长干下去的人了', ['细心', '话少'], raw['thinking']]);
     expect(oddWords(raw), ['正文里有"材料"这样的说法：材料里还看不到他对钱怎么看', '正文里有"用户"这样的说法：他问用户敢不敢']);

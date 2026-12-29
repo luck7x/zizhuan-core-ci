@@ -41,6 +41,15 @@ extension TidyText on String {
       .replaceAllMapped(RegExp('([，、])[，、]+'), (m) => m[1]!);
 }
 
+/// 最重的事写得让人看不懂的两种：开头就是"这些事"，没说是什么事；把几天的事写成了"同一天"。[dates]：引的那几条各是哪天。
+List<String> muddles(String title, String text, Iterable<String> dates) => [
+      if (RegExp('^(?:这些事|这件事|那件事|这事|那事|那次)').hasMatch(text)) '「$title」开头没说是什么事：第一句先写清谁做了什么、你怎么知道的',
+      if (RegExp('同一天|当天|这天又|那天又').hasMatch(text) && dates.toSet().length > 1) '「$title」把 ${(dates.toSet().toList()..sort()).join('、')} 的事写成了同一天：不是一件事就拆开，是一件事就写清各是哪天',
+    ];
+
+/// 猜的那一栏只留真的在猜的话："怎么想的没写"这种不要。
+String realGuess(String t) => RegExp('没写|没记|没提|没说').hasMatch(t) && !RegExp('猜|估计|觉得|怀疑|可能|大概|应该|好像|像是|以为').hasMatch(t) ? '' : t;
+
 /// 有的中转不强制模型按格式交（2026-12-27 实测：四段都没写依据、后面几栏干脆没写）：照 [schema] 查缺的、类型不对的，返修时告诉它。草稿不查。
 List<String> schemaGaps(Object? raw, Map<String, dynamic> schema, {String at = ''}) {
   final ok = switch (schema['type']) { 'object' => raw is Map, 'array' => raw is List, 'string' => raw is String, _ => true };
@@ -95,12 +104,17 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
   List<Map> maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x];
   final deeds = {for (final MapEntry(:key, :value) in input.events.entries) if (value.who.contains(input.personId) && value.known != '我猜') key, ...input.words.keys};
   final first = part(raw['first'], '一眼', needs: false);
-  final heavy = <Map<String, Object?>>[];
+  final heavy = <Map<String, Object?>>[], muddled = <String>[];
   for (final e in maps(raw['heavy'])) {
     final ks = from(e['from']), title = text(e['title']);
     if (ks.isNotEmpty && ks.every((k) => (input.events[k]?.weight ?? 5) < 3)) continue; // 都是小事：不算最要紧的
-    final guess = ks.any((k) => input.events[k]?.guessed ?? false) ? text(e['guess']) : '';
-    if (part(e, '最重的事', more: {'title': title, if (guess.isNotEmpty) 'guess': guess}) case final x? when title.isNotEmpty && heavy.length < 3) heavy.add(x);
+    if (ks.isNotEmpty && !ks.any((k) => input.events[k]?.involves(input.personId) ?? true)) {
+      dropped.add('最重的事「$title」引的几条里${input.name}都只是被提到，不是你们之间的事：删掉，别处也不用写');
+      continue;
+    }
+    muddled.addAll(muddles(title, text(e['text']), [for (final k in ks) ?input.events[k]?.date]));
+    final guess = ks.any((k) => input.events[k]?.guessed ?? false) ? realGuess(text(e['guess'])) : '';
+    if (part(e, '最重的事', more: {'title': title, if (guess.isNotEmpty) 'guess': guess}) case final x? when title.isNotEmpty && heavy.length < 4) heavy.add(x);
   }
   final person = <Map<String, Object?>>[];
   for (final e in maps(raw['person'])) {
@@ -132,7 +146,8 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
   final used = {for (final m in RegExp(r'"([fnu]\d{1,3})"').allMatches(jsonEncode({...raw}..remove('his_side')))) m[1]!};
   final wants = [
     ...strangers,
-    if ([for (final MapEntry(:key, :value) in input.events.entries) if (value.heavy && !used.contains(key)) '$key（${value.text.length > 24 ? '${value.text.substring(0, 24)}…' : value.text}）'] case final l when l.isNotEmpty)
+    ...muddled,
+    if ([for (final MapEntry(:key, :value) in input.events.entries) if (value.heavy && value.involves(input.personId) && !used.contains(key)) '$key（${value.text.length > 24 ? '${value.text.substring(0, 24)}…' : value.text}）'] case final l when l.isNotEmpty)
       '这几件 ★ 的事还没写到，写进 heavy（同一件事合成一条，from 都列上）：${l.join('、')}',
   ];
   if (structural.isNotEmpty) return (portrait: null, structural: structural, wants: wants, dropped: dropped);
@@ -170,7 +185,7 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
     },
     structural: const [],
     wants: wants,
-    dropped: [...dropped, ...strangers],
+    dropped: [...dropped, ...strangers, ...muddled],
   );
 }
 

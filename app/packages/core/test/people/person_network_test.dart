@@ -107,10 +107,10 @@ void main() {
     expect(dayNotesSchema, jsonDecode(read('day_notes_v2.schema.json')));
     expect(pairStoryPrompt, read('pair_story_v2.prompt.md'));
     expect(pairStorySchema, jsonDecode(read('pair_story_v2.schema.json')));
-    expect(personPortraitPrompt, read('person_portrait_v4.prompt.md'));
-    expect(personPortraitSchema, jsonDecode(read('person_portrait_v4.schema.json')));
-    expect(selfPortraitPrompt, read('self_portrait_v2.prompt.md'));
-    expect(selfPortraitSchema, jsonDecode(read('self_portrait_v2.schema.json')));
+    expect(personPortraitPrompt, read('person_portrait_v5.prompt.md'));
+    expect(personPortraitSchema, jsonDecode(read('person_portrait_v5.schema.json')));
+    expect(selfPortraitPrompt, read('self_portrait_v3.prompt.md'));
+    expect(selfPortraitSchema, jsonDecode(read('self_portrait_v3.schema.json')));
     expect(portraitProofPrompt, read('portrait_proof_v2.prompt.md'));
     expect(portraitProofSchema, jsonDecode(read('portrait_proof_v2.schema.json')));
     expect(selfChatPrompt, read('self_chat_v1.prompt.md'));
@@ -272,6 +272,9 @@ void main() {
       ]}, input, archive);
       expect(r.structural, isEmpty);
       expect(r.gaps, ['「小张和老王打球」没有写 weight']);
+      // 一条里塞了几件不同时候的重事：让它拆开；轻的不管
+      List<String> split(int weight) => checkNotes({'events': [{...ev('c1', ['P1'], ['我'], '小张回得慢，又想起暑假那次', '一起打球', weight: weight), 'when': '今天；暑假；上周六'}]}, input, archive).gaps;
+      expect([split(4).single, split(3)], [contains('几件不同时候的事（今天；暑假；上周六）'), isEmpty]);
       final events = [for (final n in r.notes) if (n.about == 'event') n];
       expect([for (final n in events) '${n.cardId == c1 ? 'c1' : 'c2'}|${(n.detail['who'] as List).join(',')}→${(n.detail['to'] as List).join(',')}|${n.weight}|${n.text}'], [
         'c1|pa→pb|2|小张和老王打球', // 张同学（P5）今天没出现

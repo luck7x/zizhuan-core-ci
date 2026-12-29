@@ -5,7 +5,7 @@
 import '../domain/model_refs.dart';
 import '../domain/pronouns.dart' show pronounPattern, stripPronounNotes;
 import '../knowledge/archive.dart';
-import 'ledger.dart' show knownKinds, ledgerMe;
+import 'ledger.dart' show heavyWeight, knownKinds, ledgerMe;
 import 'notes_input.dart';
 
 /// 记下的一条（notes 一行）。[a]、[b] 只有两个别人之间的才有。
@@ -35,6 +35,9 @@ String asYou(String t) => t.replaceAllMapped(RegExp(r'“[^”]*”|「[^」]*�
 final _date = RegExp(r'^\d{4}(-\d{2}(-\d{2})?)?$'), _sentence = RegExp(r'[^。！？!?\n]+[。！？!?]*');
 
 final _code = RegExp(r'(?<![A-Za-z0-9])P\d{1,3}(?![A-Za-z0-9])'); // 漏写成编号的人：换成名字
+
+/// when 里写了几个时候（"今天；暑假；12月21号晚上"）。
+List<String> whens(Object? when) => [for (final x in _str(when).split(RegExp('[；;]'))) if (x.trim() case final t when t.isNotEmpty) t];
 
 /// 说得很重的话：附近一条事都没记，多半是漏了。
 final _loud = RegExp('气得|越想越|睡不着|没睡着|一宿没睡|一夜没睡|一晚上没睡|哭了|骗我|骗了我|瞒着|没法再?信|很难再|再也不|放不下|害怕|感动|愧疚|过意不去|对不起');
@@ -99,6 +102,10 @@ final _loud = RegExp('气得|越想越|睡不着|没睡着|一宿没睡|一夜�
     }
     if (!seen.add('${card.id}|$what')) continue;
     if (e['weight'] is! int) gaps.add('「${what.length > 24 ? what.substring(0, 24) : what}」没有写 weight');
+    final times = whens(e['when']);
+    if (times.length >= 3 && e['weight'] is int && (e['weight'] as int) >= heavyWeight) {
+      gaps.add('「${what.length > 24 ? what.substring(0, 24) : what}」里有几件不同时候的事（${times.join('；')}）：以前的事和今天的事分开记，每条一件，分量各给各的；本来就是一件事就不用拆');
+    }
     final known = knownKinds.contains(e['known']) ? e['known'] as String : '亲历';
     final most = known == '刷到' || kind == 'relation' ? 2 : known == '做梦' ? 3 : 5, // 梦只是线索，重的是它牵出来的那件事
          weight = (e['weight'] is int ? e['weight'] as int : 2).clamp(1, most);

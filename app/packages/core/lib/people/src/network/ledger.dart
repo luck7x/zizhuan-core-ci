@@ -32,6 +32,13 @@ class LedgerEntry {
   /// 和用户自己有关：自己做的、对着自己的，或者写了自己怎么想、什么感受。只是别人之间的不算。
   bool get mine => who.contains(ledgerMe) || to.contains(ledgerMe) || feel.isNotEmpty || think.isNotEmpty;
 
+  /// [person] 是这件事里的人（记账时写在"谁 → 谁"里的）；只在正文里被提到的不算。
+  bool involves(String person) => who.contains(person) || to.contains(person);
+
+  /// 同上，再加上正文里有一小句是从 TA 开头的（"周默说……"）：模型常漏写参与的人。[names]：TA 的名字和别名。
+  bool acts(String person, Iterable<String> names) =>
+      involves(person) || text.split(RegExp('[，。！？；：、“”]')).any((c) => names.any((n) => n.length >= 2 && c.startsWith(n) && c.length > n.length && !c.startsWith('$n的')));
+
   /// 全部文字（核对画像里写到的名字用）。
   String get all => [text, think, did, now, guess, teller, quote].join('\n');
 }
@@ -67,11 +74,12 @@ Future<String Function(String ref)> ledgerNames(Store s) async {
   return (String ref) => ref == ledgerMe ? '你' : names[ref] ?? ref;
 }
 
-/// 给模型看的一条：[key] 是它写依据用的编号。
-String ledgerLine(String key, LedgerEntry e, String Function(String ref) name) {
+/// 给模型看的一条：[key] 是它写依据用的编号。[about]：在写谁的画像——只是提到 TA 的事不标 ★，写明"只提到"。
+String ledgerLine(String key, LedgerEntry e, String Function(String ref) name, {String? about}) {
+  final aside = about != null && !e.involves(about);
   final feel = [for (final f in e.feel) '${f.word}${f.said ? '' : '（看出来的）'}'].join('、');
   return [
-    '[$key] ${e.date} 分量${e.weight}${e.heavy ? '★' : ''} ${e.known}${e.teller.isEmpty ? '' : '（${e.teller}说的）'}',
+    '[$key] ${e.date} ${aside ? '只提到${name(about)}' : '分量${e.weight}${e.heavy ? '★' : ''}'} ${e.known}${e.teller.isEmpty ? '' : '（${e.teller}说的）'}',
     '${e.who.map(name).join('、')} → ${e.to.isEmpty ? '—' : e.to.map(name).join('、')}',
     e.text,
     if (e.think.isNotEmpty) '你怎么想：${e.think}',

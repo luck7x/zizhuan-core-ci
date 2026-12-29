@@ -88,9 +88,10 @@ Future<SelfInput?> readSelfInput(Store s, {required String tzName}) async {
       lines: lines, names: {for (final p in archive.people) p.name: p.id}, days: days, start: start, last: last, open: open, chapters: chaptersSignature(chapters));
 }
 
-/// 上一版自画像：一直放在心上的、你是怎样的、在不同的人面前（仍然成立的原样保留）；划掉的不带。
+/// 上一版自画像：一直放在心上的、你是怎样的、在不同的人面前（仍然成立的原样保留）；划掉的不带。旧写法的整份不带：里面写含糊了的会被原样抄下来。
 Future<List<String>> _previous(Store s, Map<String, SelfLine> lines, Set<String> wrong) async {
-  final self = await readSelfPortrait(s);
+  final version = (await s.q('SELECT prompt_version FROM self_portraits ORDER BY month DESC LIMIT 1')).firstOrNull?['prompt_version'];
+  final self = version == selfPortraitPromptVersion ? await readSelfPortrait(s) : null;
   if (self == null) return const [];
   List<String> ids(SelfPart p) => [
         for (final b in p.basis) ...[for (final e in lines.entries) if (e.value.card == b.card && e.value.quote == b.quote) e.key].take(1),

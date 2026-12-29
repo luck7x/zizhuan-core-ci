@@ -17,18 +17,29 @@ String proofMessage(String material, Map<String, Object?> raw, List<String> hint
     ].join('\n\n');
 
 /// 把要改的句子换进去。抄得不准、在正文里找不到的那条不算（[missed]）。
-({Map<String, Object?> raw, int applied, List<String> missed}) applyEdits(Map<String, Object?> raw, Object? reply) {
+/// [material]：最重的事里，材料撑得住的句子只许改、不许删——删掉第一句，剩下"这些事你一直没放下"，看不出是什么事（2026-12-29 真实画像）。
+({Map<String, Object?> raw, int applied, List<String> missed}) applyEdits(Map<String, Object?> raw, Object? reply, {String material = ''}) {
+  final lines = [for (final l in material.split('\n上一版').first.split('\n')) if (_grams(l) case final g when g.length >= 8) g];
+  bool backed(String t) {
+    final g = _grams(t);
+    return g.length >= 6 && lines.any((l) => g.intersection(l).length >= g.length * .5);
+  }
+
   final edits = [
     for (final e in (reply is Map && reply['edits'] is List ? reply['edits'] as List : const []))
       if (e is Map && e['old'] is String && e['new'] is String && (e['old'] as String).trim().isNotEmpty) (old: (e['old'] as String).trim(), now: (e['new'] as String).trim()),
   ];
   final hit = <String>{};
   // 位置都按原文找、一次换完：两条有重叠时只用范围大的那条，换进去的新句子不会再被别的改动碰到
-  String fix(String text) {
+  String fix(String text, {bool keep = false}) {
     final at = <({int from, int to, String now})>[];
     for (final e in [...edits]..sort((a, b) => b.old.length.compareTo(a.old.length))) {
       // 太短的（"他"）只在整段就是它的时候才换（几个词那一栏）
       if (text.trim() != e.old && e.old.length < 4) continue;
+      if (keep && e.now.isEmpty && text.contains(e.old) && backed(e.old)) {
+        hit.add(e.old);
+        continue;
+      }
       for (var i = text.indexOf(e.old); i >= 0; i = text.indexOf(e.old, i + e.old.length)) {
         hit.add(e.old);
         final end = i + e.old.length;
@@ -47,10 +58,10 @@ String proofMessage(String material, Map<String, Object?> raw, List<String> hint
     return (out..write(text.substring(last))).toString().tidy();
   }
 
-  Object? walk(Object? v) => switch (v) {
-        final String s => fix(s),
-        final Map m => {for (final MapEntry(:key, :value) in m.entries) key as String: _untouched.contains(key) ? value : walk(value)},
-        final List l => [for (final x in l) walk(x)],
+  Object? walk(Object? v, {bool heavy = false, String at = ''}) => switch (v) {
+        final String s => fix(s, keep: heavy && at == 'text'),
+        final Map m => {for (final MapEntry(:key, :value) in m.entries) key as String: _untouched.contains(key) ? value : walk(value, heavy: heavy || key == 'heavy', at: key)},
+        final List l => [for (final x in l) walk(x, heavy: heavy, at: at)],
         _ => v,
       };
   return (raw: (walk(raw) as Map).cast<String, Object?>(), applied: hit.length, missed: [for (final e in edits) if (!hit.contains(e.old)) e.old]);

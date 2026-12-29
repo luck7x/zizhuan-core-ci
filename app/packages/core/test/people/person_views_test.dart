@@ -57,10 +57,10 @@ void main() {
   test('随包的提示词与 schema 和 lab/model-contract 逐字一致（改了来源要重新运行 tools/gen_person_network_assets.py）', () {
     String read(String f) => File('../../../lab/model-contract/$f').readAsStringSync();
     for (final (prompt, schema, name) in [
-      (dayPronounsPrompt, dayPronounsSchema, 'day_pronouns_v2'),
+      (dayPronounsPrompt, dayPronounsSchema, 'day_pronouns_v3'),
       (personChatPrompt, personChatSchema, 'person_chat_v1'),
       (personChatCompactPrompt, personChatCompactSchema, 'person_chat_compact_v1'),
-      (personPortraitPrompt, personPortraitSchema, 'person_portrait_v4'),
+      (personPortraitPrompt, personPortraitSchema, 'person_portrait_v5'),
     ]) {
       expect(prompt, read('$name.prompt.md'), reason: name);
       expect(schema, jsonDecode(read('$name.schema.json')), reason: name);
@@ -122,12 +122,13 @@ void main() {
       final input = (await readPronounInput(s, await date(c1)))!;
       expect([for (final c in input.cards) c.id], [c1, c2]);
       final msg = input.userMessage();
-      expect(msg, allOf(contains('P1 林晓｜性别：男'), contains('她<1>说他们<2>别吵了'), contains('来看我，他<3>说'), contains('这张卡里认出的人：小禾（新人物）'), endsWith('一共 6 个编号。')));
+      expect(msg, allOf(contains('P1 林晓｜性别：男'), contains('TA<1>说TA们<2>别吵了'), contains('来看我，TA<3>说'), contains('这张卡里认出的人：小禾（新人物）'), endsWith('一共 6 个编号。')));
       final r = checkDayPronouns(who(['P1', 'P1、苏雨', '小禾', '我爸', 'x', null], profile: [
         {'name': '苏雨', 'field': 'gender', 'value': 'female', 'quote': '苏雨'}, // 已经填了：不再记
         {'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '表姐小禾'},
         {'name': '小禾', 'field': 'to_me', 'value': '表姐', 'quote': '表姐小禾'},
         {'name': '小禾', 'field': 'gender', 'value': 'female', 'quote': '他<3>说橘子是外婆家种的'.replaceAll('外婆', '')}, // 没有称谓、也不在原文里
+        {'name': '林晓', 'field': 'to_me', 'value': '图书馆', 'quote': '在旁边笑，TA<1>说'}, // 依据里的 TA 对得上原文（值不在依据里，不记）
       ]), input);
       expect([r.structural, r.missing], [isEmpty, [6]]);
       expect([for (final x in r.pronouns[c1]!) (x.personId, x.name)], [('pa', ''), (null, '林晓、苏雨')]);
@@ -139,6 +140,16 @@ void main() {
       final more = checkDayPronouns({'who': [{'n': 6, 'ref': '林晓'}]}, input, had: who(['P1', '谁也不是的人', '?']));
       expect([for (final x in [...more.pronouns[c1]!, ...more.pronouns[c2]!]) x.personId ?? x.name], ['pa', '?', '?', '?', '?', 'pa']);
       expect(checkDayPronouns({'x': 1}, input).structural, isNotEmpty);
+    });
+
+    test('和同一句里写着的名字自相矛盾：不会是同一个人，再问一次，还这样就是不确定；说 TA 自己的家人、东西不算', () async {
+      bool clash(String t, {String ch = '他'}) => pronounClash(t, t.indexOf(ch), const ['林晓', '晓晓']);
+      expect([for (final t in const ['林晓师姐问他去不去。', '林晓就知道去找他的时候会这样。', '后来晓晓会跟他说。', '他为什么要坐林晓旁边？']) clash(t)], everyElement(isTrue));
+      expect([for (final t in const ['林晓说他累了。', '林晓给他妈打电话。', '林晓把他的包拿走了。', '他说他叫林晓。', '林晓让我跟他说。', '林晓来了，问他也不说。']) clash(t)], everyElement(isFalse));
+      final c = await card('林晓问他去不去。他俩不熟。', {'林晓': 'pa', '苏雨': 'pb'}, minute: 1), input = (await readPronounInput(s, await date(c)))!;
+      final r = checkDayPronouns(who(['P1', 'P1、林晓']), input);
+      expect([r.clash, for (final x in r.pronouns[c]!) x.name], [{1: '林晓', 2: '林晓、林晓'}, '?', '?']);
+      expect(checkDayPronouns(who(['P2', 'P1、P2']), input).clash, isEmpty);
     });
 
     test('执行者：等认人做完才排；漏了的号补问一次；写错的字改过来；记账等它做完；资料线索在新人物确认后成为建议；标注给下游', () async {

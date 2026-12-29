@@ -91,7 +91,7 @@ class DayPronounsRunner {
       if (await failed(reply.error) case final r?) return r;
       var check = checkDayPronouns(reply.raw, input);
       if (check.structural.isNotEmpty && job['repair_used'] == 1) return JobRunResult.values.byName(await queue.fail(job, ProviderErrorKind.schemaViolation.name));
-      if (check.structural.isNotEmpty || check.missing.isNotEmpty && job['repair_used'] != 1) {
+      if (check.structural.isNotEmpty || (check.missing.isNotEmpty || check.clash.isNotEmpty) && job['repair_used'] != 1) {
         final first = reply.raw;
         Future<void> beforeRepair() async {
           if (!await valid() || !await s.tx(() async => await valid() && await queue.markRepairUsed(job))) throw _Lost();
@@ -102,7 +102,11 @@ class DayPronounsRunner {
           {'role': 'assistant', 'content': jsonEncode(reply.raw)},
           {'role': 'user', 'content': check.structural.isNotEmpty
               ? '上一次的输出没有通过校验，请修正后重新输出完整的 JSON。错误：\n${check.structural.map((e) => '- $e').join('\n')}'
-              : '这几号漏了：${check.missing.join('、')}。同样的格式再输出一次，who 里只写这几号，talk、profile 写空数组。'},
+              : [
+                  if (check.missing.isNotEmpty) '这几号漏了：${check.missing.join('、')}。',
+                  if (check.clash.isNotEmpty) '这几号填得不对：${check.clash.entries.map((e) => '${e.key} 填的是${e.value}').join('，')}。同一句里已经写了这个人的名字，这个 TA 是跟 TA 说话、见面的另一个人——可能是没有名字的（前男友、那个男的），照原文的称呼写；说不清就写 ?。',
+                  '同样的格式再输出一次，who 里只写这几号，talk、profile 写空数组。',
+                ].join('\n')},
         ], beforeRequest: beforeRepair);
         final had = check.structural.isEmpty ? first : null;
         if (had == null || reply.error == null) {

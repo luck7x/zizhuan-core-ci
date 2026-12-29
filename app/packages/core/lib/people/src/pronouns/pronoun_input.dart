@@ -22,6 +22,8 @@ class PronounCard {
   final Map<String, String?> surfaces;
 }
 
+final _shown = RegExp(r'[他她](?=[们俩]?<\d+>)');
+
 class PronounInput {
   PronounInput(this.date, this.hash, this.cards, this.archive);
   final String date, hash;
@@ -44,7 +46,8 @@ class PronounInput {
         for (final MapEntry(:key, :value) in c.surfaces.entries)
           if (value == null) '$key（新人物）' else if (archive.byId[value] case final p?) '$key（${p.key}${p.name == key ? '' : ' ${p.name}'}）',
       ];
-      lines.addAll(['[${c.key}] ${c.time}', numbered.text, '这张卡里认出的人：${who.isEmpty ? '无' : who.join('、')}']);
+      // "他""她"换成 TA：语音把"她"都转成"他"，提示词说了不算也没用，模型照样往男的身上认（同一天跑 9 遍：照原文 7 遍错一整段，换成 TA 一遍没错，2026-12-29）
+      lines.addAll(['[${c.key}] ${c.time}', numbered.text.replaceAll(_shown, 'TA'), '这张卡里认出的人：${who.isEmpty ? '无' : who.join('、')}']);
     }
     return [...lines, '\n一共 ${spots.length} 个编号。'].join('\n');
   }

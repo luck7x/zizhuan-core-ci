@@ -5,7 +5,7 @@
 // 一路走来：从接着写的起点开始，按开头的日子排好、首尾相接（结束的日子由下一段的开头定，不用模型写的），起点之前、最近一条之后的不要；写了别的日子的事，记下来让校对去改。
 import 'dart:convert' show jsonEncode;
 
-import '../portrait/portrait_check.dart' show withoutKeys;
+import '../portrait/portrait_check.dart' show muddles, realGuess, withoutKeys;
 import 'chapters.dart';
 import 'self_input.dart';
 import 'self_read.dart';
@@ -46,14 +46,17 @@ bool _saidOfMe(String who, String quote, SelfLine line) =>
   ];
   
   // 一直放在心上的事
-  final heavy = <SelfPart>[];
+  final heavy = <SelfPart>[], muddled = <String>[];
   for (final h in maps(raw['heavy'])) {
     final ks = ids(h['ids']), body = text(h['text']), title = text(h['title']);
     if (gone(body) || title.isEmpty || ks.isEmpty || heavy.length >= 4) continue;
-    heavy.add(SelfPart(title: title, text: body, touches: text(h['touches']), guess: ks.any((k) => input.lines[k]!.guessed) ? text(h['guess']) : '', basis: basis(ks)));
+    muddled.addAll(muddles(title, body, [for (final k in ks) input.lines[k]!.date]));
+    heavy.add(SelfPart(title: title, text: body, touches: text(h['touches']), guess: ks.any((k) => input.lines[k]!.guessed) ? realGuess(text(h['guess'])) : '', basis: basis(ks)));
   }
   final used = {for (final m in RegExp(r'"([mu]\d{1,4})"').allMatches(jsonEncode(raw))) m[1]!};
+  dropped.addAll(muddled);
   final wants = [
+    ...muddled,
     if ([for (final MapEntry(:key, :value) in input.lines.entries) if (value.heavy && !used.contains(key)) '$key（${value.text.length > 24 ? '${value.text.substring(0, 24)}…' : value.text}）'] case final l when l.isNotEmpty)
       '这几件 ★ 的事还没写到，写进 heavy，或者写进别处（ids 要列上）：${l.join('、')}',
   ];
