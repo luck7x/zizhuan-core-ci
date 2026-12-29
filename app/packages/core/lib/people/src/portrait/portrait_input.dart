@@ -209,8 +209,11 @@ Future<List<String>> _previous(Store s, String personId, Map<String, LedgerEntry
   final last = row == null ? null : jsonDecode(row['portrait_json'] as String) as Map;
   if (last == null || last['level'] == PortraitLevel.card.name) return const [];
   final had = {for (final x in last['events'] as List? ?? const []) '$x'}, fresh = [for (final MapEntry(:key, :value) in events.entries) if (!had.contains(value.text)) key];
+  // 依据的卡片上有新记的、改过的事：那一段不带，免得账改对了、旧句子还被抄下来
+  final redone = {for (final e in events.values) if (!had.contains(e.text)) e.cardId};
   Object? back(Object? v) => switch (v) {
         final Map m when m['text'] is String && revoked.contains(m['text']) => null,
+        final Map m when m['text'] is String && m['cards'] is List && (m['cards'] as List).any(redone.contains) => null,
         final Map m => {
             for (final MapEntry(:key, :value) in m.entries)
               if (!const {'v', 'level', 'own', 'seen', 'changed', 'cards', 'said', 'events'}.contains(key)) key as String: back(value),

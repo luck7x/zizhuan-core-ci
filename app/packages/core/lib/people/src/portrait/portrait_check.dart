@@ -31,7 +31,7 @@ String withoutKeys(String text, Set<String> keys) => withoutCodes(text.replaceAl
     .trim();
 
 /// "账上没有他说过"这样的半句：读的人不知道有这本账，提示词和校对都拦过，漏下的在这里去掉。只认"账上写着 / 没有他……""账里只写到……"，不碰"账上没钱"。
-final _ledgerTalk = RegExp('[^，。！？；\\n]*(?:账|材料)[上里](?:也|都|只|并)?(?:没有?(?:他|她|写|记|说|提|看)|写着|提到|只?写到|只?记着)[^，。！？；\\n]*');
+final _ledgerTalk = RegExp('[^，。！？；\\n]*(?:账|材料)[上里](?:也|都|只|并|还|根本|其实)*(?:没有?(?:他|她|写|记|说|提|看)|看不出|写着|提到|写到|记着)[^，。！？；\\n]*');
 
 extension TidyText on String {
   /// 去掉半句以后理顺标点：开头的、句号后面多出来的去掉，"，。"变"。"。
@@ -66,6 +66,9 @@ List<T> heaviestFirst<T>(List<(T, List<int>)> items) {
   final order = [for (final (i, x) in items.indexed) (i, x)]..sort((a, b) => top(a.$2) != top(b.$2) ? top(b.$2) - top(a.$2) : a.$1 - b.$1);
   return [for (final (_, x) in order) x.$1];
 }
+
+/// "这次多看出来的"里说自己怎么改稿子的话（"上一版写成了……，这次删掉了"）：读的人看不懂，不要。
+final _backstage = RegExp('上一版|上次写|这次(?:删|改|写)|删掉|账[上里]');
 
 /// 猜的那一栏只留真的在猜的话："怎么想的没写"这种不要。
 String realGuess(String t) => RegExp('没写|没记|没提|没说').hasMatch(t) && !RegExp('猜|估计|觉得|怀疑|可能|大概|应该|好像|像是|以为').hasMatch(t) ? '' : t;
@@ -201,7 +204,7 @@ PortraitCheck checkPortrait(Object? raw, PortraitInput input, {Set<String> revok
       'eyes': eye,
       'his_side': !short && side && !struck(text(his['text'])) ? text(his['text']) : '',
       'unseen': lines(raw['unseen'], max: 3),
-      'changed': input.again ? lines(raw['changed'], max: 3) : const [],
+      'changed': input.again ? [for (final x in lines(raw['changed'])) if (!_backstage.hasMatch(x)) x].take(3).toList() : const [],
     },
     structural: const [],
     wants: wants,

@@ -147,6 +147,9 @@ void main() {
     await write(self(heavy: [heavy('师父那句话', ['m5'])]));
     expect((await readSelfPortrait(s))!.heavy.single.guess, '他是客气');
     expect((await readSelfInput(s, tzName: tz))!.message, contains('"heavy":[{"title":"师父那句话"'));
+    // 依据的账重记过了：旧的那几条不带，免得改对了又被抄错
+    await s.x("UPDATE notes SET quote='重记过的原话' WHERE logical_date='2026-11-05'");
+    expect((await readSelfInput(s, tzName: tz))!.message, contains('"heavy":[]'));
   });
 
   test('一路走来写了别的日子的事：程序认得出来，校对时告诉它；认识的人带上性别', () async {

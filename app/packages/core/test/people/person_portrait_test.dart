@@ -154,9 +154,9 @@ void main() {
 
   test('漏出来的"账上没有……"半句去掉，标点理顺；"账上没钱"这样的正经话不动', () {
     expect([
-      for (final t in const ['你猜他是故意的，这个只是你的估计，账上没有他说过。', '面试邀请来了，你先列会被追问的地方，。', '材料里没写他怎么想。', '店里账上没钱，他先垫了。', '以后怎么办，账里只写到你还没想好。',
+      for (final t in const ['你猜他是故意的，这个只是你的估计，账上没有他说过。', '面试邀请来了，你先列会被追问的地方，。', '材料里没写他怎么想。', '店里账上没钱，他先垫了。', '以后怎么办，账里只写到你还没想好。', '她提没提过钱，账里看不出来。',
         '你们在店门口边看剧边吃板栗，快关门时他说他来点。保安来撵人，他吵了起来。你们在店门口边看电视剧边吃板栗，快关门时他说他来点。']) withoutKeys(t, const {}),
-    ], ['你猜他是故意的，这个只是你的估计。', '面试邀请来了，你先列会被追问的地方。', '', '店里账上没钱，他先垫了。', '以后怎么办。', '你们在店门口边看剧边吃板栗，快关门时他说他来点。保安来撵人，他吵了起来。']);
+    ], ['你猜他是故意的，这个只是你的估计。', '面试邀请来了，你先列会被追问的地方。', '', '店里账上没钱，他先垫了。', '以后怎么办。', '她提没提过钱。', '你们在店门口边看剧边吃板栗，快关门时他说他来点。保安来撵人，他吵了起来。']);
   });
 
   test('材料：账上和 TA 有关的事、和别人的关系、用户自己的认识、划掉的结论；别人的事不进来；指纹不随日子变、随认识变', () async {
@@ -313,6 +313,13 @@ void main() {
     await s.tx(() => personPortraitQueue(s).enqueue('pa', idempotencyKey: '$personPortraitKind:pa', stage: portraitAuto));
     expect(await runner.runNext(), JobRunResult.done);
     expect(fake.calls, hasLength(2));
+
+    // 那张卡上的事重记过了：依据它的旧段落不带，免得改对了又被抄错
+    await s.x("UPDATE notes SET text='其实是老王帮你搬的' WHERE about='event' AND card_id=?", [cs.first]);
+    expect(await requestPortrait(s, 'pa', tzName: tz), isTrue);
+    fake.replies.add(portrait());
+    expect(await runner.runNext(), JobRunResult.done);
+    expect(fake.calls.last.single['content'], allOf(contains('上一版画像'), isNot(contains('叫一声就到'))));
   });
 
   test('人归档或合并了：任务取消', () async {

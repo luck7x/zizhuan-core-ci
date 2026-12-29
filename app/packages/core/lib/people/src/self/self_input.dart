@@ -100,12 +100,14 @@ Future<List<String>> _previous(Store s, Map<String, SelfLine> lines, Set<String>
   List<String> ids(SelfPart p) => [
         for (final b in p.basis) ...[for (final e in lines.entries) if (e.value.card == b.card && e.value.quote == b.quote) e.key].take(1),
       ];
+  // 依据的账重记过了（原话对不上了）的那几条不带：账改对了，旧句子还会被原样抄下来（真实自画像里的错就是这样留下的，2026-12-29）
+  bool same(SelfPart p) => p.basis.isNotEmpty && ids(p).length == p.basis.length;
   return [
     '\n上一版自画像：',
     jsonEncode({
-      'heavy': [for (final h in self.heavy) {'title': h.title, 'text': h.text, 'touches': h.touches, 'guess': h.guess, 'ids': ids(h)}],
-      'traits': [for (final t in self.traits) {'lens': t.kind, 'title': t.title, 'text': t.text, 'ids': ids(t)}],
-      'with': [for (final w in self.withPeople) {'person': w.title, 'text': w.text, 'ids': ids(w)}],
+      'heavy': [for (final h in self.heavy) if (same(h)) {'title': h.title, 'text': h.text, 'touches': h.touches, 'guess': h.guess, 'ids': ids(h)}],
+      'traits': [for (final t in self.traits) if (same(t)) {'lens': t.kind, 'title': t.title, 'text': t.text, 'ids': ids(t)}],
+      'with': [for (final w in self.withPeople) if (same(w)) {'person': w.title, 'text': w.text, 'ids': ids(w)}],
     }),
   ];
 }

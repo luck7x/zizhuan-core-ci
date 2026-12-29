@@ -63,6 +63,7 @@ void main() {
   test('输入：全部人的资料、已经知道的、写到他们的账；核对：不认识的、没依据的、写了人名的、依据里没有这两个人的不要；资料里写到却没连的列出来', () async {
     await event('n1', '王宁给苏雨布置了任务，苏雨很紧张', ['pa', 'pb']);
     await event('n2', '你去跑步了', ['me']);
+    await event('n3', '婚礼上苏雨坐在周默旁边，没去坐妈妈旁边', ['pa', 'pe', 'pc']);
     await s.x("INSERT INTO user_relations (relation_key,a_person_id,b_person_id,kind,directed,period,label,state,created_utc_ms) VALUES ('u1','pa','pe','other',0,'current','同学','active',1)");
     final x = (await readWebInput(s))!;
     expect(x.message, allOf(contains('P2 王宁｜和你：对象（苏雨）的导师'), contains('- P1 与 P5：同学'), contains('[e1] 2026-11-28 王宁给苏雨布置了任务'), isNot(contains('跑步'))));
@@ -75,6 +76,7 @@ void main() {
       link('P1', 'P3', '苏雨的婆婆'),
       link('P4', 'P5', '同事', from: []),
       link('P2', 'P5', '同实验室'), // 只是同在一处
+      link('P3', 'P5', '朋友', how: 'event', from: ['e2']), // 不在同一小句里：那件事不是他们俩之间的
       link('P2', 'P3', '朋友', why: '都认识你，但两人之间看不出什么关系。'),
     ]).raw, x);
     expect([for (final l in r.links!) [l.a, l.b, l.label, l.how, l.why, l.from]], [['pa', 'pb', '导师和学生', 'said', '王宁是苏雨的导师，还给她布置过任务。', ['n1']], ['pc', 'pd', '夫妻', 'sense', '看得出来', <String>[]]]);

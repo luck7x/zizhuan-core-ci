@@ -83,7 +83,7 @@ Future<bool> webDue(Store s, WebInput input) async {
   return last['told'] != input.told && s.now - (last['at'] as int) >= webEvery.inMilliseconds;
 }
 
-/// 推出来的"同实验室""同群群友""同门师兄弟"：只是同在一处，归圈子，不一对一对连（真实数据里一次连出六条，图就乱了）。
+/// 没人明说的"同实验室""同群群友""同门师兄弟"：只是同在一处，归圈子，不一对一对连（真实数据里一次连出六条，图就乱了）。
 final _circleOnly = RegExp('^(?:同|共同|都)|群友|认识');
 
 /// 连好的一对。[from]：依据的账（notes.id）。
@@ -115,11 +115,15 @@ typedef WebLink = ({String a, String b, String label, String how, String why, Li
     if (a == null || b == null || a == b || label.length < 2 || label.length > maxPairLabel || why.isEmpty || names(a, label) || names(b, label)) continue;
     final pair = pairKeyOf(a.id, b.id), refs = [for (final k in e['from'] is List ? e['from'] as List : const []) '$k'.trim()];
     if (input.known.contains(pair) || input.no.contains(pair) || out.containsKey(pair)) continue;
-    // 依据的账里得真有这两个人；没有的，就得是资料里看出来的
-    final both = [for (final k in refs) if (input.events[refOf(k, prefix: 'e')] case final x?) if ([a, b].every((p) => x.involves(p.id) || names(p, x.all))) x.id];
+    // 依据的那件事得真是他们俩之间的：同一小句里写着两个人，或者就是他们俩的事；没有的，就得是资料里看出来的
+    final both = [
+      for (final k in refs)
+        if (input.events[refOf(k, prefix: 'e')] case final x?)
+          if (x.text.split(RegExp('[，。！？；：]')).any((c) => names(a, c) && names(b, c)) || [a, b].every((p) => x.involves(p.id)) && {...x.who, ...x.to}.where((w) => w != ledgerMe).length <= 2) x.id,
+    ];
     if (both.isEmpty && !refs.any((k) => k.contains('资料'))) continue;
     final how = written.contains(pair) ? 'said' : both.isEmpty ? 'sense' : const {'said', 'event', 'sense'}.contains(e['how']) ? e['how'] as String : 'sense';
-    if (how == 'sense' && _circleOnly.hasMatch(label) || nothingBetween(why)) continue;
+    if (how != 'said' && _circleOnly.hasMatch(label) || nothingBetween(why)) continue;
     out[pair] = (a: pair.split('|').first, b: pair.split('|').last, label: label, how: how, why: why, from: both);
   }
   return (links: out.values.toList(), structural: const [], wants: [
